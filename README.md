@@ -16,6 +16,7 @@ ICE works on its own and with its sibling project
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)
 ![Tests](https://img.shields.io/badge/unit%20tests-316%20passing-brightgreen)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
 
@@ -231,3 +232,7 @@ Further reading:
 - [`ice/INTEGRATION.md`](ice/INTEGRATION.md): integration with RepoIntel.
 - [`ice/CHANGES.md`](ice/CHANGES.md): full change history.
 - [`ice/README.md`](ice/README.md): detailed history of the improvement passes.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
