@@ -184,9 +184,3 @@ Further reading:
 - [`ice/INTEGRATION.md`](ice/INTEGRATION.md): integration with RepoIntel.
 - [`ice/CHANGES.md`](ice/CHANGES.md): full change history.
 - [`ice/README.md`](ice/README.md): detailed history of the improvement passes.
-
-## Background
-
-ICE began as a semantic inversion of an earlier cognitive-architecture project: the same memory,
-attention and curiosity machinery, aimed at investigations instead of inner life. It does not simulate
-consciousness, does not claim calibrated probabilities, and does not replace human judgement.

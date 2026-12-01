@@ -7,21 +7,17 @@ hypotheses, contradictions, and unresolved questions across sessions, and
 selects the next best investigation step using attention and
 uncertainty-guided action selection.
 
-It was built by **semantic inversion of the Hari cognitive-architecture
-substrate**: the same memory, attention, curiosity, and tick machinery, aimed
-at investigations instead of inner life.
-
 - **Primary output:** structured case state — *not* chat text. Natural
   language is a projection, not the product.
 - **Boundary:** ICE does not act autonomously. All `EXTERNAL_SIDE_EFFECT`
   actions require human approval.
-- **Non-goals:** it does not simulate consciousness, does not claim calibrated
-  probabilities, and does not replace human judgment.
+- **Non-goals:** it does not claim calibrated probabilities and does not
+  replace human judgment.
 
 
 ---
 
-## Hari ICE "Addition and Improvements" pass — what changed
+## Improvement pass — what changed
 
 This pass closed the reasoning loop the audits identified
 ("infrastructure-rich, reasoning-loop-thin") while preserving the four-plane
@@ -122,7 +118,7 @@ decompose|maturity|intent-profile|reconcile>` and `ice research
 | `cli/` | `ice` command-line interface (case, evidence, hypothesis, contradiction, gap, thread, action, decision, investigate, export, benchmark groups) |
 | `ui/` | Streamlit app (`streamlit_app.py`, `api_client.py`, 5 screens) |
 | `benchmark/` | Runner, 5+ metrics (incl. Investigation Efficiency, Evidence Utilization), baselines B1–B6, ablation runner, 5 case fixtures |
-| `db/migrations/` | `002–011` legacy Hari schema; `012a–017` ICE schema (14 tables) |
+| `db/migrations/` | `002–011` legacy schema; `012a–017` ICE schema (14 tables) |
 | `engine/`, `psyche/`, `models/`, `providers/`, `db/`, `scripts/` | **LEGACY SUBSTRATE — kept as historical context.** Participates only as substrate for case mode: memory embeddings, attention, curiosity graph, tick runner, event logging. |
 | `conftest.py`, `pytest.ini`, `.github/workflows/test.yml`, `tests/` | Test harness (fixtures/markers/CI; the Part 3 §5 suite is landing in `tests/unit|integration|eval/` — see `tests/README.md`) |
 | `Dockerfile`, `Dockerfile.ui`, `docker-compose.yml`, `.env.example` | Deployment (spec §19) |
@@ -213,7 +209,7 @@ order. Legacy migrations (002–011) have their own runner (see
 
 ```bash
 python -m cli.cli case create --title "Checkout latency spike" --objective "Find root cause"   # debug (default)
-python -m cli.cli case create --title "Cognitive architecture survey" --objective "Synthesize" --type research
+python -m cli.cli case create --title "Recommender diversity survey" --objective "Synthesize" --type research
 python -m cli.cli investigate run <case_id>       # one investigation cycle
 python -m cli.cli investigate run <case_id> --falsify        # + falsification loop
 python -m cli.cli investigate run <case_id> --auto-execute   # + approve & execute the top action
@@ -255,7 +251,7 @@ Create examples:
 ```bash
 # CLI
 ice case create --title "Checkout latency spike" --objective "Find root cause"                 # debug
-ice case create --title "Cognitive architecture survey" --objective "Synthesize" --type research
+ice case create --title "Recommender diversity survey" --objective "Synthesize" --type research
 ice case create --title "Is my project ready to ship?" --objective "Decide" --type explore
 ```
 
@@ -263,7 +259,7 @@ ice case create --title "Is my project ready to ship?" --objective "Decide" --ty
 # API
 curl -X POST http://localhost:8000/api/v1/cases \
   -H 'Content-Type: application/json' \
-  -d '{"title": "Cognitive architecture survey", "objective": "Synthesize mechanisms", "case_type": "research"}'
+  -d '{"title": "Recommender diversity survey", "objective": "Synthesize mechanisms", "case_type": "research"}'
 # required_confidence may be omitted — the engine defaults it per type
 # (0.85 debug / 0.0 research & explore); an explicit value always wins.
 curl 'http://localhost:8000/api/v1/cases?case_type=research'   # list filter
@@ -366,7 +362,7 @@ the flat 0.8 proposal confidence discards the real probability
 
 | Files | Schema | Notes |
 |---|---|---|
-| `002–011` | Legacy Hari (memories, pursuits, decision traces, retrieval, sessions, edge weights) | SQL files; `scripts/migrate_all.py` applies the legacy INLINE schema (memory-consolidation + self_beliefs) — for the full legacy SQL set run the files via `psql` in order. Required by the legacy substrate (dialogue-mode `TurnPipeline`). |
+| `002–011` | Legacy (memories, pursuits, decision traces, retrieval, sessions, edge weights) | SQL files; `scripts/migrate_all.py` applies the legacy INLINE schema (memory-consolidation + self_beliefs) — for the full legacy SQL set run the files via `psql` in order. Required by the legacy substrate (dialogue-mode `TurnPipeline`). |
 | `012a_safety_check.sql` | ICE: pre-flight guard (no tables) | Aborts with `RAISE EXCEPTION` when the legacy `hypotheses`/`contradictions` tables still hold rows, before 012 drops them. |
 | `012_case_model.sql` | ICE: `cases, sources, evidence, claims, hypotheses, hypothesis_versions, contradictions, information_gaps, investigation_threads, actions, decisions` (11 tables) | Applied after 012a; all `TIMESTAMPTZ`; claims carry a lifecycle `status` column; drops the (verified-empty) legacy tables whose names collide. |
 | `013_evidence_graph.sql` | ICE: `evidence_graph_edges` (typed relations, 12th table) | |
@@ -384,9 +380,9 @@ the `ice_migration_history` table records ALTER-only files such as 015/016
 exactly once). The Postgres `docker-entrypoint-initdb.d` mount does NOT
 execute SQL inside subdirectories, which is why the startup script exists.
 
-## Semantic inversion notes (what happened to the legacy files)
+## What happened to the legacy files
 
-| Hari (legacy) | ICE (new) |
+| Legacy module | ICE (new) |
 |---|---|
 | `engine/pursuits.py` PursuitRegistry | `case_engine/investigation_thread.py` InvestigationThreadRegistry |
 | psyche GenerativityEstimator | `case_engine/next_best_action.py` (re-exported by `action_value_estimator.py`) |
@@ -434,7 +430,7 @@ import time (spec §0 convention 13) — like `case_engine.llm`'s
 `ACTIVE_FALLBACK_MODELS`, API keys and these flags must be present in the
 environment **before** `case_engine` is first imported.
 
-Legacy Hari flags — `ENABLE_DETERMINISTIC_CASCADES`, `ENABLE_GRACE`,
+Legacy flags — `ENABLE_DETERMINISTIC_CASCADES`, `ENABLE_GRACE`,
 `ENABLE_VOLITION_CAUSAL`, `ENABLE_REFLEXION`, `ENABLE_BROADCAST_FEEDBACK`,
 `ENABLE_PRM`, `ENABLE_LECTURER_PENALTY`, `ENABLE_SEMANTIC_REFRACTORY`,
 `ENABLE_AUTHORITY_CAUSAL` — **all default false** and must stay false in the
