@@ -46,6 +46,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import math
 import os
 import random
 import re
@@ -55,6 +56,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+from case_engine.atomic_file import replace_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +71,23 @@ _STOP = set("""a an and are as at be by can do does for from has have how i in i
 make me my of on or our so that the their them this to too was we what when where which while
 who why will with without you your more most very just than then also about over under using use
 used want need get gets new way ways""".split())
+
+
+def experiment_mode() -> bool:
+    """Global EXPERIMENT_MODE (default on): experimental mechanisms run at high
+    strength so their effect is visible (HANDOFF, "see the mechanism work
+    before optimising it"). Off = quiet production defaults."""
+    return os.getenv("EXPERIMENT_MODE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def dial(name: str, experiment: float, quiet: float, lo: float = 0.0, hi: float = 1.0) -> float:
+    """A mechanism dial: explicit env value, else the EXPERIMENT_MODE default."""
+    raw = os.getenv(name, "").strip()
+    try:
+        v = float(raw) if raw else (experiment if experiment_mode() else quiet)
+    except ValueError:
+        v = experiment if experiment_mode() else quiet
+    return min(max(v, lo), hi)
 
 
 def _tokens(text: str) -> set[str]:
@@ -375,7 +394,7 @@ class FieldBandit:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding="utf-8")
-        os.replace(tmp, self.path)
+        replace_with_retry(tmp, self.path)
 
     def draw(self, field: str, rng: random.Random) -> float:
         s = self.load().get(_norm_field(field), {})
@@ -387,6 +406,10 @@ class FieldBandit:
             return rng.betavariate(1 + s.get("useful", 0), 1 + s.get("not_useful", 0))
 
     def record(self, field: str, useful: bool, note: str = "") -> dict:
+        """Feedback on a field. It also trains the lane the field was last
+        proposed in ("near" or "exploration"), so the report shows whether
+        exploration picks pay off: feedback trains exploration, not only
+        ranking."""
         key = _norm_field(field)
         with self._lock:
             state = self.load()
@@ -395,20 +418,38 @@ class FieldBandit:
             s["updated"] = datetime.now(timezone.utc).isoformat()
             if note:
                 s["last_note"] = note[:200]
+            lane = s.get("last_lane")
+            if lane:
+                ls = state.setdefault(self._LANES, {}).setdefault(lane, {"useful": 0, "not_useful": 0})
+                ls["useful" if useful else "not_useful"] += 1
             self._save(state)
         return {"field": key, **s}
 
-    def proposed(self, fields: list[str]) -> None:
+    _LANES = "__lanes__"
+
+    def proposed(self, fields: list[str], lanes: Optional[list[str]] = None) -> None:
         with self._lock:
             state = self.load()
-            for f in fields:
+            for i, f in enumerate(fields):
                 s = state.setdefault(_norm_field(f), {"useful": 0, "not_useful": 0, "proposed": 0})
                 s["proposed"] = s.get("proposed", 0) + 1
+                if lanes and i < len(lanes):
+                    s["last_lane"] = lanes[i]
             self._save(state)
+
+    def lane_stats(self) -> dict:
+        """Posterior mean usefulness per lane (Beta(1,1) prior)."""
+        out = {}
+        for lane, s in self.load().get(self._LANES, {}).items():
+            u, n = s.get("useful", 0), s.get("not_useful", 0)
+            out[lane] = {"useful": u, "not_useful": n, "posterior_mean": round((u + 1) / (u + n + 2), 3)}
+        return out
 
     def stats(self) -> list[dict]:
         out = []
         for k, s in self.load().items():
+            if k == self._LANES:
+                continue
             u, n = s.get("useful", 0), s.get("not_useful", 0)
             out.append({"field": k, **s, "posterior_mean": round((u + 1) / (u + n + 2), 3)})
         return sorted(out, key=lambda r: (-r["posterior_mean"], r["field"]))
@@ -547,30 +588,9 @@ async def extract_cards(problem: str, abstract: dict, groups: list[dict],
 
 # --------------------------------------------------------------------------- selection
 
-def select_fields(candidates: list[dict], k: int, rng: random.Random,
-                  bandit: Optional[FieldBandit] = None, lambda_mult: float = 0.4,
-                  origin_field: Optional[str] = None) -> list[dict]:
-    """Thompson-scaled relevance + DPP greedy MAP over field similarity.
-
-    The problem's own field is passed to the DPP as a *preselected* item: it
-    is never returned, but every candidate similar to it is discounted — the
-    "home field" has already been searched by default, so the set is pushed
-    away from it (one close field can still win on relevance)."""
-    if not candidates:
-        return []
-    bandit = bandit or FieldBandit()
-    max_hits = max((c.get("hits", 0) for c in candidates), default=0) or 1
-    n_llm = max((c["llm_rank"] for c in candidates if c.get("llm_rank") is not None), default=-1) + 1
-    for c in candidates:
-        census = c.get("hits", 0) / max_hits
-        # LLM order is a weak signal (models list the obvious fields first)
-        llm = (1.0 - 0.5 * c["llm_rank"] / max(n_llm, 1)) if c.get("llm_rank") is not None else 0.0
-        base = 0.5 * census + 0.5 * llm + (0.15 if census and llm else 0.0)
-        c["thompson"] = round(bandit.draw(c["field"], rng), 3)
-        c["relevance"] = round(max(base, 0.05) * (0.5 + c["thompson"]), 4)
-    by_id = {c["id"]: c for c in candidates}
-    if origin_field:
-        by_id["__origin__"] = {"id": "__origin__", "field": origin_field, "parent": origin_field, "why": ""}
+def _field_similarity(by_id: dict[str, dict]):
+    """Similarity between field candidates (same field 1.0, same parent area
+    0.7, else token overlap of name/area/why/known mechanism)."""
     toks = {i: _tokens(" ".join([c["field"], c.get("parent") or "", c.get("why", ""),
                                  c.get("known_mechanism") or ""])) for i, c in by_id.items()}
     area = {i: _tokens(c.get("parent") or "") | _tokens(c["field"]) for i, c in by_id.items()}
@@ -582,19 +602,110 @@ def select_fields(candidates: list[dict], k: int, rng: random.Random,
         same_parent = 0.7 if (ca.get("parent") and _norm_field(ca["parent"]) == _norm_field(cb.get("parent") or "")) else 0.0
         return max(same_parent, 0.8 * _jaccard(area[a], area[b]), _jaccard(toks[a], toks[b]))
 
+    return sim
+
+
+def field_set_diversity(picked: list[dict], origin_field: Optional[str] = None) -> dict:
+    """Diversity score of a selected field set, shown with every list:
+    intra-list diversity (mean pairwise 1 - similarity), distinct parent
+    areas, mean distance from the home field, and the exploration share."""
+    if not picked:
+        return {"score": 0.0, "intra_list_diversity": 0.0, "distinct_parent_areas": 0, "n": 0}
+    by_id = {f"p{i}": c for i, c in enumerate(picked)}
+    if origin_field:
+        by_id["__origin__"] = {"field": origin_field, "parent": origin_field, "why": ""}
+    sim = _field_similarity(by_id)
+    ids = [i for i in by_id if i != "__origin__"]
+    pairs = [(a, b) for n, a in enumerate(ids) for b in ids[n + 1:]]
+    ild = sum(1 - sim(a, b) for a, b in pairs) / len(pairs) if pairs else 0.0
+    home = (sum(1 - sim(i, "__origin__") for i in ids) / len(ids)) if origin_field else None
+    parents = {_norm_field(c.get("parent") or c["field"]) for c in picked}
+    explore = sum(1 for c in picked if c.get("lane") == "exploration")
+    out = {"n": len(picked), "intra_list_diversity": round(ild, 3),
+           "distinct_parent_areas": len(parents),
+           "exploration_share": round(explore / len(picked), 3)}
+    if home is not None:
+        out["distance_from_home"] = round(home, 3)
+    # one number: pairwise spread, and (when known) how far the set left home
+    out["score"] = round(ild if home is None else 0.5 * ild + 0.5 * home, 3)
+    return out
+
+
+def select_fields(candidates: list[dict], k: int, rng: random.Random,
+                  bandit: Optional[FieldBandit] = None, lambda_mult: Optional[float] = None,
+                  origin_field: Optional[str] = None, explore_share: Optional[float] = None) -> list[dict]:
+    """Two lanes, both DPP greedy MAP over field similarity.
+
+    near        — Thompson-scaled relevance (census + LLM rank), DPP with the
+                  problem's own field *preselected*: it is never returned, but
+                  every candidate similar to it is discounted.
+    exploration — ``explore_share`` of the k slots (dial
+                  ICE_DISCOVERY_EXPLORE_SHARE; 0.6 in EXPERIMENT_MODE, 0.25
+                  quiet). Score = Thompson draw × distance from home and from
+                  the near picks × sqrt(relevance): relevance is flattened, not
+                  ignored, so a far field still has to be about the abstract
+                  problem. DPP conditioned on home + near picks.
+
+    Every pick carries ``lane`` and ``selected_by``, so it is visible which
+    mechanism produced it. lambda_mult (ICE_DISCOVERY_DPP_LAMBDA): 1 =
+    relevance only, 0 = diversity only."""
+    if not candidates:
+        return []
+    bandit = bandit or FieldBandit()
+    lam = lambda_mult if lambda_mult is not None else dial("ICE_DISCOVERY_DPP_LAMBDA", 0.4, 0.6)
+    share = explore_share if explore_share is not None else dial("ICE_DISCOVERY_EXPLORE_SHARE", 0.6, 0.25, hi=0.9)
+    max_hits = max((c.get("hits", 0) for c in candidates), default=0) or 1
+    n_llm = max((c["llm_rank"] for c in candidates if c.get("llm_rank") is not None), default=-1) + 1
+    for c in candidates:
+        census = c.get("hits", 0) / max_hits
+        # LLM order is a weak signal (models list the obvious fields first)
+        llm = (1.0 - 0.5 * c["llm_rank"] / max(n_llm, 1)) if c.get("llm_rank") is not None else 0.0
+        base = 0.5 * census + 0.5 * llm + (0.15 if census and llm else 0.0)
+        c["base_relevance"] = round(max(base, 0.05), 4)
+        c["thompson"] = round(bandit.draw(c["field"], rng), 3)
+        c["relevance"] = round(c["base_relevance"] * (0.5 + c["thompson"]), 4)
+    by_id = {c["id"]: c for c in candidates}
+    pre = ["__origin__"] if origin_field else []
+    if origin_field:
+        by_id["__origin__"] = {"id": "__origin__", "field": origin_field, "parent": origin_field, "why": ""}
+    sim = _field_similarity(by_id)
+
+    k = max(0, min(k, len(candidates)))
+    k_explore = int(round(share * k)) if k >= 2 else 0
+    if share > 0 and k >= 2:
+        k_explore = max(1, min(k_explore, k - 1))   # both lanes visible whenever k allows
+    k_near = k - k_explore
     try:
         from serendipity.diversity import dpp_select
-
-        order = dpp_select([c["id"] for c in candidates], {c["id"]: c["relevance"] for c in candidates},
-                           sim, k=k, lambda_mult=lambda_mult,
-                           preselected=["__origin__"] if origin_field else ())
-        method = "dpp"
     except ImportError:
-        order = [c["id"] for c in sorted(candidates, key=lambda c: -c["relevance"])][:k]
-        method = "relevance (serendipity package missing)"
-    picked = [by_id[i] for i in order]
-    for c in picked:
-        c["selected_by"] = method
+        dpp_select = None
+
+    def _pick(pool: list[dict], score_key: str, n: int, preselected: list[str], lam_: float) -> list[str]:
+        if n <= 0 or not pool:
+            return []
+        if dpp_select is None:
+            return [c["id"] for c in sorted(pool, key=lambda c: -c[score_key])][:n]
+        return dpp_select([c["id"] for c in pool], {c["id"]: c[score_key] for c in pool}, sim, k=n,
+                          lambda_mult=lam_, preselected=preselected)
+
+    method = "dpp" if dpp_select else "relevance (serendipity package missing)"
+    near_ids = _pick(candidates, "relevance", k_near, pre, lam)
+    rest = [c for c in candidates if c["id"] not in near_ids]
+    anchors = pre + near_ids
+    for c in rest:
+        dist = 1.0 - max((sim(c["id"], a) for a in anchors), default=0.0)
+        c["distance_from_set"] = round(dist, 3)
+        c["explore_score"] = round(math.sqrt(c["base_relevance"]) * c["thompson"] * max(dist, 0.02), 4)
+    # exploration lane leans on diversity harder than the near lane
+    explore_ids = _pick(rest, "explore_score", k_explore, anchors, min(lam, 0.3))
+    picked = []
+    for i in near_ids:
+        by_id[i].update(lane="near", selected_by=method)
+        picked.append(by_id[i])
+    for i in explore_ids:
+        by_id[i].update(lane="exploration",
+                        selected_by="exploration" if dpp_select else "exploration (no dpp)")
+        picked.append(by_id[i])
     return picked
 
 
@@ -802,6 +913,21 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
             groups.append({"field": c["field"], "works": s["works"]})
     lap("sources")
 
+    # Local first: mechanisms already extracted from the user's own research
+    # library join as one more source group, ranked and cited like any paper.
+    library_info: dict = {"available": False}
+    try:
+        from case_engine import library_client
+
+        if library_client.available():
+            lib_cards = library_client.search_mechanisms(f"{problem} {abstract['abstract']}", limit=6)
+            library_info = {"available": True, "hits": [
+                {"mech_id": c["mech_id"], "name": c["name"], "paper": c["paper"]["title"]} for c in lib_cards]}
+            if lib_cards:
+                groups.insert(0, {"field": "Your research library", "works": library_client.as_works(lib_cards)})
+    except Exception as exc:
+        errors.append(f"library: {exc}"[:200])
+
     # Structural re-ranking (case_engine.fingerprint): the problem and every
     # source are reduced to domain-stripped computational fingerprints, so a
     # paper from another field that computes the same thing outranks one that
@@ -831,7 +957,25 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
         for c in cards:
             c["structural_score"] = max((score_by_url.get(s["url"], 0.0) for s in c["sources"]), default=0.0)
         cards.sort(key=lambda c: -c.get("structural_score", 0.0))
+    lane_of = {_norm_field(c["field"]): c.get("lane") for c in picked}
+    lane_of[_norm_field("Your research library")] = "library"
+    for c in cards:  # make every firing visible: which lane produced the card
+        c["lane"] = lane_of.get(_norm_field(c.get("field") or ""), "unmatched field")
     lap("cards")
+    # Promising external papers go to the library's acquisition queue: the user
+    # is asked before anything is downloaded (research-library/library/acquire.py).
+    if library_info.get("available"):
+        cited = {s["url"] for c in cards for s in c["sources"]}
+        lib_urls = {w["url"]: w.get("library_mech_id") for g in groups if g["field"] == "Your research library"
+                    for w in g["works"]}
+        # "considered" = matched by text search; "used" = actually cited by a card
+        library_info["considered"] = library_info.pop("hits", [])
+        library_info["used_in_cards"] = sorted({lib_urls[u] for u in cited if u in lib_urls})
+        promising = [dict(w, reason=f"discovery: {problem[:80]}", score=w.get("structural_score") or 1.0,
+                          field=g["field"], lane=lane_of.get(_norm_field(g["field"])))
+                     for g in groups if g["field"] != "Your research library"
+                     for w in g["works"] if w["url"] in cited][:8]
+        library_info["queued_for_you"] = library_client.queue_candidates(problem, promising)
     if cards:
         errors += await attach_implementations(cards)
         repo = repo or await _repo_for_case(case_id)
@@ -840,7 +984,7 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
             if err:
                 errors.append(err)
         lap("verify")
-    bandit.proposed([c["field"] for c in picked])
+    bandit.proposed([c["field"] for c in picked], [c.get("lane") or "near" for c in picked])
 
     persisted = {"evidence_ids": [], "catalogued": 0}
     if cards and catalogue:
@@ -859,16 +1003,23 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
     return {
         "problem": problem, "case_id": case_id, "abstract": abstract,
         "fields_considered": [{k: c.get(k) for k in ("field", "parent", "origin", "hits", "why",
-                                                    "known_mechanism", "relevance", "thompson")}
+                                                    "known_mechanism", "relevance", "thompson",
+                                                    "explore_score")}
                               for c in sorted(candidates, key=lambda c: -c.get("relevance", 0))],
         "fields_selected": [{k: c.get(k) for k in ("field", "parent", "origin", "hits", "why",
-                                                  "relevance", "thompson", "selected_by")} for c in picked],
+                                                  "relevance", "thompson", "explore_score",
+                                                  "distance_from_set", "lane", "selected_by")}
+                            for c in picked],
         "cards": cards,
         "cards_by": "llm" if abstract["by"] == "llm" else "none",
         "leads": [] if cards else [{"field": g["field"], "works": g["works"][:3]} for g in groups],
         "diversity": {"selected": len(picked), "distinct_parent_areas": len(covered),
-                      "sources_from_openalex_census": sum("openalex" in c["origin"] for c in picked)},
+                      "sources_from_openalex_census": sum("openalex" in c["origin"] for c in picked),
+                      **field_set_diversity(picked, abstract.get("origin_field")),
+                      "experiment_mode": experiment_mode(),
+                      "lane_feedback": bandit.lane_stats()},
         "structural": structural,
+        "library": library_info,
         "persisted": persisted, "errors": sorted(set(errors)), "timings_s": timings,
         "seconds": round(time.monotonic() - t0, 1),
         "note": ("Mechanisms come from the cited sources; each 'adaptation' is an untested proposal. "

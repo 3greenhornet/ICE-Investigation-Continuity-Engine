@@ -10,6 +10,24 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Diversity, not bias: exploration lane in field selection (2026-12-01, HANDOFF 9.1)
+
+- **Two lanes in `discovery.select_fields`** (also used by `research._cross_domain_questions`): the *near* lane is the previous DPP over Thompson-scaled relevance; the *exploration* lane takes `ICE_DISCOVERY_EXPLORE_SHARE` of the k slots (0.6 under `EXPERIMENT_MODE`, the default; 0.25 quiet), scoring the remaining fields by `sqrt(relevance) × Thompson draw × distance from the home field and the near picks`, then a DPP conditioned on home + near picks. With k ≥ 2 and share > 0 both lanes always get at least one slot. `explore_share=0` reproduces the old behaviour (null test).
+- **Visible firing:** every pick carries `lane` (`near` / `exploration`) and `selected_by`; cards carry the `lane` of their field (`library` for library cards); research questions carry `lane`. `result.diversity` adds `field_set_diversity` (intra-list diversity, distance from home, exploration share, one `score`), `experiment_mode` and `lane_feedback`.
+- **Feedback trains exploration:** `FieldBandit.proposed(fields, lanes)` remembers each field's lane; `record()` (reuse/adapt/reject) also updates a per-lane Beta in the bandit state (`__lanes__`, skipped by `stats()`; `lane_stats()` reports it).
+- **Dials:** `discovery.dial()` / `experiment_mode()`; `ICE_DISCOVERY_DPP_LAMBDA` replaces the hard-coded 0.4 (0.4 experiment / 0.6 quiet). Deviation from "config read once at start": dials are read per call so a dial change needs no restart.
+- **Promising works queued into the library now carry their discovery field** (stored as the library's `subfield`), so the library's exploration lane can place them.
+- **Test isolation fix:** `tests/conftest.py` points `ICE_DISCOVERY_STATE` at a temp file; before this, a unit test could write the real `data/discovery_fields.json` (it did once during this change; the two touched entries were restored).
+- Tests: `tests/unit/test_discovery.py` (lane share and labels, diversity beats relevance-only top-k, null share, dials, lane feedback).
+
+## Research library, Hari_Core experiment, concurrency fixes (2026-12-01)
+
+- **Library first** (`case_engine/library_client.py`, `discovery.py`): mechanisms from the user's research library (sibling `research-library/`) join discovery as the first source group, ranked and cited like any paper. The result reports `library.considered` (text matches) separately from `library.used_in_cards`. External papers cited by cards go to the library's acquisition queue; the user approves any download there.
+- **Event numbering race fixed** (`case_engine/__init__.py::_emit_event`): concurrent writers on one case both read `MAX(event_seq)` and collided on `(case_id, event_seq)` (seen live: an abandoned and a retried maturity sync). Numbering is now serialised per case with a transaction-scoped advisory lock (`pg_advisory_xact_lock(hashtextextended(case_id, 0))`); the non-transactional path now opens a transaction for it. No event types changed. Test: `tests/integration/test_event_seq_concurrency.py` (25 concurrent events → 1..25).
+- **Windows state files** (`case_engine/atomic_file.py`): `os.replace` retried on `PermissionError` (antivirus/indexer holding the file); used by the fingerprint cache, field bandit, router state and code-understanding store.
+- **MCP server on Windows** (`app/mcp/server.py`): stdin is read in a worker thread, because `asyncio.connect_read_pipe(sys.stdin)` crashed the server at the first request on Python 3.14's Proactor loop. `initialize` now negotiates the protocol version instead of always answering 2026-07-28, which current SDK clients reject.
+- Unit tests never read the real library (`ICE_LIBRARY_DIR` set in `tests/conftest.py`).
+
 ## Mechanisms instead of templates: structural discovery, learned routing, local models (2026-11-28, second pass)
 
 Goal of this pass: ICE should look across fields because its mechanisms make it do so, not because a prompt or keyword list tells it to.

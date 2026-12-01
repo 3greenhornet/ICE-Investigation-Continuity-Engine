@@ -35,6 +35,18 @@ class FakeConn:
         self.store: dict[str, dict] = {}
         self.executions: list[tuple[str, tuple]] = []
 
+    def transaction(self):
+        """asyncpg-style transaction context (event numbering takes a
+        transaction-scoped advisory lock)."""
+        class _Tx:
+            async def __aenter__(self_inner):
+                return self_inner
+
+            async def __aexit__(self_inner, *exc):
+                return False
+
+        return _Tx()
+
     async def execute(self, sql: str, *args):
         self.executions.append((sql, args))
         sql_u = sql.strip().upper()

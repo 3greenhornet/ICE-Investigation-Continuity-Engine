@@ -49,6 +49,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from case_engine.repointel_client import RepoIntelClient
+from case_engine.atomic_file import replace_with_retry
 
 logger = logging.getLogger("ice.case_engine.code_understanding")
 
@@ -213,7 +214,7 @@ class CodeUnderstandingEngine:
             )
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(payload, f, indent=2)
-            os.replace(tmp, self._DATA_FILE)
+            replace_with_retry(tmp, self._DATA_FILE)
         except Exception as exc:
             logger.warning(f"Could not save code understanding store: {exc}")
 

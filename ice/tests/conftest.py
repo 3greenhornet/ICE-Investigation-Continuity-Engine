@@ -5,6 +5,12 @@ import os as _os
 _os.environ.setdefault("ICE_SEMANTIC_ROUTER", "0")
 _os.environ.setdefault("ICE_FINGERPRINT_EMBED", "0")
 _os.environ.setdefault("ICE_WARM_EMBEDDER", "0")
+# Unit tests never read the real research library on this machine.
+_os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file__), "_no_library_in_unit_tests"))
+# ...and never write the real field-bandit state (data/discovery_fields.json).
+import tempfile as _tempfile  # noqa: E402
+
+_os.environ["ICE_DISCOVERY_STATE"] = _os.path.join(_tempfile.mkdtemp(prefix="ice-discovery-"), "fields.json")
 """tests/conftest.py — test-suite-local fixtures and import shims.
 
 Why this file exists (documented deviation from the doc §5.1 tree, which

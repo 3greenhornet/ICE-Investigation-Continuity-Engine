@@ -179,6 +179,11 @@ async def _emit_event(
         )
 
     async def _insert_on(connection) -> None:
+        # Serialise event numbering per case: without this lock two concurrent
+        # writers both read MAX(event_seq) and collide on (case_id, event_seq)
+        # (seen live: an abandoned and a retried maturity sync on one case).
+        # Transaction-scoped, so it is released at commit/rollback.
+        await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", case_id)
         next_seq = await connection.fetchval(
             "SELECT COALESCE(MAX(event_seq), 0) + 1 FROM case_events "
             "WHERE case_id = $1",
@@ -211,4 +216,5 @@ async def _emit_event(
         logger.error("Cannot emit event: no DB pool")
         return
     async with pool.acquire() as acquired:
-        await _insert_on(acquired)
+        async with acquired.transaction():  # the advisory lock needs a transaction
+            await _insert_on(acquired)

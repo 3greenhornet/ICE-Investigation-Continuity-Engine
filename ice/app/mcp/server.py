@@ -47,6 +47,18 @@ logger = logging.getLogger("ice.mcp.server")
 
 PROTOCOL_VERSION = "2026-07-28"
 
+# Version negotiation (MCP lifecycle): answer with the client's requested
+# version when we support it, else the latest stable one. Always replying
+# "2026-07-28" made current clients (MCP SDK 2.x speaks 2025-11-25) reject
+# the server at initialize.
+SUPPORTED_PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+
+def negotiate_protocol(request: dict) -> str:
+    asked = str(((request.get("params") or {}).get("protocolVersion")) or "")
+    return asked if asked in SUPPORTED_PROTOCOL_VERSIONS else "2025-11-25"
+
+
 
 async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """Dispatch incoming JSON-RPC 2.0 request."""
@@ -74,7 +86,7 @@ async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": PROTOCOL_VERSION,
+                "protocolVersion": negotiate_protocol(request),
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "ice-investigation-engine", "version": "2.1.0"},
                 "deprecated": True,
@@ -138,16 +150,16 @@ async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 async def run_server():
     """Async line reader for stdin/stdout communication."""
     logger.info("ICE MCP Server starting (protocol version %s, %d tools)", PROTOCOL_VERSION, len(TOOLS))
-    loop = asyncio.get_event_loop()
-    reader = asyncio.StreamReader()
-    protocol = asyncio.StreamReaderProtocol(reader)
-    await loop.connect_read_pipe(lambda: protocol, sys.stdin)
+    # stdin is read in a worker thread: asyncio.connect_read_pipe(sys.stdin)
+    # fails on Windows' Proactor loop (Python 3.14: '_ProactorReadPipeTransport'
+    # has no '_empty_waiter'), which killed the server at the first request.
+    stdin = sys.stdin.buffer
 
     while True:
-        line_bytes = await reader.readline()
+        line_bytes = await asyncio.to_thread(stdin.readline)
         if not line_bytes:
             break
-        line = line_bytes.decode("utf-8").strip()
+        line = line_bytes.decode("utf-8", errors="replace").strip()
         if not line:
             continue
         try:

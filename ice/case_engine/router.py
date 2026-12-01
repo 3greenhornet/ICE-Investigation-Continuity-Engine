@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 import numpy as np
+from case_engine.atomic_file import replace_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +144,7 @@ class SemanticRouter:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 tmp = self.path.with_suffix(".tmp")
                 tmp.write_text(json.dumps(self._learned, indent=1), encoding="utf-8")
-                os.replace(tmp, self.path)
+                replace_with_retry(tmp, self.path)
             except OSError as exc:
                 logger.info("router state not saved: %s", exc)
 

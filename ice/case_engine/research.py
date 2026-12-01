@@ -236,7 +236,9 @@ async def _cross_domain_questions(goal: str, case_id: str, k: int = 3) -> list[d
     for c in picked:
         q = (c.get("query") or f"{abstract['search_phrases'][0]} {c['field']}").strip()
         out.append({"field": c["field"], "question": f"[{c['field']}] {q}",
-                    "why": (c.get("why") or "")[:300], "abstract": abstract["abstract"]})
+                    "why": (c.get("why") or "")[:300], "abstract": abstract["abstract"],
+                    "lane": c.get("lane"), "selected_by": c.get("selected_by")})
+    FieldBandit().proposed([c["field"] for c in picked], [c.get("lane") or "near" for c in picked])
     return out
 
 

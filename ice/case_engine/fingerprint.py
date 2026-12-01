@@ -32,6 +32,7 @@ import re
 import threading
 from pathlib import Path
 from typing import Any, Optional
+from case_engine.atomic_file import replace_with_retry
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,7 @@ class FingerprintIndex:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data, indent=0, sort_keys=True), encoding="utf-8")
-            os.replace(tmp, self.path)
+            replace_with_retry(tmp, self.path)
 
     def __len__(self) -> int:
         return len(self._load())
