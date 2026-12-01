@@ -50,42 +50,82 @@ ICE works on its own and with its sibling project
 
 ## What it can do
 
-**Investigation loop** (`case_engine/cycle.py`, `next_best_action.py`, `action.py`)
-- Each cycle looks at the case and proposes the next best actions, ranked by expected information
-  gain. Actions are approved, executed, and recorded with an outcome (`EVIDENCE_PRODUCED`,
-  `INFORMATIVE_NO_EVIDENCE`, …).
-- Hypothesis induction (`induction.py`): generate → diversify → critique → tournament.
-- Contradictions, timelines, causal edges and an ACH (Analysis of Competing Hypotheses) matrix.
-- Counterfactual replay: "what would we believe without this piece of evidence?"
+Each case has a type (`debug`, `research` or `explore`) that changes how the engine behaves.
 
-**Goals: the evolving project model** (`goals.py`)
-- Goals, needs, constraints, risks, decisions… with clarity levels 1–4.
-- Each goal records whether it came from the developer, was inferred by ICE, or was proposed by ICE.
-  Only a user decision promotes an ICE inference to confirmed.
-- Maturity ladder (`no_candidate` → … → `verified` → `runtime_observed`). Every step above
-  `scaffolded` requires evidence ids; "a class exists" is not proof that a feature works.
+### Keep an investigation's state
+| Feature | Where | |
+|---|---|---|
+| **Evidence with provenance** | `evidence.py`, `provenance.py` | Documents, URLs, uploads, human notes and tool output. Every item records where it came from and what it was derived from (lineage). Evidence can be superseded but is never silently edited. |
+| **Duplicates and independence** | `evidence.py` | Near-identical evidence (cosine ≥ 0.95, pgvector) is clustered, so five copies of one article count as one source. Model-generated evidence is weighted down. |
+| **Claims and hypotheses** | `claim.py`, `hypothesis.py` | Claims are extracted from evidence and linked to hypotheses as support or contradiction. Hypotheses are versioned: a change creates a new version and the old one stays. |
+| **Contradictions** | `contradiction.py`, `nli.py` | Detects claims that disagree. An NLI model can propose support/contradiction links for review. |
+| **Information gaps and threads** | `information_gap.py`, `investigation_thread.py` | "What we don't know yet" is tracked explicitly, and unresolved lines of work persist across sessions. |
+| **Evidence graph** | `evidence_graph.py` | Typed links between evidence, claims, hypotheses, gaps and decisions. |
+| **Event timeline** | `case_events`, `timeline.py` | Every change is an event with a per-case sequence number; timelines show how beliefs changed. |
+| **Replay and counterfactuals** | `replay.py` | Rebuild the case from its events, or ask "what would we believe without this evidence?" |
+| **Case health** | `consistency.py`, `metrics.py` | "Is this case coherent?" (run before deciding), plus runtime case metrics. |
 
-**Research and cross-domain discovery** (`research.py`, `discovery.py`, `fingerprint.py`)
-- Turns goals into research questions, seen from several fields.
-- Finds fields with an OpenAlex census plus an LLM, then picks them with **Thompson sampling × a
-  Determinantal Point Process (DPP)**: relevant fields, but diverse.
-- An **exploration lane** deliberately reserves a share of picks for fields far from the home field
-  (dial: `ICE_DISCOVERY_EXPLORE_SHARE`). Every pick is labelled `dpp` or `exploration`, and
-  reuse/reject feedback trains the lane it came from.
-- Papers are re-ranked by domain-stripped structural fingerprints ("what does it compute?") and turned
-  into mechanism cards that must cite real sources.
-- Searches a local research library first, and never downloads a paper without the user's approval.
+### Decide what to do next
+| Feature | Where | |
+|---|---|---|
+| **Investigation cycle** | `cycle.py`, `next_best_action.py` | One pass looks at the case and proposes the next actions, ranked by expected information gain, each with its factor breakdown. |
+| **Actions with approval** | `action.py` | 10 executors (search, RepoIntel lookup, inspect, …). Each records an outcome such as `EVIDENCE_PRODUCED` or `UNINFORMATIVE`, so nothing is marked done on empty results. The Autonomy Dial (`AUTONOMY_LEVEL` 0–10, default 0) decides what runs without approval. |
+| **Hypothesis induction** | `induction.py` | Generate candidate explanations → diversify → critique → tournament. |
+| **Falsification** | `falsification.py` | Looks for what would *disprove* the leading hypothesis and turns it into actions. Opt-in: `ENABLE_FALSIFICATION_LOOP=1`. |
+| **Competing hypotheses** | `causal.py` | Causal edges (reviewed, never auto-accepted) and an ACH matrix (Analysis of Competing Hypotheses). |
+| **Predictions** | `predictions.py` | Record a testable prediction *before* seeing the result; resolved predictions are scored with the Brier score. |
+| **Curiosity** | `endogenous.py`, `workspace.py` | Surfaces what you've neglected: stale threads, evidence no claim uses, hypotheses stuck at ambiguous confidence. Also gives an attention view across the case. |
+| **Decisions** | `decision.py` | Explicit decision rules per case type; decisions are recorded with their reasons. |
+| **Conversational entry** | `orchestrator.py` | One natural-language message ("login is slow since Tuesday") drives a whole pass: ingest, extract, cycle, summarise. |
+| **Self-diagnosis** | `introspection.py`, `trajectory.py`, `diagnostics.py` | Analyses ICE's own event history: where an investigation first went wrong, and whether a forgotten fact was never stored, never retrieved, or retrieved but ignored. |
 
-**Search routing** (`router.py`)
-- A semantic router sends each search either to the web or to the codebase (via RepoIntel). It
-  classifies by the nearest example questions (local `bge-base` embeddings), abstains on close calls
-  (falling back to keyword rules), and learns from searches that produced evidence.
+### Goals: the evolving project model
+| Feature | Where | |
+|---|---|---|
+| **Typed goals** | `goals.py` | 13 kinds (goal, need, constraint, risk, decision, open question, milestone, …) with clarity levels 1–4, from a vague idea to a defined objective. |
+| **Who said it** | `goals.py` | Each item records whether it came from the developer, was inferred by ICE, or was proposed by ICE. Only a user decision promotes an ICE inference to confirmed. |
+| **Maturity ladder** | `goals.py` | `no_candidate` → `scaffolded` → `candidate` → `connected` → `tested` → `verified` → `runtime_observed`. Every step above `scaffolded` requires evidence ids, checked against RepoIntel's code graph. |
+| **Revision and reconciliation** | `goals.py` | Goals are superseded, never deleted. Reconciliation compares intent with the code (aligned, accidental divergence, intentional evolution, …). |
 
-**Codebase grounding** (`repointel_client.py`, `app/mcp/repointel_bridge.py`)
-- Reads RepoIntel's SQLite knowledge base read-only (call graph, findings, symbols) and calls its HTTP
-  API when available. ICE keeps working when RepoIntel's server is down.
-- Code snippets are read through a guarded function that refuses path traversal, symlink escapes and
-  secret files.
+### Research and cross-domain discovery
+| Feature | Where | |
+|---|---|---|
+| **Research mode** | `research.py` | Turns goals into research questions from several perspectives, tracks the ones evidence doesn't answer, and writes an outline that separates established, contested and interpreted findings. |
+| **Web research** | `web_research.py` | Keyless web search (DuckDuckGo via `ddgs`) and page extraction, with LLM query planning and a relevance filter. Results become case evidence. |
+| **Cross-domain discovery** | `discovery.py`, `fingerprint.py` | Restates the problem without domain words, finds relevant fields (OpenAlex census + LLM), and picks them with **Thompson sampling × a Determinantal Point Process**: relevant, but diverse. An **exploration lane** reserves a share of picks for distant fields (`ICE_DISCOVERY_EXPLORE_SHARE`); every pick is labelled, and your reuse/reject feedback trains the lane it came from. Papers are re-ranked by structural fingerprints ("what does it compute?") and turned into mechanism cards that must cite real sources. |
+| **Mechanism lab** | `mechanism_lab.py` | A catalogue of borrowed mechanisms: origin field, original problem, principle, how it was adapted, and whether it was adopted or rejected. |
+| **Research library** | `research-library/` | Your own library of papers turned into mechanism cards (formulas with page numbers, transfers, code sketches). Discovery searches it first. Nothing is downloaded without your approval. |
+| **Automatic triggers** | `research.py`, `app/routes/repointel.py` | Two maturity checks without progress start discovery for that goal (at most once a day, `AUTONOMY_LEVEL ≥ 1`). A high-severity RepoIntel finding wakes the investigation cycle. |
+| **Search routing** | `router.py` | A semantic router sends each search to the web or to the codebase, using its nearest example questions (local `bge-base` embeddings). It abstains on close calls and learns from searches that produced evidence. |
+
+### Learn a codebase (guided understanding)
+`code_understanding.py`, routes under `/api/v1/guide/`, MCP tools `ice_guide_*` and `ice_tutor_*`.
+The aim is that a developer *understands* code instead of copy-pasting it:
+- **Probe:** gauges what you already understand and spots misconceptions.
+- **Plan:** builds a learning path through the codebase as a diagram, anchored to real symbols from RepoIntel.
+- **Walkthrough:** one step at a time. Predict what happens, read *why* the code was written this way, then answer a check.
+- **Diagrams:** components, request sequences, state machines, and "what breaks if this changes" (Mermaid).
+- **Hint ladder:** six rungs, from "look here" to the full answer.
+- **Verify before you paste:** asks targeted questions about AI-generated code before it goes into your files.
+- **Notes and side questions:** ingests your design notes and decisions, and answers focused questions about a snippet.
+
+Without an LLM it falls back to built-in Socratic questions, labelled as such.
+
+### Codebase grounding (with RepoIntel)
+| Feature | Where | |
+|---|---|---|
+| **Read-only code knowledge** | `repointel_client.py`, `app/mcp/repointel_bridge.py` | Reads RepoIntel's SQLite knowledge base read-only (call graph, findings, symbols, git hotspots) and calls its HTTP API when available. Keeps working when RepoIntel's server is down. |
+| **Guarded file access** | `repointel_client.get_file_snippet` | Refuses path traversal, drive letters, UNC paths, symlink escapes and secret files, and caps reads at 2000 lines. |
+| **Webhook** | `POST /api/v1/repointel/event` | High-severity findings and failed tests from RepoIntel become `TOOL_RESULT` evidence in the right case. |
+
+### Use it
+| Surface | |
+|---|---|
+| **REST API** | 135 routes (cases, evidence, claims, hypotheses, contradictions, gaps, actions, decisions, goals, reasoning, replay, discovery, guide, RepoIntel). Docs at `/docs`. |
+| **MCP server** | 91 tools over stdio for Claude Code, Cursor and similar. |
+| **CLI** | `cli/cli.py`: case, evidence, claim, hypothesis, contradiction, gap, action, decision, investigate, replay, export (JSON, Markdown, trace, graph), goals, research, reasoning, benchmark. |
+| **Streamlit UI** | Case overview, Ask ICE, Hypothesis board, Evidence graph, Goals board, Discovery lab, Decision debugger, Investigation trace. |
+| **LLM fallback chain** | Several providers in turn via LiteLLM, then a local Ollama model, with a ledger of every LLM call (`ENABLE_LLM_LEDGER`). |
 
 ## Measured results
 
@@ -94,13 +134,16 @@ ICE works on its own and with its sibling project
 | Search routing on 16 held-out questions | semantic router **15/16**, keyword rules 9/16 | `benchmark/router_eval.py` |
 | Cross-field paper retrieval (CPR-eval, 80 queries) | hybrid recall@10 **0.29** vs TF-IDF 0.28, bge 0.25, random 0.17 | `benchmark/results/cpr_eval_*.json` |
 | Concurrent event writes | no duplicate sequence numbers under parallel writers | `tests/integration/test_event_seq_concurrency.py` |
-| Unit tests | 316 passing, 3 skipped (no database or LLM needed) | `tests/unit/` |
+| Diversity of suggested papers (339 real suggestions, top 12) | relevance-only ranking: **1** subfield (diversity 0.20); with the exploration lane: **12** subfields, 75% outside your usual ones (0.96) | `python -m library diversify` (research-library) |
+| Unit tests | ICE 316 passing (3 skipped); serendipity engine 50; recommender 41 (4 skipped); research library 10 | `tests/` in each folder |
 
 **Honest limits.**
 - Cross-field paper retrieval is hard. The numbers above beat random, but they are far from solved.
 - The end-to-end discovery benchmark (`discovery_live.py`) has only been run on single cases, and it
   hits free-API rate limits.
 - The router's test set is small (16 questions).
+- The exploration lane makes suggestions far more diverse, but the quality of distant picks is mixed:
+  the structural match behind them (TF-IDF) is noisy. Better structural matching is the next step.
 - The offline (no-LLM) benchmark path is a floor, not the quality path.
 
 ## Quick start
@@ -176,7 +219,11 @@ ice/
   serendipity-engine/  DPP + bandit diversity engine (stdlib + NumPy)
   tests/               unit (no DB) and integration (Postgres) tests
 chatbot-recommender/   standalone diversity-first recommender (MMR, wildcards, anti-repetition)
+research-library/      papers → mechanism cards, local search, acquisition queue (own CLI and MCP server)
 ```
+
+**New to these ideas?** [`docs/learn/`](docs/learn/README.md) is a step-by-step course on how ICE and RepoIntel
+work, from zero: search, parsing, reliability, transactions, provenance, bandits and DPPs, routing.
 
 Further reading:
 - [`ice/AGENTS.md`](ice/AGENTS.md): rules for changing the engine.

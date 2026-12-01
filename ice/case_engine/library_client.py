@@ -2,7 +2,7 @@
 
 ICE uses the library's own Python API (library.search / library.acquire), so
 the library stays the only owner of its SQLite file; searches open it
-read-only. Located via ICE_LIBRARY_DIR (default: ../../research-library from
+read-only. Located via ICE_LIBRARY_DIR (default: research-library/ next to ice/ (see _DEFAULT_LIB) from
 this package). Every call degrades to [] / 0 when the library is missing.
 """
 from __future__ import annotations
@@ -14,7 +14,11 @@ from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
-_LIB_DIR = Path(os.getenv("ICE_LIBRARY_DIR", str(Path(__file__).resolve().parents[3] / "research-library")))
+# Default: research-library/ next to ice/ in this repository (older layouts kept it one level up).
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_DEFAULT_LIB = next((p for p in (_REPO_ROOT / "research-library", _REPO_ROOT.parent / "research-library") if p.is_dir()),
+                    _REPO_ROOT / "research-library")
+_LIB_DIR = Path(os.getenv("ICE_LIBRARY_DIR", str(_DEFAULT_LIB)))
 
 
 def _ready() -> bool:

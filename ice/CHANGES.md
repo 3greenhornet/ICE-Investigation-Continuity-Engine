@@ -17,6 +17,7 @@ deviation is listed here (the fixes-doc convention).
 - **Feedback trains exploration:** `FieldBandit.proposed(fields, lanes)` remembers each field's lane; `record()` (reuse/adapt/reject) also updates a per-lane Beta in the bandit state (`__lanes__`, skipped by `stats()`; `lane_stats()` reports it).
 - **Dials:** `discovery.dial()` / `experiment_mode()`; `ICE_DISCOVERY_DPP_LAMBDA` replaces the hard-coded 0.4 (0.4 experiment / 0.6 quiet). Deviation from "config read once at start": dials are read per call so a dial change needs no restart.
 - **Promising works queued into the library now carry their discovery field** (stored as the library's `subfield`), so the library's exploration lane can place them.
+- **Measured** on the real research library (339 suggestions, metadata backfilled from OpenAlex): the old relevance-only top 12 covered 1 subfield (list diversity 0.20); the two-lane list (share 0.6) covers 12 subfields, 75% outside the library's own subfields (0.96). Far-pick quality is mixed because the TF-IDF structural match is noisy.
 - **Test isolation fix:** `tests/conftest.py` points `ICE_DISCOVERY_STATE` at a temp file; before this, a unit test could write the real `data/discovery_fields.json` (it did once during this change; the two touched entries were restored).
 - Tests: `tests/unit/test_discovery.py` (lane share and labels, diversity beats relevance-only top-k, null share, dials, lane feedback).
 
