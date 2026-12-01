@@ -1,217 +1,192 @@
 # ICE — Investigation Continuity Engine
 
-[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
-[![Architecture](https://img.shields.io/badge/architecture-4--plane-brightgreen.svg)](#architecture--four-planes)
-[![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688.svg)](https://fastapi.tiangolo.com)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791.svg)](https://github.com/pgvector/pgvector)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](#license)
+**A memory for long investigations: evidence, claims, hypotheses and decisions that survive across
+sessions, and a suggestion for what to look at next.**
 
-**ICE (Investigation Continuity Engine)** is an agentic, persistent cognitive workspace designed to preserve investigative state, evidence, claims, hypotheses, contradictions, decisions, and next-best actions across sessions.
+Chat assistants forget. An investigation (a production incident, a research question, "how should this
+project evolve?") runs over days and many sessions. ICE keeps its state in PostgreSQL: what evidence
+was collected and where it came from, which claims it supports, which hypotheses compete, what
+contradicts what, and which questions are still open. Each change is recorded as an event, so you can
+see how the case reached its current state.
 
-Built from the ground up to prevent AI investigation amnesia and echo-chamber loops, ICE unifies a **PostgreSQL-backed Case Engine**, an **Evolving Project Model (Goals Engine)**, **STORM-lite Research Mode**, a **Native Serendipity Engine (DPP & Bandit)**, and a **Diversity-First Chatbot Recommender**.
+ICE works on its own and with its sibling project
+[RepoIntel](https://github.com/3greenhornet/Repo-Intel), which supplies facts about a codebase.
 
----
-
-## Architecture — Four Planes
-
-```mermaid
-flowchart TD
-    subgraph Projection [Projection Plane: UI & Access]
-        API["FastAPI REST (/api/v1)"]
-        CLI["CLI Tool (ice <group>)"]
-        UI["Streamlit Interactive UI"]
-    end
-
-    subgraph Control [Control Plane: Case Engine & Cognitive Core]
-        CE["case_engine/ (Mutations & Event Emission)"]
-        GOALS["goals.py (Evolving Project Model)"]
-        RESEARCH["research.py (STORM-lite Perspectives)"]
-        REASON["reasoning.py (Induction, EIG, Causal ACH, Plan)"]
-        SEREN["serendipity-engine/ (DPP Diversity & Bandit)"]
-        REC["chatbot-recommender/ (Similar-but-Different, Wildcards)"]
-    end
-
-    subgraph Environment [Environment & Evidence Ingest]
-        INGEST["evidence.py (Documents, URLs, Human Input, Tool Derivations)"]
-        SOURCES["Source Lineage & Provenance Tracking"]
-    end
-
-    subgraph State [State Plane: Authoritative Storage]
-        PG[("PostgreSQL 16 + pgvector")]
-        EVENTS[("Immutable case_events Timeline")]
-    end
-
-    Projection --> Control
-    Environment --> Control
-    Control --> State
-```
-
-| Plane | Core Implementation | Architectural Rule |
-| :--- | :--- | :--- |
-| **State** | PostgreSQL + pgvector (`db/migrations/012a–021`) | **Authoritative**. The `cases` row survives sessions; `case_events` is the immutable timeline. |
-| **Control** | `case_engine/` + `engine/` + `psyche/` | **Encapsulated**. All state mutations pass through `case_engine` modules; every mutation emits exactly one event row. |
-| **Environment** | `case_engine/evidence.py` | **Boundary Discipline**. Nothing enters state without `ingest_evidence()`. |
-| **Projection** | `app/` (FastAPI), `cli/`, `ui/` (Streamlit) | **Stateless**. Never owns truth — reads state from the database or API. |
+![Python](https://img.shields.io/badge/python-3.12%2B-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)
+![Tests](https://img.shields.io/badge/unit%20tests-316%20passing-brightgreen)
 
 ---
 
-## Unified Feature Highlights
+## Core ideas
 
-### 1. The Evolving Project Model — Goal System (`case_engine/goals.py`)
-* **13 Intent Kinds:** `goal`, `need`, `actor`, `scenario`, `requirement`, `quality_objective`, `constraint`, `assumption`, `decision`, `alternative`, `risk`, `open_question`, `milestone`.
-* **Clarity Levels 1–4:** Validates exploratory discussion (Level 1) through defined engineering specifications (Level 4).
-* **Epistemic Origin Discipline:** Tracks `developer_statement`, `developer_confirmed`, `ice_inference`, `ice_proposal`, `repo_observation`. Crucially: ICE proposals can only be promoted to confirmed by explicit user decisions.
-* **Non-Destructive Supersede Chains:** Goals are never deleted; historical intent chains remain visible and traceable.
-* **Maturity Ladder:** 7 evidence-gated stages (`no_candidate` → `scaffolded` → `candidate` → `connected` → `tested` → `verified` → `runtime_observed`).
-* **Goal Reconciliation:** Morphologically aware intent-vs-implementation reconciliation (`aligned`, `accidental_divergence`, `intentional_evolution`, `unresolved`).
+| Idea | What it means in practice |
+|---|---|
+| **Case state, not chat text** | The product is structured state: evidence → claims → hypotheses, contradictions, information gaps, actions, decisions. Text answers are a view of that state. |
+| **Evidence first** | Nothing enters a case except through `ingest_evidence()`, which records provenance (source type, URI, who/what produced it) and lineage (what it was derived from). |
+| **Every change is an event** | Each mutation writes one row to `case_events`, with a per-case sequence number made race-free by a Postgres advisory lock. |
+| **Honest uncertainty** | Model-inferred evidence is weighted down; near-duplicate evidence (cosine ≥ 0.95) is clustered so it isn't counted as independent support; fallbacks are labelled and never written as evidence. |
+| **Human in charge** | Actions with external side effects need approval. The Autonomy Dial (`AUTONOMY_LEVEL`, 0–10) sets how much ICE may approve and execute on its own. |
 
-### 2. STORM-lite Research Mode (`case_engine/research.py`)
-* **Perspective Discovery:** Derives orthogonal analytical perspectives from claim types and evidence distribution.
-* **Information Gap Generation:** Identifies what existing evidence does not answer, generating structured open questions.
-* **Tiered Synthesis Outline:** Segregates findings into `established` (verified facts), `contested` (active contradictions), and `interpreted` (model inferences).
-* **One-Call Research Brief:** Compiles perspectives, open gaps, and tiered synthesis into a structured brief.
-
-### 3. Native Serendipity Engine (`ice/serendipity-engine/`)
-* **Zero Heavy Dependencies:** Standard-library + NumPy/SciPy core.
-* **DPP Diversity Kernel:** Determinantal Point Processes for diverse candidate selection.
-* **Contextual Multi-Armed Bandit:** LinUCB and Thompson Sampling online learning.
-* **Random Walk with Restart (RWR):** Graph exploration over concept taxonomy.
-* **ICE Curiosity Bridge:** Non-invasive adapter (`IceSerendipityAdapter`) converting live graph nodes, goals, and research questions into serendipitous suggestions.
-
-### 4. Diversity-First Chatbot Recommender (`chatbot-recommender/`)
-* **Mechanism 1 (Similar-but-Different):** Graph-hop retrieval + Maximal Marginal Relevance (MMR) diversification.
-* **Mechanism 2 (Wildcards):** Contextual bandit routing across 4 discovery pools (`long_tail_old`, `unknown_author`, `orthogonal_topic`, `pure_random`).
-* **Mechanism 3 (Anti-Repetition):** Hard seen-set memory + semantic refractory cosine decay window.
-* **Self-Healing Engine Architecture:** Seamless auto-detection and fallback between Qdrant/NumPy and Mab2Rec/Epsilon-Greedy.
-
----
-
-## Repository Layout
+## Architecture: four planes
 
 ```
-├── ice/                                 # Main Investigation Continuity Engine
-│   ├── app/                             # FastAPI projection plane (/api/v1)
-│   │   ├── routes/                      # Route handlers (cases, goals, actions, etc.)
-│   │   └── main.py                      # Application entrypoint
-│   ├── case_engine/                     # Core business logic & state mutation plane
-│   │   ├── goals.py                     # Evolving Project Model
-│   │   ├── research.py                  # STORM-lite research mode
-│   │   ├── action.py                    # Action execution lifecycle (10 executors)
-│   │   ├── induction.py                 # Hypothesis induction & tournament
-│   │   ├── causal.py                    # Causal DAG, ACH matrix & interventions
-│   │   ├── retrieval.py                 # Hybrid vector + lexical FTS retrieval
-│   │   └── timeline.py                  # Temporal event reconstruction
-│   ├── db/migrations/                   # PostgreSQL DDL migrations (012a through 021)
-│   ├── serendipity-engine/              # Pure-Python DPP & Bandit diversity engine
-│   ├── cli/cli.py                       # Unified CLI tool
-│   ├── benchmark/                       # Leak-free offline benchmark runner & cases
-│   └── tests/                           # Unit, integration, and evaluation suites
-├── chatbot-recommender/                 # Standalone diversity recommender service
-│   └── recommender/                     # Catalog, mixer, mechanisms, and demo
-├── scripts/                             # Embedded verification & test automation scripts
-├── GAP-ACCOUNTING.md                    # Detailed audit against specification
-├── SELF-EVALUATION.md                   # Critical self-review & verification report
-└── worklog.md                           # Implementation logs & historical evolution
+┌───────────────────────────────────────────────────────────────┐
+│ PROJECTION   FastAPI /api/v1 (135 routes) · CLI · Streamlit UI │  never owns truth
+│              MCP server (91 tools, stdio)                      │
+├───────────────────────────────────────────────────────────────┤
+│ CONTROL      case_engine/: case, evidence, claim, hypothesis,  │  all mutations here,
+│              contradiction, gap, action, decision, cycle,      │  one event per change
+│              goals, research, discovery, router, induction …   │
+├───────────────────────────────────────────────────────────────┤
+│ ENVIRONMENT  ingest_evidence(): documents, URLs, human input,  │  the only way in
+│              tool results (RepoIntel, web, papers)             │
+├───────────────────────────────────────────────────────────────┤
+│ STATE        PostgreSQL 16 + pgvector: cases, evidence, …,     │  authoritative
+│              case_events (append-only timeline)                │
+└───────────────────────────────────────────────────────────────┘
 ```
 
----
+## What it can do
 
-## Quickstart
+**Investigation loop** (`case_engine/cycle.py`, `next_best_action.py`, `action.py`)
+- Each cycle looks at the case and proposes the next best actions, ranked by expected information
+  gain. Actions are approved, executed, and recorded with an outcome (`EVIDENCE_PRODUCED`,
+  `INFORMATIVE_NO_EVIDENCE`, …).
+- Hypothesis induction (`induction.py`): generate → diversify → critique → tournament.
+- Contradictions, timelines, causal edges and an ACH (Analysis of Competing Hypotheses) matrix.
+- Counterfactual replay: "what would we believe without this piece of evidence?"
 
-### 1. Main ICE Application
+**Goals: the evolving project model** (`goals.py`)
+- Goals, needs, constraints, risks, decisions… with clarity levels 1–4.
+- Each goal records whether it came from the developer, was inferred by ICE, or was proposed by ICE.
+  Only a user decision promotes an ICE inference to confirmed.
+- Maturity ladder (`no_candidate` → … → `verified` → `runtime_observed`). Every step above
+  `scaffolded` requires evidence ids; "a class exists" is not proof that a feature works.
+
+**Research and cross-domain discovery** (`research.py`, `discovery.py`, `fingerprint.py`)
+- Turns goals into research questions, seen from several fields.
+- Finds fields with an OpenAlex census plus an LLM, then picks them with **Thompson sampling × a
+  Determinantal Point Process (DPP)**: relevant fields, but diverse.
+- An **exploration lane** deliberately reserves a share of picks for fields far from the home field
+  (dial: `ICE_DISCOVERY_EXPLORE_SHARE`). Every pick is labelled `dpp` or `exploration`, and
+  reuse/reject feedback trains the lane it came from.
+- Papers are re-ranked by domain-stripped structural fingerprints ("what does it compute?") and turned
+  into mechanism cards that must cite real sources.
+- Searches a local research library first, and never downloads a paper without the user's approval.
+
+**Search routing** (`router.py`)
+- A semantic router sends each search either to the web or to the codebase (via RepoIntel). It
+  classifies by the nearest example questions (local `bge-base` embeddings), abstains on close calls
+  (falling back to keyword rules), and learns from searches that produced evidence.
+
+**Codebase grounding** (`repointel_client.py`, `app/mcp/repointel_bridge.py`)
+- Reads RepoIntel's SQLite knowledge base read-only (call graph, findings, symbols) and calls its HTTP
+  API when available. ICE keeps working when RepoIntel's server is down.
+- Code snippets are read through a guarded function that refuses path traversal, symlink escapes and
+  secret files.
+
+## Measured results
+
+| What | Result | Source |
+|---|---|---|
+| Search routing on 16 held-out questions | semantic router **15/16**, keyword rules 9/16 | `benchmark/router_eval.py` |
+| Cross-field paper retrieval (CPR-eval, 80 queries) | hybrid recall@10 **0.29** vs TF-IDF 0.28, bge 0.25, random 0.17 | `benchmark/results/cpr_eval_*.json` |
+| Concurrent event writes | no duplicate sequence numbers under parallel writers | `tests/integration/test_event_seq_concurrency.py` |
+| Unit tests | 316 passing, 3 skipped (no database or LLM needed) | `tests/unit/` |
+
+**Honest limits.**
+- Cross-field paper retrieval is hard. The numbers above beat random, but they are far from solved.
+- The end-to-end discovery benchmark (`discovery_live.py`) has only been run on single cases, and it
+  hits free-API rate limits.
+- The router's test set is small (16 questions).
+- The offline (no-LLM) benchmark path is a floor, not the quality path.
+
+## Quick start
+
+Requires Python 3.12+ and PostgreSQL with the pgvector extension. Docker is the easiest way to get
+one.
 
 ```bash
 cd ice
 python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\Activate.ps1
+# Windows: .venv\Scripts\activate      Linux/macOS: source .venv/bin/activate
 pip install -e ".[dev]"
-cp .env.example .env
+
+# database: start only the postgres service from docker-compose.yml
+docker compose up -d postgres
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/ice_cognitive
+python scripts/apply_ice_migrations.py
+
+# API (use 8001 if RepoIntel runs on 8000)
+python -m uvicorn app.main:app --port 8001          # docs at http://127.0.0.1:8001/docs
+
+# optional UI
+API_BASE_URL=http://127.0.0.1:8001/api/v1 streamlit run ui/streamlit_app.py
 ```
 
-Start the API service:
-```bash
-uvicorn app.main:app --reload --port 8000
-```
+ICE's API reads its settings from the environment, not from `.env`. `ice/.env.example` lists every
+variable. Without a database, ICE still starts (readiness "degraded"). RepoIntel, guide and advice
+routes keep working, and case reads fall back.
 
-Interactive Streamlit UI:
-```bash
-streamlit run ui/streamlit_app.py
-```
-
-### 2. Unified CLI
-
-```bash
-# Manage cases
-python ice/cli/cli.py case create "Database Latency Spike" "Identify root cause of p99 latency regression"
-python ice/cli/cli.py case list
-
-# Evolving Project Model (Goals)
-python ice/cli/cli.py goals add <case_id> "Maintain p99 latency under 200ms" --kind need --clarity 3
-python ice/cli/cli.py goals list <case_id>
-python ice/cli/cli.py goals reconcile <case_id>
-python ice/cli/cli.py goals intent-profile <case_id>
-
-# STORM-lite Research Mode
-python ice/cli/cli.py research perspectives <case_id>
-python ice/cli/cli.py research questions <case_id>
-python ice/cli/cli.py research brief <case_id>
-```
-
-### 3. Diversity Chatbot Recommender Demo
+**Try a case from the CLI:**
 
 ```bash
-cd chatbot-recommender/recommender
-python demo.py
+python cli/cli.py case create "Login latency spike" "Find the cause of the p99 regression"
+python cli/cli.py case list
+python cli/cli.py goals add <case_id> "Keep p99 login latency under 200 ms" --kind need --clarity 3
+python cli/cli.py research brief <case_id>
 ```
 
-### 4. Model Context Protocol (MCP) Server (Claude Code, Cursor, Windsurf)
+**MCP (Claude Code, Cursor):** run `python -m app.mcp.server` from `ice/`. See `mcp.example.json` for a
+client config. The server is stdio-only.
 
-ICE provides a 46-tool Model Context Protocol server exposing case management, inductive hypotheses, ACH matrix evaluation, Evolving Project Model (goals), and codebase grounding over `stdio`.
+**Tests:**
 
-Run standalone:
 ```bash
 cd ice
-python -m app.mcp.server
+python -m pytest tests/unit -q                       # no database, no LLM
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/ice_test python -m pytest tests/integration -q
 ```
 
-Connect in Claude Code (`~/.config/claude/mcp.json`) or Cursor (`mcp.json`):
-```json
-{
-  "mcpServers": {
-    "ice": {
-      "command": "python",
-      "args": ["-m", "app.mcp.server"],
-      "cwd": "C:/dev/HARI ICE VERSIONS/hari ice by z.ai/ICE-improved/ice",
-      "env": {
-        "REPOINTEL_URL": "http://localhost:8000"
-      }
-    }
-  }
-}
+Use a separate `ice_test` database for integration tests, never your working database.
+
+## Running together with RepoIntel
+
+| Direction | How | Safe when the other side is down? |
+|---|---|---|
+| RepoIntel → ICE | HTTP via RepoIntel's `IceClient` (circuit breaker + durable outbox) | Yes: writes are queued and replayed |
+| ICE → RepoIntel | Read-only SQLite on RepoIntel's knowledge base, plus HTTP/MCP when available | Yes: SQLite works without RepoIntel's server |
+| RepoIntel → ICE events | `POST /api/v1/repointel/event` webhook; high-severity findings become `TOOL_RESULT` evidence | Unknown case → no retry; DB down → 503, retried |
+
+A contract test on the RepoIntel side checks that every ICE route it calls exists in ICE's OpenAPI
+spec.
+
+## Repository layout
+
+```
+ice/
+  app/                 FastAPI app, routes, MCP server and tool registry
+  case_engine/         control plane: all state changes and reasoning
+  db/migrations/       PostgreSQL migrations (012a … 023)
+  cli/                 command-line interface
+  ui/                  Streamlit UI
+  benchmark/           router_eval, cpr_eval, discovery_live, offline benchmark runner
+  serendipity-engine/  DPP + bandit diversity engine (stdlib + NumPy)
+  tests/               unit (no DB) and integration (Postgres) tests
+chatbot-recommender/   standalone diversity-first recommender (MMR, wildcards, anti-repetition)
 ```
 
----
+Further reading:
+- [`ice/AGENTS.md`](ice/AGENTS.md): rules for changing the engine.
+- [`ice/ALGORITHMS.md`](ice/ALGORITHMS.md): the algorithms.
+- [`ice/INTEGRATION.md`](ice/INTEGRATION.md): integration with RepoIntel.
+- [`ice/CHANGES.md`](ice/CHANGES.md): full change history.
+- [`ice/README.md`](ice/README.md): detailed history of the improvement passes.
 
-## Verification & Testing
+## Background
 
-ICE contains automated test suites across all layers:
-
-```bash
-# 1. Serendipity Engine unit tests (37 tests, ~1.1s)
-python -m unittest discover -s ice/serendipity-engine/tests
-
-# 2. Chatbot Recommender test suite (45 tests)
-cd chatbot-recommender/recommender && pytest
-
-# 3. Main ICE unit tests
-cd ice && pytest tests/unit
-
-# 4. End-to-end API smoke test (exercising all 13 route modules including goals & research)
-python scripts/api_smoke.py
-```
-
----
-
-## License
-
-This project is maintained for investigation continuity research.
+ICE began as a semantic inversion of an earlier cognitive-architecture project: the same memory,
+attention and curiosity machinery, aimed at investigations instead of inner life. It does not simulate
+consciousness, does not claim calibrated probabilities, and does not replace human judgement.

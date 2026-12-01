@@ -1,5 +1,7 @@
 # ICE — Investigation Continuity Engine
 
+> **Start with the [main README](../README.md).** This page keeps the detailed history of the improvement passes.
+
 ICE is a persistent reasoning system that maintains evidence, competing
 hypotheses, contradictions, and unresolved questions across sessions, and
 selects the next best investigation step using attention and
