@@ -22,6 +22,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.errors import register_exception_handlers
+from app.routes import autopilot as autopilot_routes
 from app.routes import (
     actions, cases, claims, contradictions, decisions, discovery, evidence, gaps,
     goals, guide, health, hypotheses, investigation, reasoning, repointel, replay,
@@ -50,7 +51,18 @@ async def lifespan(app: FastAPI):
             logger.warning("embedding warm-up skipped: %s", exc)
 
     threading.Thread(target=_warm_embedder, name="ice-embed-warmup", daemon=True).start()
+    # ICE investigates on its own: the autopilot observes every open case, picks the mechanism most
+    # likely to move it forward (learned), runs it and learns from the result. Gated by AUTONOMY_LEVEL
+    # (0 = off) and a daily LLM-call budget; ICE_AUTOPILOT=0 disables the background loop.
+    pilot = None
+    if os.getenv("ICE_AUTOPILOT", "1") != "0":
+        from case_engine.autopilot import Autopilot
+
+        pilot = Autopilot()
+        pilot.start()
     yield
+    if pilot is not None:
+        await pilot.stop()
     await close_db()
     logger.info("ICE database pool closed")
 
@@ -98,3 +110,4 @@ app.include_router(repointel.router, prefix=f"{PREFIX}/repointel", tags=["repoin
 # bridge calls /api/v1/guide/import-learnharness and /walkthrough).
 app.include_router(guide.router, prefix=f"{PREFIX}/guide", tags=["guide"])
 app.include_router(health.router, prefix=PREFIX, tags=["health"])
+app.include_router(autopilot_routes.router, prefix=PREFIX, tags=["autopilot"])

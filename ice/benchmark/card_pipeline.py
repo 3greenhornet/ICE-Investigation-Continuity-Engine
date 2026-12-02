@@ -1,0 +1,236 @@
+"""Report card, layer 2: the mechanisms on real upstream output, on the 5 benchmark cases.
+
+    python benchmark/card_pipeline.py [--cases case_01_latency,...] [--arms raw,extracted]
+
+Refuses to run unless DATABASE_URL names an *_eval database.
+
+Two arms per case, so the extractor's cost to everything downstream is visible:
+  raw        claims = the evidence split into sentences (no LLM extraction): upstream-free input
+  extracted  claims = case_engine.claim.extract_claims on every evidence item (what ICE really does)
+
+Per arm, measured against hidden_resolution.json (never shown to the engine):
+  extraction     the planted contradiction's two facts and the root cause are each matched by some claim
+  contradiction  the autopilot's scan (each claim's candidates, top 3, through detect_contradiction):
+                 planted pair found?, how many detected, how many LLM calls
+  induction      induce_hypotheses: primary hypothesis / root cause at rank 1 / in top 3?
+Matching uses benchmark.runner.statement_matches and benchmark.metrics._match_pair (the evaluator's
+own rules).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+
+ICE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ICE))
+CASES = ICE / "benchmark" / "cases"
+OUT = ICE / "benchmark" / "results"
+
+
+def _guard() -> None:
+    url = os.getenv("DATABASE_URL", "")
+    if "_eval" not in url.rsplit("/", 1)[-1]:
+        sys.exit(f"refusing to run: DATABASE_URL must point at an *_eval database, got {url!r}")
+
+
+def sentences(text: str) -> list[str]:
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text)
+    return [p.strip(" -*#\t") for p in parts if len(p.split()) >= 4][:60]
+
+
+async def _llm_calls(case_id: str, since: datetime) -> int:
+    from db.connection import get_pool
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        return int(await conn.fetchval(
+            "SELECT COUNT(*) FROM llm_ledger WHERE case_id = $1 AND created_at >= $2", case_id, since) or 0)
+
+
+JUDGE_MODELS = [m.strip() for m in os.getenv(
+    "CARD_JUDGE_MODELS", "cohere_chat/command-a-03-2025,gemini/gemini-3.5-flash-lite").split(",") if m.strip()]
+
+
+async def semantic_judge(question: str) -> Optional[bool]:
+    """Ask a judge from a different model family than the detector (lexical matching missed
+    paraphrases and over-matched shared words). Returns None when no judge answered."""
+    from case_engine import llm
+
+    orig = list(llm.ACTIVE_FALLBACK_MODELS)
+    llm.ACTIVE_FALLBACK_MODELS[:] = [m for m in JUDGE_MODELS if m in llm._resolve_active_models()] or orig
+    try:
+        raw = await llm._call_llm_json(question + '\nReturn ONLY JSON {"same": true|false}', operation="card_judge")
+    except Exception:
+        raw = None
+    finally:
+        llm.ACTIVE_FALLBACK_MODELS[:] = orig
+    return bool(raw.get("same")) if isinstance(raw, dict) and "same" in raw else None
+
+
+async def run_arm(case_dir: Path, arm: str) -> dict:
+    from benchmark.metrics import _match_pair
+    from benchmark.runner import statement_matches
+    from case_engine.case import create_case
+    from case_engine.claim import create_claim, extract_claims, find_contradicting_claims, get_claims_for_case
+    from case_engine.contradiction import detect_contradiction, get_active_contradictions
+    from case_engine.evidence import _create_source, ingest_evidence
+    from case_engine.hypothesis import get_current_version, list_hypotheses_for_case
+    from case_engine.induction import induce_hypotheses
+
+    meta = json.loads((case_dir / "case.json").read_text(encoding="utf-8"))
+    hr = json.loads((case_dir / "hidden_resolution.json").read_text(encoding="utf-8"))
+    case = await create_case(f"card2:{arm}:{case_dir.name}", meta["objective"], case_type="debug")
+    cid = case.case_id
+    out: dict = {"case": case_dir.name, "arm": arm}
+
+    # -- claims
+    t = datetime.now(timezone.utc)
+    for f in sorted((case_dir / "evidence").iterdir()):
+        text = f.read_text(encoding="utf-8", errors="replace")
+        src = await _create_source(case_id=cid, source_type="DOCUMENT", source_uri=f.name)
+        ev = await ingest_evidence(cid, text, getattr(src, "source_id", src), metadata={"file": f.name})
+        if arm == "extracted":
+            await extract_claims(ev.evidence_id)
+        else:
+            for s in sentences(text):
+                await create_claim(cid, s, "OBSERVATION", supporting_evidence_ids=[ev.evidence_id])
+    claims = [c for c in await get_claims_for_case(cid) if c.status == "ACTIVE"]
+    gold = hr["contradictions"][0]
+    out["claims"] = len(claims)
+    out["extraction_llm_calls"] = await _llm_calls(cid, t)
+    out["fact_a_present"] = any(statement_matches(c.statement, gold["claim_a"]) for c in claims)
+    out["fact_b_present"] = any(statement_matches(c.statement, gold["claim_b"]) for c in claims)
+    out["root_cause_present"] = any(statement_matches(c.statement, hr["root_cause"]) for c in claims)
+
+    # -- contradictions, scanned the way the autopilot does it
+    t = datetime.now(timezone.utc)
+    seen: set[frozenset] = set()
+    for c in claims:
+        for other in (await find_contradicting_claims(c.claim_id))[:3]:
+            key = frozenset((c.claim_id, other.claim_id))
+            if key in seen:
+                continue
+            seen.add(key)
+            await detect_contradiction(c.claim_id, other.claim_id)
+    found = await get_active_contradictions(cid)
+    by_id = {c.claim_id: c.statement for c in claims}
+    pairs = [{"claim_a": by_id.get(x.claim_a, ""), "claim_b": by_id.get(x.claim_b, "")} for x in found]
+    out["pairs_checked"] = len(seen)
+    out["contradictions_detected"] = len(found)
+    out["planted_found"] = any(_match_pair(p, gold) for p in pairs)
+    sem = None
+    for pr in pairs[:12]:
+        verdict = await semantic_judge(
+            f'Gold contradiction: A="{gold["claim_a"]}" vs B="{gold["claim_b"]}".\n'
+            f'Detected pair: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
+            "Is the detected pair the same disagreement as the gold one (same facts in conflict, any wording)?")
+        if verdict:
+            sem = True
+            break
+        sem = False if verdict is False else sem
+    out["planted_found_semantic"] = sem
+    fp = 0
+    for pr in pairs[:12]:
+        verdict = await semantic_judge(
+            f'Two claims from one incident: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
+            "Do they genuinely contradict each other about the SAME thing at the SAME time (not two "
+            "different hosts, groups, series or moments)?")
+        fp += verdict is False
+    out["false_positives_semantic"] = fp
+    out["contradiction_llm_calls"] = await _llm_calls(cid, t)
+    out["detected_examples"] = pairs[:4]
+
+    # -- induction
+    t = datetime.now(timezone.utc)
+    ind = await induce_hypotheses(cid, create=True)
+    ranked = []
+    for h in await list_hypotheses_for_case(cid):
+        v = await get_current_version(h.hypothesis_id)
+        ranked.append((v.confidence if v else 0.0, h.statement))
+    cands = [c.get("statement", "") for c in ind.get("candidates") or []]
+    order = cands or [s for _, s in sorted(ranked, reverse=True)]
+
+    def hit(s: str) -> bool:
+        return statement_matches(s, hr["primary_hypothesis"]) or statement_matches(s, hr["root_cause"])
+
+    out["induction_path"] = ind.get("generation_path")
+    out["hypotheses"] = len(order)
+    out["primary_rank"] = next((i + 1 for i, s in enumerate(order) if hit(s)), None)
+    out["primary_rank_semantic"] = None
+    for i, stmt in enumerate(order[:5]):
+        if await semantic_judge(
+                f'True root cause: "{hr["root_cause"]}".\n'
+                f'Candidate hypothesis: "{stmt}".\n'
+                "Does the candidate name the same root cause (any wording; a vaguer but correct cause counts)?"):
+            out["primary_rank_semantic"] = i + 1
+            break
+    out["induction_llm_calls"] = await _llm_calls(cid, t)
+    out["top3"] = order[:3]
+    return out
+
+
+def summarize(rows: list[dict]) -> dict:
+    s = {}
+    for arm in sorted({r["arm"] for r in rows}):
+        rs = [r for r in rows if r["arm"] == arm]
+        n = len(rs)
+        s[arm] = {
+            "cases": n,
+            "claims_mean": round(sum(r["claims"] for r in rs) / n, 1),
+            "fact_recall": round(sum(r["fact_a_present"] + r["fact_b_present"] for r in rs) / (2 * n), 2),
+            "root_cause_in_claims": sum(r["root_cause_present"] for r in rs),
+            "planted_contradiction_found": sum(r["planted_found"] for r in rs),
+            "planted_found_semantic": sum(bool(r.get("planted_found_semantic")) for r in rs),
+            "false_positives_semantic": sum(r.get("false_positives_semantic", 0) for r in rs),
+            "induction_top1_semantic": sum(r.get("primary_rank_semantic") == 1 for r in rs),
+            "induction_top3_semantic": sum(bool(r.get("primary_rank_semantic")) and r["primary_rank_semantic"] <= 3 for r in rs),
+            "contradictions_detected_mean": round(sum(r["contradictions_detected"] for r in rs) / n, 1),
+            "pairs_checked_mean": round(sum(r["pairs_checked"] for r in rs) / n, 1),
+            "induction_top1": sum(r["primary_rank"] == 1 for r in rs),
+            "induction_top3": sum(bool(r["primary_rank"]) and r["primary_rank"] <= 3 for r in rs),
+            "llm_calls_mean": {k: round(sum(r[k] for r in rs) / n, 1) for k in
+                               ("extraction_llm_calls", "contradiction_llm_calls", "induction_llm_calls")},
+        }
+    return s
+
+
+async def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cases", default="")
+    ap.add_argument("--arms", default="raw,extracted")
+    a = ap.parse_args()
+    _guard()
+    import envfiles
+
+    envfiles.load_env_files()
+    from db.connection import close_db, init_db
+
+    await init_db()
+    dirs = [d for d in sorted(CASES.iterdir()) if not a.cases or d.name in a.cases.split(",")]
+    rows, t0 = [], time.monotonic()
+    try:
+        for d in dirs:
+            for arm in a.arms.split(","):
+                r = await run_arm(d, arm)
+                rows.append(r)
+                print(json.dumps({k: v for k, v in r.items() if k not in ("detected_examples", "top3")}), flush=True)
+    finally:
+        await close_db()
+    report = {"layer": 2, "at": datetime.now(timezone.utc).isoformat(), "summary": summarize(rows),
+              "seconds": round(time.monotonic() - t0), "rows": rows}
+    OUT.mkdir(exist_ok=True)
+    path = OUT / f"card_pipeline_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.json"
+    path.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
+    print(json.dumps(report["summary"], indent=1))
+    print("saved", path)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

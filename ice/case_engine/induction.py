@@ -717,16 +717,26 @@ async def induce_hypotheses(
     archived = [c for c in archived if c.score >= min_score]
 
     # --- 3. CRITIQUE -------------------------------------------------------
+    # Report card 2026-12-02: when every provider was exhausted mid-run (circuit breaker open), the
+    # critique raised and the whole induction failed although generation had already degraded
+    # cleanly. Each LLM stage now falls back to its deterministic twin, like generation does.
     for cand in archived:
         if llm_mod.llm_available():
-            cand.critique = await _llm_critique(cand, claims, case_id)
-        else:
-            cand.critique = _deterministic_critique(cand, claims)
+            try:
+                cand.critique = await _llm_critique(cand, claims, case_id)
+                continue
+            except Exception as exc:
+                logger.warning("LLM critique unavailable (%s); deterministic critique", exc)
+        cand.critique = _deterministic_critique(cand, claims)
 
     # --- 4. TOURNAMENT ------------------------------------------------------
+    ranked = None
     if llm_mod.llm_available():
-        ranked = await _llm_tournament(archived, claims, case_id)
-    else:
+        try:
+            ranked = await _llm_tournament(archived, claims, case_id)
+        except Exception as exc:
+            logger.warning("LLM tournament unavailable (%s); deterministic tournament", exc)
+    if ranked is None:
         ranked = _deterministic_tournament(archived)
 
     # --- 5. PERSIST ---------------------------------------------------------

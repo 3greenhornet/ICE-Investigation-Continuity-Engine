@@ -10,6 +10,73 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Tables, predictions, measured model order (2026-12-02, later)
+
+CSV evidence is parsed into one MEASUREMENT claim per row (scope = categorical columns, valid time =
+timestamp) instead of an LLM call, which removed scope-blind contradictions between groups and
+instants. `predictions.check_predictions_against_evidence` (prompt `prediction_check` v1) resolves
+OPEN predictions only from cited claims, and the autopilot runs it as `check_predictions`. Default
+LLM timeout 60 s. Chains ordered by the per-model card (`benchmark/card_models.py`); Mistral removed
+(no API plan); weaker models kept as low fallbacks. Tests: `test_contradiction_candidates.py`,
+`test_prediction_check.py`, `test_autopilot.py`.
+
+## Mechanism report card and LLM-layer robustness (2026-12-02)
+
+`benchmark/REPORT_CARD.md` measures each mechanism on its own (layer 1: correct inputs; layer 2: real
+upstream output; harnesses `benchmark/card_contradiction.py`, `benchmark/card_pipeline.py`, only
+against an `*_eval` database). Results: extraction and induction work; the contradiction judge works
+(MNLI F1 0.88) but end-to-end contradictions have false positives on metric rows from different
+hosts/series. Fixed on the way, with tests (`test_llm_bulkhead.py`, `test_contradiction_candidates.py`):
+per-provider circuit breakers instead of one global breaker; dead keys quarantined for an hour; rate
+limits wait for the provider's hinted reset (`ICE_LLM_MAX_WAIT`) instead of degrading; `max_tokens`
+capped (`ICE_LLM_MAX_TOKENS`); induction's critique/tournament fall back instead of crashing;
+contradiction candidates scan the whole case ranked by overlap, with negation roots. The fallback
+chain now uses free models only (per-model quotas on Groq and Gemini) and switches on NVIDIA NIM,
+Cloudflare and Cohere when their keys are set.
+
+## Autopilot: ICE drives its own investigations (2026-12-02)
+
+**Why.** An audit of the live database showed the mechanisms existed but never ran on real work: the
+Hari_Core case had 20 evidence items and 0 claims, 0 hypotheses, 0 contradictions, 0 gaps; the
+RepoIntel research case had 0 claims and 0 hypotheses. Seven tables (causal_edges, plan_items,
+investigation_threads, workspace_items, memories, proposed_edges, goal_edges) were empty in every case.
+Ingestion does not chain into reasoning, `detect_contradiction` was reachable only from the CLI, the
+cycle keeps falsification / induction / workspace off, and the background TickRunner is only started
+by the legacy dialogue pipeline, so it never ran in the API.
+
+**What.** `case_engine/autopilot.py`: a blackboard system with opportunistic control (Hearsay-II)
+whose scheduler is learned. Knowledge sources are the existing mechanisms (extract_claims,
+check_contradictions, induce_hypotheses, falsify_leading_hypothesis, investigation_cycle,
+execute_readonly_actions, research_open_gap, form_goals, check_goal_maturity, decompose_vague_goal,
+causal_links_from_timeline). Each has a structural trigger on the case state; Thompson sampling over
+Beta(progress) per (mechanism, case_type) picks among the triggered ones, times a staleness factor
+across cases; the score breakdown is recorded. Reward = allow-listed progress events plus goal-maturity
+rises, per (1 + LLM calls), squashed to [0, 1]; planning mechanisms get delayed credit when the
+actions they proposed are executed and yield evidence. A step that changed nothing and consumed
+nothing sleeps until the case changes. It runs in the API lifespan (`ICE_AUTOPILOT`, default on),
+gated by `AUTONOMY_LEVEL` (1 reasoning, 2 + goals and web research, 3 + READ_ONLY actions) and a daily
+LLM-call budget (`ICE_AUTOPILOT_LLM_BUDGET`, 300). Routes: `GET /api/v1/autopilot` (learned value per
+mechanism, recent steps with why), `POST /api/v1/autopilot/step`. `scripts/autopilot_run.py` runs N
+steps in the foreground.
+
+**Contracts.** No new tables, columns or event types: every change goes through the existing
+case_engine functions and their events. The autopilot's own memory (Beta statistics, sleep markers,
+journal) is `data/autopilot.json`. Code changes stay manual (the Lab is never applied). The workspace
+launchers now start ICE at AUTONOMY_LEVEL 3 with `ENABLE_FALSIFICATION_LOOP=true` (not a legacy flag).
+
+**Measured (2 real cases, 30 steps, 77 LLM calls on groq/gemini, ~115k tokens, none of it Claude):**
+Hari_Core 0 → 78 claims, goals checked against the code; RepoIntel research case 0 → 38 claims,
+0 → 12 hypotheses with 36 testable predictions, falsification proposed counter-evidence searches,
+6 read-only actions executed. 15 claim pairs checked for contradictions, none found.
+
+**Bugs found by running it live, fixed with tests:** goal formation counted its own goal_created
+events as "the case changed" and created 12 goals in 30 s (6 duplicates set to abandoned by ICE,
+nothing deleted; it now waits for RepoIntel to re-index); `get_pending_actions` only returns proposed
+actions, so approved ones never ran; queue-consuming mechanisms slept with work left; a goal's first
+maturity assessment counted as a rise. Known limits: proposed goals are uneven in quality
+(`propose_adjacent_goals` dedups by token overlap only), contradiction checks cost one LLM call per
+pair, and stopping a run on Windows must stop the python process itself, not only its shell.
+
 ## Diversity, not bias: exploration lane in field selection (2026-12-01, HANDOFF 9.1)
 
 - **Two lanes in `discovery.select_fields`** (also used by `research._cross_domain_questions`): the *near* lane is the previous DPP over Thompson-scaled relevance; the *exploration* lane takes `ICE_DISCOVERY_EXPLORE_SHARE` of the k slots (0.6 under `EXPERIMENT_MODE`, the default; 0.25 quiet), scoring the remaining fields by `sqrt(relevance) × Thompson draw × distance from the home field and the near picks`, then a DPP conditioned on home + near picks. With k ≥ 2 and share > 0 both lanes always get at least one slot. `explore_share=0` reproduces the old behaviour (null test).

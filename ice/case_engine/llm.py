@@ -40,6 +40,7 @@ import hashlib
 import json
 import logging
 import os
+import asyncio
 import re
 import time
 import uuid
@@ -54,16 +55,33 @@ litellm.num_retries = 2
 
 logger = logging.getLogger(__name__)
 
-# Same providers as RepoIntel (app/core/reasoning/llm_client.py) in a rotated
-# order: at every position the two services ask a different provider first,
-# so they do not exhaust the same rate limit together. The local Ollama model
-# (local_llm_model) is appended last when it is reachable.
+# Free-tier chain (2026-12-02, every model probed live with a JSON task). Quotas are per MODEL on
+# Groq and Gemini, so several models of one provider add capacity. Ordered by quality and capacity;
+# RepoIntel (app/core/reasoning/llm_client.py) uses the same pool in a different order, so the two
+# services never start on the same model. Models whose provider key is missing are skipped, so the
+# NVIDIA NIM / Cloudflare / Cohere slots switch on by themselves once their keys are added to .env.
+# Per-provider breakers (below) skip paused providers; the local Ollama model is appended last.
+# Order = measured quality (benchmark/card_models.py, 2026-12-02: same 25 labelled pairs for every
+# model; F1, then share answered, then speed). Cloudflare llama-3.3-70b and Groq qwen3.8-27b 0.93;
+# gpt-oss-20b/120b, Gemini 2.5-flash / 3.5-flash-lite 0.89; Cohere 0.86; OpenRouter nemotron-ultra 0.85
+# (12 s). Kept low, not removed (they are fallbacks): gemini-3.1-flash-lite (12/25 answered),
+# NIM nemotron-lightning (17/25, 18 s), gemini-3.8-flash (overloaded all day, unmeasured), NIM
+# nemotron-super-vl (answers without JSON), OpenRouter nemotron-lightning:free (daily cap). The score
+# is for judging; generation-heavy steps may rank differently. Re-run the card after model changes.
 DEFAULT_FALLBACK_MODELS: list[str] = [
+    "cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "groq/qwen/qwen3.8-27b",
     "groq/openai/gpt-oss-120b",
-    "mistral/mistral-small-latest",
-    "openrouter/meta-llama/llama-3.3-70b-instruct",
-    "gemini/gemini-2.5-flash",
+    "gemini/gemini-3.5-flash-lite",
     "groq/openai/gpt-oss-20b",
+    "gemini/gemini-2.5-flash",
+    "cohere_chat/command-a-03-2025",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "gemini/gemini-3.1-flash-lite",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "gemini/gemini-3.8-flash",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "openrouter/nvidia/nemotron-3.5-lightning:free",
 ]
 
 _PROVIDER_KEY_MAP: dict[str, str] = {
@@ -71,9 +89,18 @@ _PROVIDER_KEY_MAP: dict[str, str] = {
     "openrouter": "OPENROUTER_API_KEY",
     "gemini": "GEMINI_API_KEY",
     "mistral": "MISTRAL_API_KEY",
+    "nvidia_nim": "NVIDIA_NIM_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_KEY",      # also needs CLOUDFLARE_ACCOUNT_ID
+    "cohere_chat": "COHERE_API_KEY",
+    "cohere": "COHERE_API_KEY",
 }
+# Providers whose OpenAI-style JSON mode LiteLLM passes through reliably; others get plain prompts
+# (the response parser extracts the JSON object either way).
+_JSON_MODE_PROVIDERS = ("groq", "gemini", "mistral", "openai", "nvidia_nim")
 
-LLM_TIMEOUT = float(os.getenv("LITELLM_NETWORK_TIMEOUT", "15.0"))
+# 60 s, not 15: large free models (NIM nemotron, OpenRouter 550B) need 20-50 s; a short timeout
+# made ICE fall through to weaker models (quality over speed, report card 2026-12-02).
+LLM_TIMEOUT = float(os.getenv("LITELLM_NETWORK_TIMEOUT", "60.0"))
 
 # Roles for cognitive diversity (GENERATOR proposes, CRITIC attacks,
 # RANKER compares, EXTRACTOR does structured extraction, GENERAL is the
@@ -159,6 +186,8 @@ def _filter_keyed(models: list[str]) -> list[str]:
             logger.warning(
                 "Unknown provider '%s' in model '%s'; skipping", provider, model
             )
+            continue
+        if provider == "cloudflare" and not os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip():
             continue
         if not os.getenv(key_env, "").strip():
             logger.warning(
@@ -378,6 +407,86 @@ class _CircuitBreaker:
 
 _breaker = _CircuitBreaker()
 
+# Report card 2026-12-02 (bulkhead pattern): the single breaker above used to count every failed
+# attempt on every provider. One call where Groq returned bad JSON and the Mistral key had no
+# subscription tripped it, and ICE then refused ALL providers for 60 s although OpenRouter and Gemini
+# were healthy ("All LLM models exhausted", induction crashed). Now each provider has its own
+# breaker; an error that cannot heal by retrying (billing, auth, unknown model) quarantines that
+# provider for an hour; the global breaker only counts calls that exhausted the whole chain.
+_PERMANENT_ERROR_MARKERS = (
+    "subscription", "billing", "no_api_budget", "insufficient_quota", "invalid api key",
+    "invalid_api_key", "authenticationerror", "permissiondenied", "notfounderror", "model_not_found",
+    "does not exist",
+)
+_PERMANENT_STATUS = {401, 402, 403, 404}
+PROVIDER_QUARANTINE_SECONDS = float(os.getenv("ICE_LLM_PROVIDER_QUARANTINE", "3600"))
+# Without max_tokens OpenRouter reserves the model's whole output window (117,737 tokens measured)
+# against the account's credits and refuses small-credit accounts outright.
+LLM_MAX_TOKENS = int(os.getenv("ICE_LLM_MAX_TOKENS", "4096"))
+_model_breakers: dict[str, _CircuitBreaker] = {}
+
+
+def _model_breaker(model: str) -> _CircuitBreaker:
+    br = _model_breakers.get(model)
+    if br is None:
+        br = _model_breakers[model] = _CircuitBreaker(threshold=3, recovery_seconds=60.0)
+    return br
+
+
+def _record_model_failure(model: str, exc: Optional[BaseException] = None) -> None:
+    br = _model_breaker(model)
+    text = f"{type(exc).__name__}: {exc}".lower() if exc is not None else ""
+    status = getattr(exc, "status_code", None)
+    transient = status == 429 or "ratelimit" in text or "rate limit" in text or "timeout" in text
+    if exc is not None and not transient and (status in _PERMANENT_STATUS
+                                              or any(m in text for m in _PERMANENT_ERROR_MARKERS)):
+        br.recovery_seconds = PROVIDER_QUARANTINE_SECONDS
+        br.failure_count = br.threshold
+        br.opened_at = time.time()
+        logger.warning("LLM provider %s quarantined for %.0f s: %s", model, br.recovery_seconds, str(exc)[:160])
+        return
+    # A daily quota ("tokens per day") will not reset in a minute; a per-minute limit will, and Groq
+    # says exactly when ("Please try again in 3.95s").
+    hint = re.search(r"try again in (?:(\d+)m)?([\d.]+)s", text)
+    if transient and ("per day" in text or "tpd" in text or "rpd" in text):
+        br.recovery_seconds = 900.0
+    elif transient and hint:
+        br.recovery_seconds = min(60.0, float(hint.group(1) or 0) * 60 + float(hint.group(2)) + 0.5)
+    else:
+        br.recovery_seconds = 60.0
+    br.transient = transient
+    if transient:
+        # a rate limit is not a broken provider: pause it for exactly the hinted time
+        br.failure_count = br.threshold
+        br.opened_at = time.time()
+        return
+    br.record_failure()
+
+
+LLM_MAX_WAIT = float(os.getenv("ICE_LLM_MAX_WAIT", "120"))
+
+
+async def _wait_for_capacity(chain: list[str]) -> bool:
+    """Slower and right beats fast and degraded: when every provider in the chain is paused and at
+    least one only by a rate limit, sleep until the earliest one reopens (<= ICE_LLM_MAX_WAIT).
+    Returns True when some provider is usable (now or after the wait)."""
+    if any(not (_model_breakers.get(m) and _model_breakers[m].is_open()) for m in chain):
+        return True
+    now = time.time()
+    waits = [b.opened_at + b.recovery_seconds - now for m in chain
+             if (b := _model_breakers.get(m)) and b.is_open() and getattr(b, "transient", False)]
+    if not waits or min(waits) > LLM_MAX_WAIT:
+        return False
+    delay = max(0.0, min(waits)) + 0.25
+    logger.info("all LLM providers rate-limited; waiting %.1f s for capacity", delay)
+    await asyncio.sleep(delay)
+    return True
+
+
+def provider_status() -> dict[str, str]:
+    """Which providers are currently usable (for health routes and the report card)."""
+    return {m: ("paused" if b.is_open() else "ok") for m, b in _model_breakers.items()}
+
 
 # =====================================================================
 # Deterministic seeding (audit improvisation I)
@@ -469,6 +578,7 @@ async def _call_llm_json(
     prompt_id: str = "adhoc",
     prompt_version: str = "v0",
     case_id: Optional[str] = None,
+    _round: int = 0,
 ) -> Optional[dict]:
     """Call LLMs in the fallback chain until one returns parseable JSON.
 
@@ -521,17 +631,24 @@ async def _call_llm_json(
     started = time.time()
     last_error: Optional[str] = None
 
+    if not await _wait_for_capacity(model_chain):
+        raise LLMUnavailableError("every LLM provider is paused (per-provider breakers)")
+    skipped = 0
     for model in model_chain:
+        if _model_breaker(model).is_open():
+            skipped += 1
+            continue
         for attempt in range(max_retries):
             try:
                 kwargs: dict = {
                     "model": model,
                     "messages": messages,
                     "temperature": temperature,
+                    "max_tokens": LLM_MAX_TOKENS,
                     # a local model needs time to load and runs on CPU/small GPU
                     "timeout": max(timeout, 180.0) if model.startswith("ollama") else timeout,
                 }
-                if not model.startswith("openrouter"):
+                if model.split("/", 1)[0] in _JSON_MODE_PROVIDERS:
                     kwargs["response_format"] = {"type": "json_object"}
 
                 _maybe_seed(kwargs)
@@ -541,6 +658,7 @@ async def _call_llm_json(
                 clean = _extract_json_safely(raw)
                 parsed = json.loads(clean)
                 _breaker.record_success()
+                _model_breaker(model).record_success()
                 usage = getattr(response, "usage", None)
                 usage_dict = (
                     {"prompt_tokens": usage.prompt_tokens,
@@ -558,7 +676,7 @@ async def _call_llm_json(
 
             except json.JSONDecodeError as exc:
                 last_error = f"JSON decode failed: {exc}"
-                _breaker.record_failure()
+                _record_model_failure(model)
                 logger.debug(
                     "attempt=%d model=%s parse_failed: %s", attempt, model, exc
                 )
@@ -566,12 +684,19 @@ async def _call_llm_json(
 
             except Exception as exc:
                 last_error = f"{type(exc).__name__}: {exc}"
-                _breaker.record_failure()
+                _record_model_failure(model, exc)
                 logger.debug(
                     "attempt=%d model=%s call_failed: %s", attempt, model, exc
                 )
                 break  # Move to next model
 
+    if _round < 2 and await _wait_for_capacity(model_chain):
+        # every provider failed this round, but some were only rate-limited: wait and try again
+        return await _call_llm_json(prompt, system_prompt, temperature, timeout, max_retries, role,
+                                    operation, prompt_id, prompt_version, case_id, _round=_round + 1)
+    if skipped == len(model_chain):
+        raise LLMUnavailableError("every LLM provider is paused (per-provider breakers)")
+    _breaker.record_failure()
     logger.error("All LLM models exhausted. Last error: %s", last_error)
     await record_llm_call(
         operation=operation, role=role, model=model_chain[0],
@@ -593,6 +718,7 @@ async def _call_llm_text(
     prompt_id: str = "adhoc",
     prompt_version: str = "v0",
     case_id: Optional[str] = None,
+    _round: int = 0,
 ) -> Optional[str]:
     """Call LLMs in the fallback chain until one returns non-empty text.
 
@@ -630,12 +756,19 @@ async def _call_llm_text(
     messages.append({"role": "user", "content": prompt})
 
     started = time.time()
+    if not await _wait_for_capacity(model_chain):
+        raise LLMUnavailableError("every LLM provider is paused (per-provider breakers)")
+    skipped = 0
     for model in model_chain:
+        if _model_breaker(model).is_open():
+            skipped += 1
+            continue
         try:
             kwargs: dict = {
                 "model": model,
                 "messages": messages,
                 "temperature": temperature,
+                "max_tokens": LLM_MAX_TOKENS,
                 "timeout": max(timeout, 180.0) if model.startswith("ollama") else timeout,
             }
             _maybe_seed(kwargs)
@@ -644,6 +777,7 @@ async def _call_llm_text(
             text = (response.choices[0].message.content or "").strip()
             if text:
                 _breaker.record_success()
+                _model_breaker(model).record_success()
                 usage = getattr(response, "usage", None)
                 usage_dict = (
                     {"prompt_tokens": usage.prompt_tokens,
@@ -658,12 +792,19 @@ async def _call_llm_text(
                     success=True, case_id=case_id, usage=usage_dict,
                 )
                 return text
-            _breaker.record_failure()
+            _record_model_failure(model)
             logger.debug("model=%s returned empty text; trying next model", model)
         except Exception as exc:
-            _breaker.record_failure()
+            _record_model_failure(model, exc)
             logger.debug("model=%s text_call_failed: %s", model, exc)
             continue
+
+    if _round < 2 and await _wait_for_capacity(model_chain):
+        return await _call_llm_text(prompt, system_prompt, temperature, timeout, role, operation,
+                                    prompt_id, prompt_version, case_id, _round=_round + 1)
+    if skipped == len(model_chain):
+        raise LLMUnavailableError("every LLM provider is paused (per-provider breakers)")
+    _breaker.record_failure()
 
     await record_llm_call(
         operation=operation, role=role, model=model_chain[0],

@@ -1,0 +1,62 @@
+"""Report card 2026-12-02: the contradiction prefilter must pair opposite claims."""
+import pytest
+
+from case_engine.claim import _CANDIDATE_MIN_OVERLAP, _statement_overlap, _tokenize_statement
+
+pytestmark = pytest.mark.unit
+
+
+def test_negated_words_share_their_root_with_the_positive_form():
+    a = _tokenize_statement("The service is unhealthy because the health check fails")
+    b = _tokenize_statement("The service is healthy on the new port")
+    assert "healthy" in a & b
+    assert _statement_overlap(a, b) >= _CANDIDATE_MIN_OVERLAP     # was 0.11, below the cutoff
+
+
+def test_short_words_are_not_mangled():
+    assert _tokenize_statement("under unit display") >= {"under", "unit", "display"}
+    assert "it" not in _tokenize_statement("unit")
+
+
+def test_csv_rows_get_scope_from_categorical_columns_and_time_from_timestamps():
+    """Report card: RSA and ECDSA rows at the same instant were judged contradictory because the
+    LLM extractor gave them no scope. The table parser makes cert_presented the scope."""
+    from case_engine.claim import _parse_table
+
+    csv_text = ("timestamp,login_attempts,auth_failures,cert_presented\n"
+                "2026-10-02T09:05:00Z,4790,241,RSA\n"
+                "2026-10-02T09:05:00Z,4805,238,ECDSA\n"
+                "2026-10-02T09:20:00Z,4820,255,RSA\n")
+    t = _parse_table(csv_text)
+    assert t is not None
+    assert [t["header"][i] for i in t["dims"]] == ["cert_presented"]
+    assert [t["header"][i] for i in t["measures"]] == ["login_attempts", "auth_failures"]
+    assert t["header"][t["time_col"]] == "timestamp" and len(t["rows"]) == 3
+
+
+def test_prose_is_not_mistaken_for_a_table():
+    from case_engine.claim import _parse_table
+
+    assert _parse_table("The cache hit rate dropped, then recovered, after the rollback.\nIt was fine.") is None
+    assert _parse_table("Deploy notes:\n- v42 shipped, max_connections changed, 100 to 20\n- rollback at 16:30") is None
+
+
+async def test_scope_and_time_gates_separate_table_rows():
+    from datetime import datetime, timezone
+    from case_engine.contradiction import check_scope_compatibility, check_temporal_compatibility
+    from case_engine.schemas import Claim
+
+    t0 = datetime(2026, 10, 2, 9, 5, tzinfo=timezone.utc)
+    t1 = datetime(2026, 10, 2, 9, 20, tzinfo=timezone.utc)
+
+    def c(scope, ts):
+        return Claim(claim_id="c", case_id="k", statement="s", claim_type="MEASUREMENT", scope=scope,
+                     valid_from=ts, valid_until=ts, supporting_evidence_ids=[], contradicting_evidence_ids=[],
+                     confidence=0.9, status="ACTIVE", created_at=t0, updated_at=t0)
+
+    ok, _ = await check_scope_compatibility(c({"cert_presented": "RSA"}, t0), c({"cert_presented": "ECDSA"}, t0))
+    assert not ok
+    ok, _ = await check_temporal_compatibility(c(None, t0), c(None, t1))
+    assert not ok
+    ok, _ = await check_scope_compatibility(c({"cert_presented": "RSA"}, t0), c({"cert_presented": "RSA"}, t0))
+    assert ok                                   # same group, same instant: still compared

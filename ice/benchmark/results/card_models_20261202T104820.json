@@ -1,0 +1,122 @@
+{
+ "pairs": 25,
+ "ranked": [
+  {
+   "model": "cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.87,
+   "f1": 0.93,
+   "median_s": 1.8
+  },
+  {
+   "model": "groq/qwen/qwen3.8-27b",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.87,
+   "f1": 0.93,
+   "median_s": 3.7
+  },
+  {
+   "model": "groq/openai/gpt-oss-20b",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.8,
+   "f1": 0.89,
+   "median_s": 0.8
+  },
+  {
+   "model": "gemini/gemini-2.5-flash",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.8,
+   "f1": 0.89,
+   "median_s": 0.9
+  },
+  {
+   "model": "gemini/gemini-3.5-flash-lite",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.8,
+   "f1": 0.89,
+   "median_s": 1.2
+  },
+  {
+   "model": "groq/openai/gpt-oss-120b",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.8,
+   "f1": 0.89,
+   "median_s": 1.6
+  },
+  {
+   "model": "cohere_chat/command-a-03-2025",
+   "answered": 25,
+   "errors": 0,
+   "precision": 0.92,
+   "recall": 0.8,
+   "f1": 0.86,
+   "median_s": 1.6
+  },
+  {
+   "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+   "answered": 25,
+   "errors": 0,
+   "precision": 1.0,
+   "recall": 0.73,
+   "f1": 0.85,
+   "median_s": 12.0
+  },
+  {
+   "model": "gemini/gemini-3.1-flash-lite",
+   "answered": 12,
+   "errors": 13,
+   "precision": 1.0,
+   "recall": 0.8,
+   "f1": 0.89,
+   "median_s": 3.0
+  },
+  {
+   "model": "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+   "answered": 4,
+   "errors": 21,
+   "precision": 1.0,
+   "recall": 0.5,
+   "f1": 0.67,
+   "median_s": 14.2
+  },
+  {
+   "model": "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+   "answered": 17,
+   "errors": 8,
+   "precision": 1.0,
+   "recall": 0.7,
+   "f1": 0.82,
+   "median_s": 17.8
+  },
+  {
+   "model": "gemini/gemini-3.8-flash",
+   "answered": 1,
+   "errors": 24,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "median_s": 40.7
+  },
+  {
+   "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
+   "answered": 2,
+   "errors": 23,
+   "precision": 1.0,
+   "recall": 0.5,
+   "f1": 0.67,
+   "median_s": 47.9
+  }
+ ]
+}

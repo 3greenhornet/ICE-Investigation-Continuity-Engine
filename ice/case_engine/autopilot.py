@@ -1,0 +1,591 @@
+"""case_engine/autopilot.py — ICE drives its own investigations (experimental lane).
+
+Why: measured on 2026-12-02, ICE's real cases had evidence but 0 claims, 0 hypotheses and 0
+contradictions. Every reasoning mechanism existed, but each one waited for an explicit call
+(contradiction detection was reachable only from the CLI). ICE was a toolbox, not an investigator.
+
+Mechanism: a blackboard system with opportunistic control (Hearsay-II, Erman et al. 1980), with a
+learned scheduler instead of hand-tuned ratings.
+  * Blackboard   = the case state in Postgres (read through one snapshot query).
+  * Knowledge sources (KS) = ICE's existing mechanisms: claim extraction, contradiction checks,
+    induction, falsification, the investigation cycle, read-only action execution, web research on
+    open gaps, goal formation from RepoIntel, maturity checks, goal decomposition, cross-domain
+    discovery on stalled goals, causal links from the timeline.
+  * Trigger      = a structural precondition on the blackboard ("evidence exists that no claim cites").
+    Triggers say when a KS *can* help, never how much.
+  * Scheduler    = Thompson sampling over Beta(progress) per (KS, case_type). Reward is what the step
+    measurably changed in the case (new allow-listed progress events, goal maturity rising), per
+    unit of cost (1 + LLM calls it made, from llm_ledger), squashed to [0, 1]. Mechanisms that pay
+    off get scheduled more; dead ones fade without anyone deleting them. A step that changed nothing
+    puts that (case, KS) to sleep until the case changes again: re-running on an unchanged
+    blackboard cannot produce anything new.
+  * Attention across cases: the sampled value is multiplied by a staleness factor (exposed in the
+    score breakdown, AGENTS rule 11) so a quiet case still gets visited.
+
+Contracts kept (AGENTS.md): every state change goes through the existing case_engine functions,
+which emit their own allow-listed events; this module writes no table. Its own memory (Beta
+statistics, sleep markers, a journal of what it did and why) is a JSON file, like router.py.
+
+Gates: AUTONOMY_LEVEL >= 1 runs the reasoning KS; >= 2 also forms goals and researches the web;
+>= 3 also executes READ_ONLY actions. Code changes stay manual (the Lab is never applied here). A
+daily LLM-call budget (ICE_AUTOPILOT_LLM_BUDGET) stops LLM-using KS when spent. ICE's LLM calls use
+its own providers (groq/mistral/openrouter/gemini/local), never the user's Claude usage.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import math
+import os
+import random
+import time
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Awaitable, Callable, Optional
+
+from db.connection import get_pool
+from case_engine.atomic_file import write_json
+
+logger = logging.getLogger(__name__)
+
+STATE_PATH = Path(os.getenv("ICE_AUTOPILOT_STATE",
+                            str(Path(__file__).resolve().parent.parent / "data" / "autopilot.json")))
+LLM_BUDGET_PER_DAY = int(os.getenv("ICE_AUTOPILOT_LLM_BUDGET", "300"))
+SKIP_TITLES = tuple(s.strip().lower() for s in os.getenv("ICE_AUTOPILOT_SKIP_TITLES", "smoke-").split(",") if s.strip())
+JOURNAL_MAX = 300
+
+# Events that mean the case moved forward. Bookkeeping (decision_made, action_proposed,
+# background_tick, goal_maturity_assessed without a rise) is not progress by itself.
+PROGRESS_EVENTS = frozenset({
+    "claim_extracted", "contradiction_detected", "contradiction_resolved", "hypothesis_created",
+    "hypothesis_version_created", "hypothesis_status_changed", "hypothesis_prediction_created",
+    "hypothesis_prediction_resolved", "information_gap_created", "information_gap_resolved",
+    "evidence_ingested", "action_executed", "goal_decomposition_proposed",
+    "goal_status_changed", "research_questions_generated", "causal_edge_proposed",
+})
+MATURITY_LADDER = ("no_candidate", "scaffolded", "candidate", "connected", "tested", "verified",
+                   "runtime_observed")
+
+
+# --------------------------------------------------------------------------- blackboard
+@dataclass
+class Snapshot:
+    case_id: str
+    title: str
+    case_type: str
+    status: str
+    event_seq: int
+    last_event_at: Optional[datetime]
+    evidence: int
+    evidence_unextracted: int
+    claims: int
+    claims_after_cursor: int
+    hypotheses: int
+    contradictions_active: int
+    gaps_open: int
+    actions_approved: int
+    goals: int
+    goals_unchecked_24h: int
+    goals_vague: int
+    maturity_sum: int
+    causal_edges: int
+    predictions_open: int
+    repo: Optional[str]
+
+
+def _repo_of(title: str) -> Optional[str]:
+    return title.split(":", 1)[1].strip() if title.startswith("RepoIntel:") else None
+
+
+async def snapshot(case_id: str, claim_cursor: Optional[str] = None) -> Optional[Snapshot]:
+    pool = await get_pool()
+    if pool is None:
+        return None
+    cursor = datetime.fromisoformat(claim_cursor) if claim_cursor else datetime(1970, 1, 1, tzinfo=timezone.utc)
+    day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT c.case_id, c.title, c.case_type, c.status,
+              (SELECT COALESCE(MAX(event_seq), 0) FROM case_events WHERE case_id = $1) AS event_seq,
+              (SELECT MAX(wall_clock_time) FROM case_events WHERE case_id = $1) AS last_event_at,
+              (SELECT COUNT(*) FROM evidence WHERE case_id = $1 AND status = 'ACTIVE') AS evidence,
+              (SELECT COUNT(*) FROM evidence WHERE case_id = $1 AND status = 'ACTIVE'
+                  AND (extracted_claim_ids IS NULL OR extracted_claim_ids = '{}')) AS evidence_unextracted,
+              (SELECT COUNT(*) FROM claims WHERE case_id = $1) AS claims,
+              (SELECT COUNT(*) FROM claims WHERE case_id = $1 AND created_at > $2::timestamptz) AS claims_after_cursor,
+              (SELECT COUNT(*) FROM hypotheses WHERE case_id = $1
+                  AND status <> 'FALSIFIED') AS hypotheses,
+              (SELECT COUNT(*) FROM contradictions WHERE case_id = $1 AND status = 'active') AS contradictions_active,
+              (SELECT COUNT(*) FROM information_gaps WHERE case_id = $1 AND resolved_at IS NULL) AS gaps_open,
+              (SELECT COUNT(*) FROM actions WHERE case_id = $1 AND status = 'approved') AS actions_approved,
+              (SELECT COUNT(*) FROM project_goals WHERE case_id = $1 AND status = 'active'
+                  AND superseded_by IS NULL) AS goals,
+              (SELECT COUNT(*) FROM project_goals g WHERE g.case_id = $1 AND g.status = 'active'
+                  AND g.superseded_by IS NULL AND NOT EXISTS (
+                    SELECT 1 FROM goal_progress p WHERE p.goal_id = g.goal_id AND p.assessed_at > $3::timestamptz)
+              ) AS goals_unchecked_24h,
+              (SELECT COUNT(*) FROM project_goals WHERE case_id = $1 AND status = 'active'
+                  AND superseded_by IS NULL AND clarity_level <= 1) AS goals_vague,
+              (SELECT COALESCE(SUM(CASE p.maturity
+                    WHEN 'scaffolded' THEN 1 WHEN 'candidate' THEN 2 WHEN 'connected' THEN 3
+                    WHEN 'tested' THEN 4 WHEN 'verified' THEN 5 WHEN 'runtime_observed' THEN 6 ELSE 0 END), 0)
+                 FROM (SELECT DISTINCT ON (goal_id) goal_id, maturity FROM goal_progress
+                       WHERE case_id = $1 ORDER BY goal_id, assessed_at DESC) p) AS maturity_sum,
+              (SELECT COUNT(*) FROM causal_edges WHERE case_id = $1) AS causal_edges,
+              (SELECT COUNT(*) FROM hypothesis_predictions WHERE case_id = $1 AND status = 'OPEN') AS predictions_open
+            FROM cases c WHERE c.case_id = $1
+            """,
+            case_id, cursor, day_ago,
+        )
+    if row is None:
+        return None
+    d = dict(row)
+    return Snapshot(**{k: d[k] for k in Snapshot.__dataclass_fields__ if k != "repo"}, repo=_repo_of(d["title"]))
+
+
+async def _llm_calls_since(since: datetime, case_id: Optional[str] = None) -> int:
+    pool = await get_pool()
+    if pool is None:
+        return 0
+    async with pool.acquire() as conn:
+        if case_id:
+            return int(await conn.fetchval(
+                "SELECT COUNT(*) FROM llm_ledger WHERE created_at >= $1 AND case_id = $2", since, case_id) or 0)
+        return int(await conn.fetchval("SELECT COUNT(*) FROM llm_ledger WHERE created_at >= $1", since) or 0)
+
+
+async def _actions_created_since(case_id: str, since: datetime) -> list[str]:
+    pool = await get_pool()
+    if pool is None:
+        return []
+    async with pool.acquire() as conn:
+        return [r["action_id"] for r in await conn.fetch(
+            "SELECT action_id FROM actions WHERE case_id = $1 AND created_at >= $2", case_id, since)]
+
+
+async def _progress_since(case_id: str, seq: int) -> dict:
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT event_type, COUNT(*) AS n FROM case_events WHERE case_id = $1 AND event_seq > $2 GROUP BY 1",
+            case_id, seq)
+    return {r["event_type"]: int(r["n"]) for r in rows}
+
+
+# --------------------------------------------------------------------------- knowledge sources
+@dataclass
+class KS:
+    name: str
+    min_autonomy: int
+    uses_llm: bool
+    trigger: Callable[[Snapshot, dict], Optional[str]]      # -> reason it can help now, or None
+    run: Callable[[Snapshot, dict], Awaitable[dict]]
+
+
+async def _ks_extract_claims(s: Snapshot, mem: dict) -> dict:
+    from case_engine.claim import extract_claims
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        ids = [r["evidence_id"] for r in await conn.fetch(
+            "SELECT evidence_id FROM evidence WHERE case_id = $1 AND status = 'ACTIVE' "
+            "AND (extracted_claim_ids IS NULL OR extracted_claim_ids = '{}') ORDER BY recorded_at LIMIT 3",
+            s.case_id)]
+    n = 0
+    for eid in ids:
+        n += len(await extract_claims(eid))
+    return {"evidence": len(ids), "claims": n, "consumed": len(ids)}
+
+
+async def _ks_check_contradictions(s: Snapshot, mem: dict) -> dict:
+    from case_engine.claim import find_contradicting_claims
+    from case_engine.contradiction import detect_contradiction
+    pool = await get_pool()
+    cur = mem.get("claim_cursor") or "1970-01-01T00:00:00+00:00"
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT claim_id, created_at FROM claims WHERE case_id = $1 AND created_at > $2::timestamptz "
+            "ORDER BY created_at LIMIT 4", s.case_id, datetime.fromisoformat(cur))
+    found = checked = 0
+    for r in rows:
+        for other in (await find_contradicting_claims(r["claim_id"]))[:3]:
+            checked += 1
+            if await detect_contradiction(r["claim_id"], other.claim_id):
+                found += 1
+        mem["claim_cursor"] = r["created_at"].isoformat()
+    return {"claims_scanned": len(rows), "pairs_checked": checked, "contradictions": found,
+            "consumed": len(rows)}
+
+
+async def _ks_induce(s: Snapshot, mem: dict) -> dict:
+    from case_engine.induction import induce_hypotheses
+    out = await induce_hypotheses(s.case_id, create=True)
+    mem["induced_at_claims"] = s.claims
+    return {"created": len(out.get("created_hypothesis_ids") or []),
+            "predictions": len(out.get("created_prediction_ids") or []),
+            "candidates": len(out.get("candidates") or [])}
+
+
+async def _ks_falsify(s: Snapshot, mem: dict) -> dict:
+    from case_engine.falsification import run_falsification_loop
+    from case_engine.hypothesis import get_current_version, list_hypotheses_for_case
+    best, conf = None, -1.0
+    for h in await list_hypotheses_for_case(s.case_id):
+        v = await get_current_version(h.hypothesis_id)
+        if v is not None and v.confidence > conf and h.hypothesis_id not in mem.setdefault("falsified", []):
+            best, conf = h, v.confidence
+    if best is None:
+        return {"actions": 0}
+    mem["falsified"] = (mem["falsified"] + [best.hypothesis_id])[-50:]
+    return {"hypothesis": best.hypothesis_id, "actions": len(await run_falsification_loop(best.hypothesis_id))}
+
+
+async def _ks_cycle(s: Snapshot, mem: dict) -> dict:
+    from case_engine.action import get_autonomy_level
+    from case_engine.cycle import run_investigation_cycle
+    out = await run_investigation_cycle(s.case_id, enable_next_best_action=True,
+                                        enable_auto_execute=get_autonomy_level() >= 3)
+    return {"new_actions": len(out.get("new_actions") or []),
+            "recommended": (out.get("recommended_action") or {}).get("action_type")}
+
+
+async def _ks_execute_actions(s: Snapshot, mem: dict) -> dict:
+    from case_engine.action import execute_action
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        ids = [r["action_id"] for r in await conn.fetch(
+            "SELECT action_id FROM actions WHERE case_id = $1 AND status = 'approved' "
+            "AND approval_class = 'READ_ONLY' ORDER BY created_at LIMIT 2", s.case_id)]
+    done, outcomes = 0, {}
+    for aid in ids:
+        res = await execute_action(aid)
+        done += res.status == "completed"
+        outcomes[aid] = len(res.result_evidence_ids or []) if res.status == "completed" else 0
+    return {"executed": done, "consumed": len(ids), "evidence_by_action": outcomes}
+
+
+async def _ks_research_gap(s: Snapshot, mem: dict) -> dict:
+    from case_engine.information_gap import list_gaps_for_case
+    from case_engine.web_research import ingest_research
+    tried = mem.setdefault("researched_gaps", [])
+    gaps = sorted((g for g in await list_gaps_for_case(s.case_id) if g.gap_id not in tried),
+                  key=lambda g: -(g.priority or 0))
+    if not gaps:
+        return {"gap": None}
+    g = gaps[0]
+    mem["researched_gaps"] = (tried + [g.gap_id])[-200:]
+    out = await ingest_research(s.case_id, g.needed_evidence[:300], max_results=3, plan=True)
+    return {"gap": g.gap_id, "query": out.get("query"), "ingested": len(out.get("evidence_ids") or []),
+            "filtered_out": out.get("filtered_out")}
+
+
+async def _ks_form_goals(s: Snapshot, mem: dict) -> dict:
+    from case_engine.goals import propose_adjacent_goals
+    # propose_adjacent_goals creates its proposals itself (origin='ice_proposal', deduplicated against
+    # existing goals); the developer can still revise or abandon them.
+    out = await propose_adjacent_goals(s.case_id, repo=s.repo, max_proposals=3)
+    mem["goals_formed_for_index"] = _repo_indexed_at(s.repo)
+    return {"created": [p.get("statement", "")[:120] for p in out.get("proposals") or []],
+            "signals": out.get("signals_considered")}
+
+
+async def _ks_check_maturity(s: Snapshot, mem: dict) -> dict:
+    from case_engine.goals import latest_maturity, list_goals, sync_maturity_from_code
+    day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
+    for g in await list_goals(s.case_id, include_superseded=False):
+        if g.get("status") != "active":
+            continue
+        lat = await latest_maturity(g["goal_id"])
+        at = lat and lat.get("assessed_at")
+        if isinstance(at, str):
+            at = datetime.fromisoformat(at)
+        if not at or at < day_ago:
+            out = await sync_maturity_from_code(g["goal_id"], repo=s.repo)
+            return {"goal": g["goal_id"], "maturity": out.get("maturity"),
+                    "progress": out.get("progress_status"), "auto_discovery": out.get("auto_discovery")}
+    return {"goal": None}
+
+
+async def _ks_decompose(s: Snapshot, mem: dict) -> dict:
+    from case_engine.goals import decompose_goal, list_goals
+    done = mem.setdefault("decomposed", [])
+    for g in await list_goals(s.case_id, include_superseded=False):
+        if g.get("status") == "active" and (g.get("clarity_level") or 1) <= 1 and g["goal_id"] not in done:
+            mem["decomposed"] = (done + [g["goal_id"]])[-100:]
+            out = await decompose_goal(g["goal_id"], decided_by="ice")
+            return {"goal": g["goal_id"], "open_questions": len(out.get("proposed_open_questions") or [])}
+    return {"goal": None}
+
+
+async def _ks_causal(s: Snapshot, mem: dict) -> dict:
+    from case_engine.causal import propose_edges_from_timeline
+    mem["causal_at_seq"] = s.event_seq
+    return {"proposed": len(await propose_edges_from_timeline(s.case_id))}
+
+
+_INDEX_CACHE: dict[str, tuple[float, Optional[str]]] = {}
+
+
+def _repo_indexed_at(repo: Optional[str]) -> Optional[str]:
+    """When RepoIntel last indexed this repo (read-only SQLite, cached 5 min): the code-change signal."""
+    if not repo:
+        return None
+    hit = _INDEX_CACHE.get(repo)
+    if hit and time.monotonic() - hit[0] < 300:
+        return hit[1]
+    at = None
+    try:
+        from case_engine.repointel_client import RepoIntelClient
+        client = RepoIntelClient(repo=repo)
+        rid = client.resolve_repo_id() if client.is_available else None
+        at = next((str(r.get("last_indexed_at")) for r in client.list_repositories() if r.get("repo_id") == rid), None)
+    except Exception as exc:
+        logger.debug("repo index time unavailable for %s: %s", repo, exc)
+    _INDEX_CACHE[repo] = (time.monotonic(), at)
+    return at
+
+
+async def _ks_check_predictions(s: Snapshot, mem: dict) -> dict:
+    from case_engine.predictions import check_predictions_against_evidence
+    out = await check_predictions_against_evidence(s.case_id, max_predictions=5)
+    mem["predictions_checked_at_claims"] = s.claims
+    return {"checked": len(out["checked"]), "resolved": out["resolved"],
+            "no_evidence": len(out["no_evidence"]), "consumed": len(out["checked"])}
+
+
+def _falsification_enabled() -> bool:
+    from case_engine.action import ENABLE_FALSIFICATION_LOOP
+    return bool(ENABLE_FALSIFICATION_LOOP)
+
+
+KNOWLEDGE_SOURCES: list[KS] = [
+    KS("extract_claims", 1, True,
+       lambda s, m: f"{s.evidence_unextracted} evidence items no claim cites" if s.evidence_unextracted else None,
+       _ks_extract_claims),
+    KS("check_contradictions", 1, True,
+       lambda s, m: f"{s.claims_after_cursor} claims never checked against the others"
+       if s.claims_after_cursor and s.claims >= 2 else None,
+       _ks_check_contradictions),
+    KS("induce_hypotheses", 1, True,
+       lambda s, m: (f"{s.claims} claims and no hypothesis explains them" if s.claims >= 2 and not s.hypotheses
+                     else f"{s.claims - m.get('induced_at_claims', 0)} new claims since hypotheses last formed"
+                     if s.claims >= m.get("induced_at_claims", 0) + 3 else None),
+       _ks_induce),
+    KS("falsify_leading_hypothesis", 1, True,
+       lambda s, m: f"{s.hypotheses} hypotheses never tested against counter-evidence"
+       if s.hypotheses and _falsification_enabled() and len(m.get("falsified", [])) < s.hypotheses else None,
+       _ks_falsify),
+    KS("investigation_cycle", 1, False,
+       lambda s, m: "the case changed since the last cycle"
+       if (s.hypotheses or s.gaps_open or s.contradictions_active)
+       and m.get("ran_at_seq", {}).get("investigation_cycle", -1) < s.event_seq else None,
+       _ks_cycle),
+    KS("execute_readonly_actions", 3, False,
+       lambda s, m: f"{s.actions_approved} approved read-only actions waiting" if s.actions_approved else None,
+       _ks_execute_actions),
+    KS("research_open_gap", 2, True,
+       lambda s, m: f"{s.gaps_open} open information gaps"
+       if s.gaps_open > len(set(m.get("researched_gaps", []))) else None,
+       _ks_research_gap),
+    KS("form_goals", 2, False,
+       lambda s, m: (None if not s.repo or s.goals >= 12 else
+                     "the case has no goals yet" if not s.goals else
+                     "RepoIntel re-indexed the code since goals were last reviewed"
+                     if (_repo_indexed_at(s.repo) or "") > (m.get("goals_formed_for_index") or "") else None),
+       _ks_form_goals),
+    KS("check_goal_maturity", 1, False,
+       lambda s, m: f"{s.goals_unchecked_24h} goals not checked against the code for 24 h"
+       if s.repo and s.goals_unchecked_24h else None,
+       _ks_check_maturity),
+    KS("decompose_vague_goal", 2, True,
+       lambda s, m: f"{s.goals_vague} goals still vague (clarity 1)"
+       if s.goals_vague > len(set(m.get("decomposed", []))) else None,
+       _ks_decompose),
+    KS("check_predictions", 1, True,
+       lambda s, m: f"{s.predictions_open} open predictions and {s.claims - m.get('predictions_checked_at_claims', 0)} "
+                    "claims they were never checked against"
+       if s.predictions_open and s.claims > m.get("predictions_checked_at_claims", 0) else None,
+       _ks_check_predictions),
+    KS("causal_links_from_timeline", 1, True,
+       lambda s, m: "events since the causal graph was last built"
+       if s.hypotheses and m.get("causal_at_seq", -1) < s.event_seq and s.event_seq >= 10 else None,
+       _ks_causal),
+]
+# Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
+# auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.
+
+
+# --------------------------------------------------------------------------- memory
+def _load() -> dict:
+    import json
+    try:
+        return json.loads(STATE_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"stats": {}, "cases": {}, "journal": []}
+
+
+def _save(state: dict) -> None:
+    STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    state["journal"] = state["journal"][-JOURNAL_MAX:]
+    write_json(STATE_PATH, state, indent=1, default=str)
+
+
+def reward(progress_events: int, maturity_gain: int, llm_calls: int) -> float:
+    """Measured change per unit of cost, squashed to [0, 1]: 1 - exp(-gain / (1 + llm_calls))."""
+    gain = progress_events + 2 * maturity_gain
+    return 1.0 - math.exp(-gain / (1.0 + llm_calls))
+
+
+# --------------------------------------------------------------------------- scheduler
+def _candidates(snaps: list[Snapshot], state: dict, autonomy: int, llm_left: int) -> list[dict]:
+    now = datetime.now(timezone.utc)
+    out = []
+    for s in snaps:
+        mem = state["cases"].setdefault(s.case_id, {})
+        seen = mem.get("visited_at")
+        hours = (now - datetime.fromisoformat(seen)).total_seconds() / 3600 if seen else 48.0
+        staleness = 1.0 + min(hours / 24.0, 2.0)
+        for ks in KNOWLEDGE_SOURCES:
+            if autonomy < ks.min_autonomy or (ks.uses_llm and llm_left <= 0):
+                continue
+            if mem.get("asleep", {}).get(ks.name, -1) >= s.event_seq:
+                continue
+            why = ks.trigger(s, mem)
+            if not why:
+                continue
+            a, b = state["stats"].get(f"{ks.name}|{s.case_type}", [1.0, 1.0])
+            theta = random.betavariate(a, b)
+            out.append({"case": s, "ks": ks, "why": why, "score": theta * staleness,
+                        "factors": {"thompson_sample": round(theta, 3), "beta": [round(a, 2), round(b, 2)],
+                                    "staleness": round(staleness, 2)}})
+    return sorted(out, key=lambda c: -c["score"])
+
+
+async def _active_cases() -> list[str]:
+    pool = await get_pool()
+    if pool is None:
+        return []
+    only = [c.strip() for c in os.getenv("ICE_AUTOPILOT_CASES", "").split(",") if c.strip()]
+    async with pool.acquire() as conn:
+        rows = await conn.fetch("SELECT case_id, title FROM cases WHERE status NOT IN ('resolved', 'abandoned')")
+    return [r["case_id"] for r in rows
+            if (not only or r["case_id"] in only) and not any(t in r["title"].lower() for t in SKIP_TITLES)]
+
+
+async def step(case_ids: Optional[list[str]] = None) -> dict:
+    """Observe every active case, pick the most promising (case, mechanism), run it, learn from it."""
+    from case_engine.action import get_autonomy_level
+    autonomy = get_autonomy_level()
+    if autonomy < 1:
+        return {"status": "off", "reason": "AUTONOMY_LEVEL is 0"}
+    state = _load()
+    midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    llm_left = LLM_BUDGET_PER_DAY - await _llm_calls_since(midnight)
+    snaps = []
+    for cid in case_ids or await _active_cases():
+        s = await snapshot(cid, state["cases"].get(cid, {}).get("claim_cursor"))
+        if s is not None:
+            snaps.append(s)
+    cands = _candidates(snaps, state, autonomy, llm_left)
+    if not cands:
+        return {"status": "idle", "reason": "no mechanism can add anything to any case right now",
+                "cases": len(snaps), "llm_left_today": llm_left}
+    c = cands[0]
+    s, ks, mem = c["case"], c["ks"], state["cases"][c["case"].case_id]
+    t0, started = time.monotonic(), datetime.now(timezone.utc)
+    try:
+        detail = await ks.run(s, mem)
+        error = None
+    except Exception as exc:  # a failing mechanism is a measured outcome, not a crash
+        detail, error = {}, f"{type(exc).__name__}: {exc}"[:300]
+        logger.warning("autopilot %s on %s failed: %s", ks.name, s.case_id, error)
+    events = await _progress_since(s.case_id, s.event_seq)
+    after = await snapshot(s.case_id, mem.get("claim_cursor"))
+    progress = sum(n for e, n in events.items() if e in PROGRESS_EVENTS)
+    maturity_gain = max(0, (after.maturity_sum if after else 0) - s.maturity_sum)
+    if (detail or {}).get("progress") == "baseline":
+        maturity_gain = 0  # a goal's first assessment is a measurement, not a rise
+    llm_calls = await _llm_calls_since(started, s.case_id)
+    r = 0.0 if error else reward(progress, maturity_gain, llm_calls)
+    key = f"{ks.name}|{s.case_type}"
+    a, b = state["stats"].get(key, [1.0, 1.0])
+    state["stats"][key] = [a + r, b + (1.0 - r)]
+    # Delayed credit (an eligibility trace): planning mechanisms (falsification, the cycle) only
+    # propose actions, so they earn nothing when they run. Remember which mechanism proposed each
+    # action; when the action is executed and yields evidence, credit the proposer as well.
+    origins = mem.setdefault("action_origin", {})
+    for aid in await _actions_created_since(s.case_id, started):
+        origins[aid] = key
+    credited = []
+    for aid, n_ev in ((detail or {}).get("evidence_by_action") or {}).items():
+        src = origins.pop(aid, None)
+        if src and src != key:
+            rc = reward(n_ev, 0, 0)
+            a2, b2 = state["stats"].get(src, [1.0, 1.0])
+            state["stats"][src] = [a2 + rc, b2 + (1.0 - rc)]
+            credited.append({"to": src, "reward": round(rc, 3)})
+    if len(origins) > 500:
+        mem["action_origin"] = dict(list(origins.items())[-500:])
+    # Sleep only when nothing changed AND the mechanism consumed nothing from its queue: scanning
+    # claims that hold no contradiction is real work, and the next claims still need scanning.
+    if progress == 0 and maturity_gain == 0 and not (detail or {}).get("consumed"):
+        mem.setdefault("asleep", {})[ks.name] = after.event_seq if after else s.event_seq
+    mem.setdefault("ran_at_seq", {})[ks.name] = after.event_seq if after else s.event_seq
+    mem["visited_at"] = datetime.now(timezone.utc).isoformat()
+    entry = {"at": started.isoformat(timespec="seconds"), "case": s.case_id, "title": s.title,
+             "mechanism": ks.name, "why": c["why"], "score": round(c["score"], 3), "factors": c["factors"],
+             "result": detail, "error": error, "events": events, "maturity_gain": maturity_gain,
+             "llm_calls": llm_calls, "reward": round(r, 3), "delayed_credit": credited,
+             "seconds": round(time.monotonic() - t0, 1)}
+    state["journal"].append(entry)
+    _save(state)
+    logger.info("autopilot: %s on %s (%s) -> reward %.2f", ks.name, s.title, c["why"], r)
+    return {"status": "ran", **entry, "alternatives": [
+        {"case": x["case"].title, "mechanism": x["ks"].name, "score": round(x["score"], 3)} for x in cands[1:6]]}
+
+
+def status() -> dict:
+    state = _load()
+    stats = sorted(({"mechanism": k.split("|")[0], "case_type": k.split("|")[1], "runs": round(a + b - 2),
+                     "mean_reward": round(a / (a + b), 3)} for k, (a, b) in state["stats"].items()),
+                   key=lambda x: -x["mean_reward"])
+    return {"stats": stats, "recent": state["journal"][-20:][::-1]}
+
+
+# --------------------------------------------------------------------------- background loop
+class Autopilot:
+    """Runs step() forever in the API process; one step at a time, sleeping when idle."""
+
+    def __init__(self, interval_s: float = float(os.getenv("ICE_AUTOPILOT_INTERVAL", "45")),
+                 idle_s: float = float(os.getenv("ICE_AUTOPILOT_IDLE", "600"))) -> None:
+        self.interval_s, self.idle_s = interval_s, idle_s
+        self._task: Optional[asyncio.Task] = None
+        self._stop = asyncio.Event()
+
+    def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.create_task(self._run(), name="ice-autopilot")
+
+    async def stop(self) -> None:
+        self._stop.set()
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except (asyncio.CancelledError, Exception):
+                pass
+
+    async def _run(self) -> None:
+        await asyncio.sleep(float(os.getenv("ICE_AUTOPILOT_START_DELAY", "30")))
+        while not self._stop.is_set():
+            try:
+                out = await step()
+                wait = self.interval_s if out.get("status") == "ran" else self.idle_s
+            except Exception as exc:
+                logger.warning("autopilot step failed: %s", exc)
+                wait = self.idle_s
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=wait)
+            except asyncio.TimeoutError:
+                pass

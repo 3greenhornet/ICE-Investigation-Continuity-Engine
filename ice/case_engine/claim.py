@@ -361,6 +361,115 @@ async def extract_claims_deterministic(evidence_id: str) -> list[Claim]:
     return created
 
 
+# ---------------------------------------------------------------------------
+# Tabular evidence (report card 2026-12-02)
+# ---------------------------------------------------------------------------
+# The LLM extractor turned CSV rows into prose claims with no scope and no time, so rows of two
+# groups at the same timestamp ("RSA ... 241 failures" / "ECDSA ... 8 failures") reached the
+# contradiction judge and were flagged as contradictions. A table needs no LLM: each row becomes a
+# MEASUREMENT claim whose scope is the row's categorical columns and whose valid time is its
+# timestamp, so the existing scope and temporal gates separate groups and instants by themselves,
+# and rows that really conflict (same group, same instant) are still compared. No LLM call is spent.
+_TABLE_MAX_ROWS = 200
+
+
+def _parse_ts(value: str) -> Optional[datetime]:
+    v = (value or "").strip()
+    if len(v) < 8 or not v[:4].isdigit():
+        return None
+    try:
+        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _parse_table(content: str) -> Optional[dict]:
+    """Return {"header", "rows", "time_col", "dims", "measures"} when content is a CSV table."""
+    import csv
+    import io
+
+    lines = [ln for ln in (content or "").strip().splitlines() if ln.strip()]
+    if len(lines) < 3 or lines[0].count(",") < 1:
+        return None
+    try:
+        rows = list(csv.reader(io.StringIO("\n".join(lines))))
+    except csv.Error:
+        return None
+    header, body = [h.strip() for h in rows[0]], rows[1:]
+    width = len(header)
+    if width < 2 or any(len(r) != width for r in body) or any(any(c.isdigit() for c in h) for h in header):
+        return None
+
+    def numeric(v: str) -> bool:
+        try:
+            float(v)
+            return True
+        except ValueError:
+            return False
+
+    time_col, dims, measures = None, [], []
+    for i, name in enumerate(header):
+        col = [r[i].strip() for r in body]
+        if time_col is None and all(_parse_ts(v) for v in col):
+            time_col = i
+        elif all(numeric(v) for v in col if v):
+            measures.append(i)
+        else:
+            dims.append(i)
+    if not measures:
+        return None
+    return {"header": header, "rows": body[:_TABLE_MAX_ROWS], "time_col": time_col, "dims": dims,
+            "measures": measures, "truncated": max(0, len(body) - _TABLE_MAX_ROWS)}
+
+
+async def _extract_claims_from_table(evidence, table: dict) -> list[Claim]:
+    header = table["header"]
+    created: list[Claim] = []
+    for row in table["rows"]:
+        scope = {header[i]: row[i].strip() for i in table["dims"] if row[i].strip()} or None
+        ts = _parse_ts(row[table["time_col"]]) if table["time_col"] is not None else None
+        values = ", ".join(f"{header[i]} = {row[i].strip()}" for i in table["measures"] if row[i].strip())
+        where = (" for " + ", ".join(f"{k} = {v}" for k, v in scope.items())) if scope else ""
+        when = f"At {ts.isoformat()}" if ts else "Measured"
+        try:
+            created.append(await create_claim(
+                case_id=evidence.case_id,
+                statement=f"{when}{where}: {values}",
+                claim_type="MEASUREMENT",
+                scope=scope,
+                valid_from=ts,
+                valid_until=ts,
+                supporting_evidence_ids=[evidence.evidence_id],
+                confidence=0.9,
+            ))
+        except Exception as exc:
+            logger.debug("table claim create failed: %s", exc)
+    pool = await get_pool()
+    if created:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                UPDATE evidence
+                SET extracted_claim_ids = array_cat(extracted_claim_ids, $1::text[])
+                WHERE evidence_id = $2
+                """,
+                [c.claim_id for c in created], evidence.evidence_id,
+            )
+    await _emit_event(
+        evidence.case_id,
+        "claim_extracted",
+        {
+            "evidence_id": evidence.evidence_id,
+            "claim_ids": [c.claim_id for c in created],
+            "claim_count": len(created),
+            "extraction": "table",
+            "rows_truncated": table["truncated"],
+        },
+    )
+    return created
+
+
 async def extract_claims(evidence_id: str) -> list[Claim]:
     """Extract structured claims from one evidence item via LLM.
 
@@ -384,6 +493,9 @@ async def extract_claims(evidence_id: str) -> list[Claim]:
         _emit_event("claim_extracted", {...}).
     """
     evidence = await get_evidence(evidence_id)
+    table = _parse_table(evidence.content)
+    if table is not None:
+        return await _extract_claims_from_table(evidence, table)
 
     # Fetch case objective for context
     pool = await get_pool()
@@ -763,10 +875,24 @@ _CANDIDATE_MIN_OVERLAP = 0.15
 _CANDIDATE_LIMIT = 20
 
 
+_NEGATION_PREFIXES = ("non", "un", "dis")
+
+
 def _tokenize_statement(statement: str) -> set[str]:
-    """Tokenize a statement into a lowercase alphanumeric word set (sync)."""
+    """Tokenize a statement into a lowercase alphanumeric word set (sync).
+
+    Report card 2026-12-02: a negated word also contributes its root ("unhealthy" -> "healthy"),
+    because opposite claims are exactly the ones a contradiction prefilter must pair; the planted
+    benchmark pair "service is unhealthy ..." / "service is healthy ..." shared only "service".
+    """
     words = re.findall(r"[a-z0-9]+", statement.lower())
-    return {w for w in words if w not in _STOPWORDS}
+    out = {w for w in words if w not in _STOPWORDS}
+    for w in list(out):
+        for p in _NEGATION_PREFIXES:
+            if w.startswith(p) and len(w) - len(p) >= 4:
+                out.add(w[len(p):])
+                break
+    return out
 
 
 def _statement_overlap(a: set[str], b: set[str]) -> float:
@@ -820,19 +946,23 @@ async def find_contradicting_claims(
             SELECT * FROM claims
             WHERE case_id = $1 AND claim_id <> $2
             ORDER BY created_at DESC
-            LIMIT 50
+            LIMIT 2000
             """,
             target.case_id,
             claim_id,
         )
 
+    # Report card 2026-12-02: the window was the 50 most recent claims (older claims were never
+    # compared with newer ones once a case grew past 50), and candidates came back in recency order,
+    # so callers that check only the first few (the autopilot checks 3) cut the real partner. Now
+    # the whole case (up to 2000 claims; tokenizing is cheap) is scored and the most overlapping
+    # candidates come first.
     target_tokens = _tokenize_statement(target.statement)
-    candidates: list[Claim] = []
-    for row in rows:
+    scored: list[tuple[float, int, Claim]] = []
+    for i, row in enumerate(rows):
         candidate = _row_to_claim(row)
         overlap = _statement_overlap(target_tokens, _tokenize_statement(candidate.statement))
         if overlap >= _CANDIDATE_MIN_OVERLAP:
-            candidates.append(candidate)
-        if len(candidates) >= _CANDIDATE_LIMIT:
-            break
-    return candidates
+            scored.append((overlap, -i, candidate))
+    scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
+    return [c for _, _, c in scored[:_CANDIDATE_LIMIT]]

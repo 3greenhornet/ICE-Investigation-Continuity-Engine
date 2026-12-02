@@ -269,3 +269,64 @@ async def prediction_calibration_report(case_id: Optional[str] = None) -> dict:
         "confirmed": sum(1 for p in resolved if p["status"] == "CONFIRMED"),
         "refuted": sum(1 for p in resolved if p["status"] == "REFUTED"),
     }
+
+
+# ---------------------------------------------------------------------------
+# Checking open predictions against evidence (report card 2026-12-02)
+# ---------------------------------------------------------------------------
+# Induction created testable predictions (36 in one live case) and nothing ever resolved them, so
+# calibration (prediction_calibration_report) never had data. check_predictions_against_evidence
+# picks, for each OPEN prediction, the claims that share words with it; with none it spends nothing
+# and leaves the prediction OPEN; otherwise one LLM call decides CONFIRMED / REFUTED / OPEN from
+# those claims only. A prediction is resolved only at confidence >= 0.7 with cited claim ids that
+# exist among the claims shown.
+_CHECK_MIN_OVERLAP = 0.12
+_CHECK_MAX_CLAIMS = 8
+_CHECK_MIN_CONFIDENCE = 0.7
+
+
+async def check_predictions_against_evidence(case_id: str, max_predictions: int = 5,
+                                             skip_ids: Optional[set] = None) -> dict:
+    from case_engine.claim import _statement_overlap, _tokenize_statement, get_claims_for_case
+    from case_engine.exceptions import LLMUnavailableError
+    from case_engine.llm import _call_llm_json
+    from case_engine.prompts import render
+
+    skip_ids = skip_ids or set()
+    open_preds = [p for p in await list_predictions(case_id=case_id, status="OPEN")
+                  if p["prediction_id"] not in skip_ids]
+    claims = [c for c in await get_claims_for_case(case_id) if c.status == "ACTIVE"]
+    tokens = {c.claim_id: _tokenize_statement(c.statement) for c in claims}
+    out = {"checked": [], "resolved": [], "no_evidence": [], "llm_calls": 0}
+    for p in open_preds:
+        if len(out["checked"]) + len(out["no_evidence"]) >= max_predictions:
+            break
+        target = _tokenize_statement(f"{p['statement']} {p.get('resolution_condition') or ''}")
+        scored = sorted(((_statement_overlap(target, tokens[c.claim_id]), c) for c in claims),
+                        key=lambda t: t[0], reverse=True)
+        relevant = [c for ov, c in scored[:_CHECK_MAX_CLAIMS] if ov >= _CHECK_MIN_OVERLAP]
+        if not relevant:
+            out["no_evidence"].append(p["prediction_id"])
+            continue
+        pid, pver, prompt = render(
+            "prediction_check", statement=p["statement"],
+            resolution_condition=p.get("resolution_condition") or p["statement"],
+            claims="\n".join(f"{c.claim_id}: {c.statement}" for c in relevant))
+        try:
+            raw = await _call_llm_json(prompt, role="CRITIC", operation="prediction_check",
+                                       prompt_id=pid, prompt_version=pver, case_id=case_id)
+        except LLMUnavailableError:
+            break
+        out["llm_calls"] += 1
+        out["checked"].append(p["prediction_id"])
+        if not raw:
+            continue
+        status = str(raw.get("status", "OPEN")).upper()
+        conf = float(raw.get("confidence") or 0.0)
+        shown = {c.claim_id for c in relevant}
+        cited = [cid for cid in (raw.get("claim_ids") or []) if cid in shown]
+        if status in ("CONFIRMED", "REFUTED") and conf >= _CHECK_MIN_CONFIDENCE and cited:
+            observed = f"{raw.get('observed') or status} (claims: {', '.join(cited)}; confidence {conf:.2f})"
+            await resolve_prediction(p["prediction_id"], status, observed[:1000])
+            out["resolved"].append({"prediction_id": p["prediction_id"], "status": status, "claims": cited})
+    return out

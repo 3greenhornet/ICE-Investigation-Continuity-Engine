@@ -285,6 +285,25 @@ Decide:
 Return ONLY a JSON object:
 {{"achieved": true/false, "classification": "...", "reasoning": "...", "remaining_concern": "..."}}""",
     ),
+    "prediction_check": (
+        "v1",
+        """You are checking whether recorded evidence settles a testable prediction.
+
+PREDICTION: {statement}
+RESOLUTION CONDITION: {resolution_condition}
+
+EVIDENCE CLAIMS (id: statement):
+{claims}
+
+Decide from these claims ONLY (no outside knowledge):
+- CONFIRMED: the claims show the resolution condition was met
+- REFUTED: the claims show the opposite was observed
+- OPEN: the claims do not settle it (missing, indirect or ambiguous)
+Prefer OPEN unless a claim states the outcome directly. Cite the claim ids you used.
+
+Return ONLY a JSON object:
+{{"status": "CONFIRMED|REFUTED|OPEN", "confidence": 0.0-1.0, "claim_ids": ["..."], "observed": "one sentence"}}""",
+    ),
 }
 
 # Superseded prompt versions kept for ledger interpretability.
