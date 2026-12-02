@@ -182,3 +182,34 @@ async def test_mcp_compact_mode_and_1hop_finder(monkeypatch):
     })
     assert call_resp is not None
     assert call_resp["result"]["structured"]["health_score"] >= 0
+
+
+def test_none_default_parameters_get_their_real_json_type():
+    """Optional[Dict]/Optional[int] = None were advertised as "string" (clients sent JSON text)."""
+    from app.mcp.tools_registry import _json_type
+
+    assert _json_type("Optional[Dict[str, Any]]") == "object"
+    assert _json_type("Optional[List[str]]") == "array"
+    assert _json_type("Optional[int]") == "integer"
+    assert _json_type("Optional[float]") == "number"
+    assert _json_type("Optional[str]") == "string"
+    assert _json_type("Optional[Interval]") == "string"
+
+
+async def test_ice_call_tool_accepts_json_text_arguments():
+    from app.mcp import tools_registry as reg
+
+    seen = {}
+
+    async def fake(**kw):
+        seen.update(kw)
+        return {"ok": True}
+
+    reg.TOOLS["_probe"] = {"fn": fake, "desc": "x"}
+    try:
+        assert await reg.ice_call_tool("_probe", '{"a": 1}') == {"ok": True} and seen == {"a": 1}
+        assert "error" in await reg.ice_call_tool("_probe", "not json")
+        schema = next(m for m in reg.get_mcp_schemas("compact") if m["name"] == "ice_call_tool")
+        assert schema["inputSchema"]["properties"]["arguments"]["type"] == "object"
+    finally:
+        reg.TOOLS.pop("_probe", None)

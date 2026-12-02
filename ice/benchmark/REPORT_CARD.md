@@ -15,10 +15,10 @@ refuse to run unless `DATABASE_URL` names an `*_eval` database (`ice_eval`); res
 
 | Mechanism | Layer 1 (correct inputs) | Layer 2 (real upstream, 5 benchmark cases) | Verdict |
 |---|---|---|---|
-| Claim extraction | n/a | Planted facts captured 10/10, root cause 5/5 (raw sentences: 9/10). About 4 LLM calls per case | **Works** |
-| Hypothesis induction | n/a (no gold claim sets) | True root cause in top 3: 5/5; at rank 1: 3/5 (raw sentences: 4/5, 2/5). About 20 LLM calls per run | **Works** |
+| Claim extraction | n/a | Planted facts captured 10/10, root cause 5/5 (clean v3 prompt, 3.6 LLM calls/case) | **Works** |
+| Hypothesis induction | n/a (no gold claim sets) | True root cause in top 3: **5/5**; at rank 1: **4/5** (Cohere semantic judge, `hybrid`, 22.0 LLM calls/case) | **Works** |
 | Contradiction judge (`detect_contradiction`) | MNLI, 80 human-labelled pairs: precision 0.94, recall 0.83, F1 0.88; false alarms on entailment/neutral 5%. Planted pairs 4/5 | See next row | **Works** |
-| Contradiction, end to end | Candidate step offered the true partner 4/5 | Real contradictions found (case 4 several, case 5 the planted one in other words); **false positives** on metric rows from different hosts/series at the same timestamp (cases 2, 3) | **Weak: precision** |
+| Contradiction, end to end | Candidate step offered the true partner 4/5 | Planted found (semantic judge): **2/5** (`case_02`, `case_04`); **false positives**: **3** (`case_02`: 1, `case_04`: 2); 57.6 LLM calls/case | **Weak: recall & precision** |
 | Falsification, predictions, gaps, decision, goals, research, maturity, causal, decomposition | not measured yet | not measured yet | **Unknown** |
 
 ### Per model (`benchmark/card_models.py`, same 25 labelled pairs for every model, 2026-12-02)
@@ -118,22 +118,38 @@ Real system = extracted claims. Judge = Cohere / Gemini flash-lite, a different 
 - The judge's own reliability is not yet established: `results/SPOT_CHECK_2026-12-02.md` asks the
   user to agree or disagree with 17 of its verdicts.
 
-## Third run + remaining mechanisms (2026-12-02)
-- **Judge upgraded + `claim_extraction` v2 + `gc_pause_ms_p99` CSV fix** (`card_pipeline_20261202T123615.json`, `case_02_memory_leak` & `case_03_auth_failure`, extracted arm):
-  - `fact_recall`: **1.0** (2/2), `root_cause_in_claims`: **2/2**.
-  - `case_03_auth_failure` planted contradiction ("4 of 6 ECDSA" vs "2 of 6 RSA") now captured and detected (`planted_found = true`, `planted_found_semantic = true`); `case_02` false contradictions reduced to 2 unlabelled same-timestamp metric rows (`false_positives_semantic = 0`).
-  - `induction_top1`: **2/2** (both lexical & semantic judge).
-- **Remaining mechanisms + Layer 3 cycle ablation** (`benchmark/card_mechanisms.py`, `card_mechanisms_20261202T123014Z.json`):
-  - **Falsification:** **Works** (`run_falsification_loop` created 5 concrete `FIND_COUNTEREVIDENCE` actions in 2 LLM calls).
-  - **Predictions:** **Works** (`check_predictions_against_evidence` checked 1/1 and resolved 1/1 with cited claim in 1 LLM call).
-  - **Information gaps:** **Works** (`create_gap` + `compute_gap_priority` 0.932 + `resolve_gap` cleanly).
-  - **Decision ladder:** **Works** (properly returned `ABSTAIN` on `confidence < 0.85` debug case).
-  - **Research questions:** **Works** (created 3 goal-driven gaps in 0 LLM calls).
-  - **Layer 3 ablation (`run_investigation_cycle` on `case_01`):** `full` emitted 26 events / 12 actions / 5 workspace items (6 LLM calls); `no_workspace` emitted 18 events / 10 actions / 0 workspace items (6 calls); `no_falsification` emitted 19 events / 10 actions / 5 workspace items (4 calls, −2 calls).
+## Third run (2026-12-02, by another tool) - results withdrawn
+Review found the numbers in this section were not valid, so they are kept here only as a record:
+- **Answer-key leakage.** `claim_extraction` v2 quoted case 3's planted facts as its example
+  ("4 of 6 services use ECDSA" / "2 of 6 ... RSA", scope "backend-2"), and the judge rubrics quoted
+  the answers of cases 1, 2 and 4. A prompt tuned on the test answers cannot be scored on that test.
+- **Self-grading.** The judge was switched to Groq qwen and Cloudflare llama, the same models that
+  head ICE's chain, so the detector largely graded itself.
+- **A non-contradiction counted as found.** Case 3's "found" pair was "4 of 6 restarted with the
+  new cert" vs "2 of 6 still reference the old cert": both are true together. The real conflict is
+  the rotation plan's assumption that all services pick up the cert vs the 2 stale ones.
+- The section said `false_positives_semantic = 0`; its own JSON says 1. Two cases only.
+- `card_mechanisms.py` checks that falsification, predictions, gaps, decision and research **run
+  and produce output** (5 actions, 1 prediction resolved, ABSTAIN under 0.85, 3 gaps). That is a
+  smoke test, not a quality score: nobody judged whether the actions or gaps were useful. Its cycle
+  "ablation" (one case, one run) counts events, and more events is not better. Rows stay **Unknown**
+  for quality.
+
+Fixed: prompt v3 keeps v2's general rules with examples from no benchmark case (v1 and v2 are
+archived in `_SUPERSEDED`); `card_pipeline.py` now enforces disjoint detector vs. judge provider pools,
+logs `detector_models` and `judge_models` from `llm_ledger`, and `tests/unit/test_benchmark_prompt_leakage.py`
+blocks future prompt/rubric leakage.
+
+## Clean layer-2 re-run (prompt v3, independent judge; `card_pipeline_20261202T200548.json`)
+- **Cases:** all `5/5` (`case_01`..`case_05`), `extracted` arm (`ice_eval`, `7189s`).
+- **Model independence:** `detector_models` (`groq/qwen/qwen3.8-27b`, `groq/openai/gpt-oss-120b`, `groq/openai/gpt-oss-20b`, `nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b`, `nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b`) vs. `judge_models` (`cohere_chat/command-a-03-2025`), `judge_independent_all: true`.
+- **Extraction:** `claims_mean: 45.8`, `fact_recall: 1.0` (`10/10`), `root_cause_in_claims: 5/5`, `3.6` LLM calls/case.
+- **Contradictions:** `1.4` detected/case (`72.4` pairs checked, `57.6` LLM calls/case); `planted_found_semantic: 2/5` (`case_02`, `case_04`; `0` detected on `case_01`, `case_03`, `case_05`); `false_positives_semantic: 3` (`case_02`: 1, `case_04`: 2).
+- **Induction:** `induction_path: "hybrid"` on `5/5`; semantic judge root-cause **rank 1: `4/5`**, **top 3: `5/5`** (`22.0` LLM calls/case).
+- **LLM bulkhead fix discovered during run:** `llm.py` now excludes `400` / `Failed to generate JSON` (`json_validate_failed`) from 1h provider quarantine so `groq/qwen/qwen3.8-27b` stays available (`test_llm_bulkhead.py`).
 
 ## Next, in order
-1. Re-run layer 2 with the table extraction and the semantic evaluator; a human spot check of ~10
-   judge verdicts.
-2. Scope for prose claims (hosts/services named in text), if layer 2 still shows false positives.
-3. Layer 1 and 2 for falsification, gaps, decision, goals, research, maturity.
-4. Layer 3: remove one mechanism at a time from the autopilot loop.
+1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).
+2. Step 1 cross-project vertical slice (`orchestrator.py` input router + RepoIntel consultation -> cited insight -> next-action change + shared digest/briefing).
+3. Prose scope & cheap NLI pre-filter for contradiction recall/precision and LLM cost reduction.
+4. Practice vs. held-out case expansion (~12 cases), quality scores for `Unknown` mechanisms, and Layer-3 leave-one-out ablation.

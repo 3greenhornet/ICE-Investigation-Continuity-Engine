@@ -54,29 +54,56 @@ async def _llm_calls(case_id: str, since: datetime) -> int:
             "SELECT COUNT(*) FROM llm_ledger WHERE case_id = $1 AND created_at >= $2", case_id, since) or 0)
 
 
+async def _models_used(case_id: str, since: datetime) -> tuple[list[str], list[str]]:
+    """Return sorted distinct (detector_models, judge_models) recorded as successful in llm_ledger."""
+    from db.connection import get_pool
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT DISTINCT operation, model FROM llm_ledger "
+            "WHERE case_id = $1 AND created_at >= $2 AND success = true",
+            case_id, since,
+        )
+    det = sorted({r["model"] for r in rows if r["operation"] != "card_judge" and r["model"]})
+    jdg = sorted({r["model"] for r in rows if r["operation"] == "card_judge" and r["model"]})
+    return det, jdg
+
+
 JUDGE_MODELS = [m.strip() for m in os.getenv(
     "CARD_JUDGE_MODELS",
-    "groq/qwen/qwen3.8-27b,cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast,cohere_chat/command-a-03-2025",
+    # Disjoint model providers from the detector (detector uses cloudflare/groq/nvidia_nim/openrouter;
+    # judge uses cohere_chat/gemini) so detector fallback can never overlap the judge.
+    "cohere_chat/command-a-03-2025,gemini/gemini-2.5-flash,gemini/gemini-3.5-flash-lite,gemini/gemini-3.1-flash-lite",
 ).split(",") if m.strip()]
 
 
-async def semantic_judge(question: str) -> Optional[bool]:
-    """Ask a high-F1 judge model with an explicit rubric. Returns None when no judge answered."""
+async def semantic_judge(question: str, case_id: Optional[str] = None) -> Optional[bool]:
+    """Ask a judge from a different model family than the detector, with a rubric whose examples
+    come from no benchmark case (examples copied from the answer key leak it). None = no answer."""
     from case_engine import llm
 
     orig = list(llm.ACTIVE_FALLBACK_MODELS)
-    llm.ACTIVE_FALLBACK_MODELS[:] = [m for m in JUDGE_MODELS if m in llm._resolve_active_models()] or orig
+    active = set(llm._resolve_active_models())
+    judge_chain = [m for m in JUDGE_MODELS if m in active]
+    if not judge_chain:
+        return None
+    prev_role_env = os.environ.pop("LLM_ROLE_GENERAL", None)
+    llm.ACTIVE_FALLBACK_MODELS[:] = judge_chain
     try:
         raw = await llm._call_llm_json(
             question + '\nReturn ONLY JSON {"same": true|false}',
             system_prompt="You are a strict, consistent technical evaluator. Follow the rubric literally.",
             temperature=0.0,
+            role="GENERAL",
             operation="card_judge",
+            case_id=case_id,
         )
     except Exception:
         raw = None
     finally:
         llm.ACTIVE_FALLBACK_MODELS[:] = orig
+        if prev_role_env is not None:
+            os.environ["LLM_ROLE_GENERAL"] = prev_role_env
     return bool(raw.get("same")) if isinstance(raw, dict) and "same" in raw else None
 
 
@@ -96,48 +123,77 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
     cid = case.case_id
     out: dict = {"case": case_dir.name, "arm": arm}
 
-    # -- claims
-    t = datetime.now(timezone.utc)
-    for f in sorted((case_dir / "evidence").iterdir()):
-        text = f.read_text(encoding="utf-8", errors="replace")
-        src = await _create_source(case_id=cid, source_type="DOCUMENT", source_uri=f.name)
-        ev = await ingest_evidence(cid, text, getattr(src, "source_id", src), metadata={"file": f.name})
-        if arm == "extracted":
-            await extract_claims(ev.evidence_id)
-        else:
-            for s in sentences(text):
-                await create_claim(cid, s, "OBSERVATION", supporting_evidence_ids=[ev.evidence_id])
-    claims = [c for c in await get_claims_for_case(cid) if c.status == "ACTIVE"]
-    gold = hr["contradictions"][0]
-    out["claims"] = len(claims)
-    out["extraction_llm_calls"] = await _llm_calls(cid, t)
-    out["fact_a_present"] = any(statement_matches(c.statement, gold["claim_a"]) for c in claims)
-    out["fact_b_present"] = any(statement_matches(c.statement, gold["claim_b"]) for c in claims)
-    out["root_cause_present"] = any(statement_matches(c.statement, hr["root_cause"]) for c in claims)
+    # -- claims / detection / induction (strictly disjoint providers from JUDGE_MODELS)
+    from case_engine import llm
 
-    # -- contradictions, scanned the way the autopilot does it
-    t = datetime.now(timezone.utc)
-    seen: set[frozenset] = set()
-    for c in claims:
-        for other in (await find_contradicting_claims(c.claim_id))[:3]:
-            key = frozenset((c.claim_id, other.claim_id))
-            if key in seen:
-                continue
-            seen.add(key)
-            await detect_contradiction(c.claim_id, other.claim_id)
-    found = await get_active_contradictions(cid)
-    by_id = {c.claim_id: c.statement for c in claims}
-    pairs = [{"claim_a": by_id.get(x.claim_a, ""), "claim_b": by_id.get(x.claim_b, "")} for x in found]
-    out["pairs_checked"] = len(seen)
-    out["contradictions_detected"] = len(found)
-    out["planted_found"] = any(_match_pair(p, gold) for p in pairs)
+    judge_providers = {m.split("/", 1)[0] for m in JUDGE_MODELS}
+    orig_models = list(llm.ACTIVE_FALLBACK_MODELS)
+    detector_chain = [m for m in orig_models if m.split("/", 1)[0] not in judge_providers]
+    run_started = datetime.now(timezone.utc)
+    t = run_started
+    if detector_chain:
+        llm.ACTIVE_FALLBACK_MODELS[:] = detector_chain
+    try:
+        for f in sorted((case_dir / "evidence").iterdir()):
+            text = f.read_text(encoding="utf-8", errors="replace")
+            src = await _create_source(case_id=cid, source_type="DOCUMENT", source_uri=f.name)
+            ev = await ingest_evidence(cid, text, getattr(src, "source_id", src), metadata={"file": f.name})
+            if arm == "extracted":
+                await extract_claims(ev.evidence_id)
+            else:
+                for s in sentences(text):
+                    await create_claim(cid, s, "OBSERVATION", supporting_evidence_ids=[ev.evidence_id])
+        claims = [c for c in await get_claims_for_case(cid) if c.status == "ACTIVE"]
+        gold = hr["contradictions"][0]
+        out["claims"] = len(claims)
+        out["extraction_llm_calls"] = await _llm_calls(cid, t)
+        out["fact_a_present"] = any(statement_matches(c.statement, gold["claim_a"]) for c in claims)
+        out["fact_b_present"] = any(statement_matches(c.statement, gold["claim_b"]) for c in claims)
+        out["root_cause_present"] = any(statement_matches(c.statement, hr["root_cause"]) for c in claims)
+
+        # -- contradictions, scanned the way the autopilot does it
+        t = datetime.now(timezone.utc)
+        seen: set[frozenset] = set()
+        for c in claims:
+            for other in (await find_contradicting_claims(c.claim_id))[:3]:
+                key = frozenset((c.claim_id, other.claim_id))
+                if key in seen:
+                    continue
+                seen.add(key)
+                await detect_contradiction(c.claim_id, other.claim_id)
+        found = await get_active_contradictions(cid)
+        by_id = {c.claim_id: c.statement for c in claims}
+        pairs = [{"claim_a": by_id.get(x.claim_a, ""), "claim_b": by_id.get(x.claim_b, "")} for x in found]
+        out["pairs_checked"] = len(seen)
+        out["contradictions_detected"] = len(found)
+        out["planted_found"] = any(_match_pair(p, gold) for p in pairs)
+        out["contradiction_llm_calls"] = await _llm_calls(cid, t)
+        out["detected_examples"] = pairs[:4]
+
+        # -- induction
+        t = datetime.now(timezone.utc)
+        ind = await induce_hypotheses(cid, create=True)
+        ranked = []
+        for h in await list_hypotheses_for_case(cid):
+            v = await get_current_version(h.hypothesis_id)
+            ranked.append((v.confidence if v else 0.0, h.statement))
+        cands = [c.get("statement", "") for c in ind.get("candidates") or []]
+        order = cands or [s for _, s in sorted(ranked, reverse=True)]
+        out["induction_llm_calls"] = await _llm_calls(cid, t)
+    finally:
+        llm.ACTIVE_FALLBACK_MODELS[:] = orig_models
+
+    # -- independent semantic evaluation (uses JUDGE_MODELS only)
     sem = None
     for pr in pairs[:12]:
         verdict = await semantic_judge(
             f'Gold contradiction: A="{gold["claim_a"]}" vs B="{gold["claim_b"]}".\n'
             f'Detected pair: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
             "Rubric: Answer true ONLY if BOTH detected claims are complete statements AND describe the "
-            "same core conflict as the gold pair (any wording, e.g. old vs new cert or expected stable vs failing).")
+            "same core conflict as the gold pair (any wording). Two statements that are both true together "
+            "(e.g. 'the API served 900 requests' and 'the API returned 12 errors') are NOT a conflict.",
+            case_id=cid,
+        )
         if verdict:
             sem = True
             break
@@ -149,22 +205,12 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
             f'Two claims from one incident: A="{pr["claim_a"]}" | B="{pr["claim_b"]}".\n'
             "Rubric: Answer true ONLY if BOTH A and B are complete propositions (not truncated fragments) "
             "AND they logically conflict about the SAME component/metric at the SAME time "
-            "(e.g. 'migration set field X active' vs 'field X is still NULL'; NOT two different hosts, "
-            "different metrics, or one symptom merely describing another).")
+            "(e.g. 'the backup finished at 02:10' vs 'no backup ran that night'; NOT two different hosts, "
+            "different metrics, or one symptom merely describing another).",
+            case_id=cid,
+        )
         fp += verdict is False
     out["false_positives_semantic"] = fp
-    out["contradiction_llm_calls"] = await _llm_calls(cid, t)
-    out["detected_examples"] = pairs[:4]
-
-    # -- induction
-    t = datetime.now(timezone.utc)
-    ind = await induce_hypotheses(cid, create=True)
-    ranked = []
-    for h in await list_hypotheses_for_case(cid):
-        v = await get_current_version(h.hypothesis_id)
-        ranked.append((v.confidence if v else 0.0, h.statement))
-    cands = [c.get("statement", "") for c in ind.get("candidates") or []]
-    order = cands or [s for _, s in sorted(ranked, reverse=True)]
 
     def hit(s: str) -> bool:
         return statement_matches(s, hr["primary_hypothesis"]) or statement_matches(s, hr["root_cause"])
@@ -178,12 +224,15 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
                 f'True root cause: "{hr["root_cause"]}".\n'
                 f'Candidate hypothesis: "{stmt}".\n'
                 "Rubric: Answer true if the candidate identifies the SAME failing component/mechanism "
-                "as the true root cause (even if slightly broader or worded differently, e.g. caching layer "
-                "retaining request objects vs cache handling serialized request objects causing growth). "
-                "Answer false if it blames a different component (e.g. cache TTL instead of connection pool)."):
+                "as the true root cause (even if slightly broader or worded differently). "
+                "Answer false if it blames a different component, or only restates a symptom.",
+                case_id=cid):
             out["primary_rank_semantic"] = i + 1
             break
-    out["induction_llm_calls"] = await _llm_calls(cid, t)
+    det_models, jdg_models = await _models_used(cid, run_started)
+    out["detector_models"] = det_models
+    out["judge_models"] = jdg_models
+    out["judge_independent"] = bool(jdg_models) and not (set(jdg_models) & set(det_models))
     out["top3"] = order[:3]
     return out
 
@@ -209,6 +258,9 @@ def summarize(rows: list[dict]) -> dict:
             "induction_top3": sum(bool(r["primary_rank"]) and r["primary_rank"] <= 3 for r in rs),
             "llm_calls_mean": {k: round(sum(r[k] for r in rs) / n, 1) for k in
                                ("extraction_llm_calls", "contradiction_llm_calls", "induction_llm_calls")},
+            "detector_models": sorted({m for r in rs for m in r.get("detector_models", [])}),
+            "judge_models": sorted({m for r in rs for m in r.get("judge_models", [])}),
+            "judge_independent_all": all(r.get("judge_independent", False) for r in rs),
         }
     return s
 

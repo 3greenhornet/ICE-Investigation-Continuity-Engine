@@ -438,8 +438,17 @@ def _record_model_failure(model: str, exc: Optional[BaseException] = None) -> No
     text = f"{type(exc).__name__}: {exc}".lower() if exc is not None else ""
     status = getattr(exc, "status_code", None)
     transient = status == 429 or "ratelimit" in text or "rate limit" in text or "timeout" in text
-    if exc is not None and not transient and (status in _PERMANENT_STATUS
-                                              or any(m in text for m in _PERMANENT_ERROR_MARKERS)):
+    json_bad = (
+        status == 400
+        or "failed to generate json" in text
+        or "json_validate_failed" in text
+    )
+    if (
+        exc is not None
+        and not transient
+        and not json_bad
+        and (status in _PERMANENT_STATUS or any(m in text for m in _PERMANENT_ERROR_MARKERS))
+    ):
         br.recovery_seconds = PROVIDER_QUARANTINE_SECONDS
         br.failure_count = br.threshold
         br.opened_at = time.time()

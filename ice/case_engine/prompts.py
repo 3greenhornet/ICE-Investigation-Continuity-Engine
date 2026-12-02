@@ -29,10 +29,10 @@ import re
 # ---------------------------------------------------------------------------
 
 _PROMPTS: dict[str, tuple[str, str]] = {
-    # --- claim extraction (v1 preserved in _SUPERSEDED; v2 preserves exact
-    #     opposing numbers/statuses and extracts prose host/service scope) ---
+    # --- claim extraction (v1, v2 archived in _SUPERSEDED). v3 = v2 with examples that do
+    #     not come from the benchmark cases (v2 quoted case_03's answer key) ---
     "claim_extraction": (
-        "v2",
+        "v3",
         '''You are extracting structured claims from a piece of evidence.
 
 EVIDENCE CONTENT:
@@ -57,8 +57,8 @@ Rules:
 2. Do NOT infer, extrapolate, or add background knowledge.
 3. Do NOT create claims for opinions, hedges, or questions.
 4. If a sentence contains multiple claims, split them into self-contained claims.
-5. Preserve exact counts, percentages, timestamps, and opposing status facts (e.g. keep "4 of 6 services use ECDSA" and "2 of 6 services still reference RSA" as distinct claims; never soften or merge away a disagreement).
-6. Whenever the evidence names a specific host, node, service, endpoint, region, or cert/tier, put it in scope (e.g. {{"service": "backend-2"}} or {{"tier": "auth"}}).
+5. Preserve exact counts, percentages, timestamps, and opposing status facts as separate claims; never soften or merge away a disagreement (e.g. keep "the nightly backup finished at 02:10" and "the backup log shows no run that night" as two claims).
+6. Whenever the evidence names a specific host, node, service, endpoint, or region, put it in scope (e.g. {{"host": "db-replica-3"}}).
 7. If the evidence contains no extractable claims, return {{"claims": []}}.
 
 Return ONLY a JSON object with this exact shape:
@@ -310,7 +310,21 @@ Return ONLY a JSON object:
 }
 
 # Superseded prompt versions kept for ledger interpretability.
-_SUPERSEDED: dict[str, dict[str, str]] = {}
+_CE_RULES_V3 = """5. Preserve exact counts, percentages, timestamps, and opposing status facts as separate claims; never soften or merge away a disagreement (e.g. keep "the nightly backup finished at 02:10" and "the backup log shows no run that night" as two claims).
+6. Whenever the evidence names a specific host, node, service, endpoint, or region, put it in scope (e.g. {{"host": "db-replica-3"}}).
+7. If the evidence"""
+_CE_RULES_V2 = """5. Preserve exact counts, percentages, timestamps, and opposing status facts (e.g. keep "4 of 6 services use ECDSA" and "2 of 6 services still reference RSA" as distinct claims; never soften or merge away a disagreement).
+6. Whenever the evidence names a specific host, node, service, endpoint, region, or cert/tier, put it in scope (e.g. {{"service": "backend-2"}} or {{"tier": "auth"}}).
+7. If the evidence"""
+_CE_V3 = _PROMPTS["claim_extraction"][1]
+_SUPERSEDED: dict[str, dict[str, str]] = {
+    "claim_extraction": {
+        "v1": _CE_V3.replace(_CE_RULES_V3, "5. If the evidence")
+                    .replace("split them into self-contained claims.", "split them.")
+                    .replace("one clear, complete sentence", "one clear sentence"),
+        "v2": _CE_V3.replace(_CE_RULES_V3, _CE_RULES_V2),
+    },
+}
 
 
 def get_prompt(prompt_id: str) -> tuple[str, str]:

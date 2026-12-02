@@ -1308,6 +1308,18 @@ def _tool_category(name: str) -> str:
     return "evidence_diagnostics"
 
 
+def _json_type(annotation: Any) -> str:
+    """JSON Schema type for a parameter annotation (string or typing object), default "string"."""
+    import re
+
+    words = set(re.findall(r"[a-z_]+", str(annotation).lower()))
+    for keys, t in (({"dict", "mapping"}, "object"), ({"list", "sequence", "tuple", "set"}, "array"),
+                    ({"bool"}, "boolean"), ({"int"}, "integer"), ({"float"}, "number")):
+        if words & keys:
+            return t
+    return "string"
+
+
 def _schema_for(name: str, info: Dict[str, Any], always_load: bool = False) -> Dict[str, Any]:
     fn = info["fn"]
     target_fn = getattr(fn, "__wrapped__", fn)
@@ -1336,7 +1348,9 @@ def _schema_for(name: str, info: Dict[str, Any], always_load: bool = False) -> D
         elif isinstance(param.default, dict):
             props[pname] = {"type": "object", "default": param.default}
         else:
-            props[pname] = {"type": "string"}
+            # default None: the annotation says what the value really is (Optional[Dict] was
+            # advertised as "string", so clients sent JSON text the tool could not use).
+            props[pname] = {"type": _json_type(param.annotation)}
 
     schema: Dict[str, Any] = {
         "name": name,
@@ -1382,6 +1396,13 @@ async def ice_call_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -
     """Execute any specialist ICE tool discovered via ice_find_tools."""
     if name not in TOOLS:
         return {"error": f"Unknown tool: '{name}'"}
+    if isinstance(arguments, str):          # some clients send the arguments as JSON text
+        try:
+            arguments = json.loads(arguments) if arguments.strip() else {}
+        except ValueError:
+            return {"error": "arguments must be a JSON object"}
+    if not isinstance(arguments or {}, dict):
+        return {"error": "arguments must be a JSON object"}
     fn = TOOLS[name]["fn"]
     return await fn(**(arguments or {}))
 

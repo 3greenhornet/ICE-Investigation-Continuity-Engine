@@ -108,3 +108,23 @@ async def test_does_not_wait_longer_than_the_cap(fake, monkeypatch):
     assert await llm._call_llm_json("q") is None
     with pytest.raises(LLMUnavailableError):
         await llm._call_llm_json("q")
+
+
+async def test_json_validation_error_never_quarantines_provider(fake, monkeypatch):
+    """Groq BadRequestError quoting failed_generation ('does not exist') must not trigger 1h quarantine."""
+
+    class FakeBadRequest(RuntimeError):
+        status_code = 400
+
+    async def acompletion(**kw):
+        if kw["model"] == "groq/x":
+            raise FakeBadRequest(
+                'GroqException - {"error":{"message":"Failed to generate JSON.","failed_generation":"does not exist"}}'
+            )
+        return _resp('{"ok": true}')
+
+    monkeypatch.setattr(llm, "acompletion", acompletion)
+    assert await llm._call_llm_json("q") == {"ok": True}
+    br = llm._model_breakers["groq/x"]
+    assert not br.is_open()
+    assert br.recovery_seconds != llm.PROVIDER_QUARANTINE_SECONDS
