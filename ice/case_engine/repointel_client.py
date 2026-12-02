@@ -329,10 +329,15 @@ class RepoIntelClient:
                 """
                 SELECT id, qualified_name, entity_type, file_path, source_code
                 FROM nodes
-                WHERE (source_code LIKE ? OR qualified_name LIKE ?)""" + frag + """
+                WHERE entity_type NOT IN ('Repository', 'Finding')
+                  AND (source_code LIKE ? OR qualified_name LIKE ?)""" + frag + """
+                ORDER BY
+                  CASE entity_type WHEN 'Function' THEN 0 WHEN 'Class' THEN 1 WHEN 'File' THEN 2 ELSE 3 END,
+                  CASE WHEN qualified_name LIKE ? THEN 0 ELSE 1 END,
+                  id
                 LIMIT ?
                 """,
-                [pattern, pattern] + fparams + [limit],
+                [pattern, pattern] + fparams + [pattern, limit],
             )
             hits: List[Dict[str, Any]] = []
             for r in cur.fetchall():

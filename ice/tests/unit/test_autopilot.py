@@ -58,6 +58,24 @@ def test_a_mechanism_that_changed_nothing_sleeps_until_the_case_changes():
     assert "extract_claims" in _names(ap._candidates([replace(s, event_seq=11)], st, 1, 10))
 
 
+def test_focus_overrides_sleep_and_filters_candidates():
+    st = {"stats": {}, "cases": {"case_x": {"asleep": {"extract_claims": 10}}}, "journal": []}
+    s = _snap(evidence_unextracted=3, claims=4, claims_after_cursor=4, event_seq=10)
+    focused = _names(ap._candidates([s], st, autonomy=1, llm_left=10, focus="extract_claims"))
+    assert focused == ["extract_claims"]
+
+
+def test_merge_and_save_preserves_concurrent_stats(tmp_path, monkeypatch):
+    monkeypatch.setattr(ap, "STATE_PATH", tmp_path / "autopilot.json")
+    ap._save({"stats": {"induce|debug": [2.0, 1.0]}, "cases": {"c0": {"visited_at": "x"}}, "journal": [{"m": 0}]})
+    ap._merge_and_save("c1", {"visited_at": "y"}, "extract_claims|debug", 0.5, [], {"m": 1})
+    loaded = ap._load()
+    assert "induce|debug" in loaded["stats"]
+    assert "extract_claims|debug" in loaded["stats"]
+    assert "c0" in loaded["cases"] and "c1" in loaded["cases"]
+    assert len(loaded["journal"]) == 2
+
+
 def test_learned_value_steers_the_choice_and_scores_expose_factors():
     random.seed(0)
     st = {"stats": {"extract_claims|research": [40.0, 1.0], "check_contradictions|research": [1.0, 40.0]},

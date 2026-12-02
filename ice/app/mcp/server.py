@@ -40,7 +40,7 @@ _ICE_DIR = Path(__file__).resolve().parents[2]
 if str(_ICE_DIR) not in sys.path:
     sys.path.insert(0, str(_ICE_DIR))
 
-from app.mcp.tools_registry import TOOLS, get_mcp_schemas
+from app.mcp.tools_registry import _COMPACT_META_TOOLS, TOOLS, get_mcp_schemas
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("ice.mcp.server")
@@ -112,7 +112,8 @@ async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         tool_name = params.get("name")
         arguments = params.get("arguments", {})
 
-        if tool_name not in TOOLS:
+        entry = TOOLS.get(tool_name) or _COMPACT_META_TOOLS.get(tool_name)
+        if entry is None:
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -120,9 +121,14 @@ async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
             }
 
         try:
-            fn = TOOLS[tool_name]["fn"]
+            fn = entry["fn"]
             raw_res = await fn(**arguments)
-            formatted_text = json.dumps(raw_res, default=str, indent=2)
+            compact = os.getenv("ICE_MCP_MODE", "full").strip().lower() == "compact"
+            formatted_text = (
+                json.dumps(raw_res, default=str, separators=(",", ":"))
+                if compact
+                else json.dumps(raw_res, default=str, indent=2)
+            )
 
             return {
                 "jsonrpc": "2.0",

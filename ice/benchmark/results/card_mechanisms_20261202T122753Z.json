@@ -1,0 +1,136 @@
+{
+ "summary": {
+  "cases": 2,
+  "seconds": 202.1,
+  "falsification": {
+   "passed": 2,
+   "total": 2
+  },
+  "predictions": {
+   "passed": 0,
+   "total": 2
+  },
+  "gaps": {
+   "passed": 2,
+   "total": 2
+  },
+  "decision": {
+   "passed": 2,
+   "total": 2
+  },
+  "research": {
+   "passed": 2,
+   "total": 2
+  }
+ },
+ "rows": [
+  {
+   "case": "case_01_latency",
+   "case_id": "case_bfd00ce2fab4",
+   "falsification": {
+    "ok": true,
+    "actions": 5,
+    "llm_calls": 2
+   },
+   "predictions": {
+    "ok": false,
+    "error": "'>=' not supported between instances of 'list' and 'int'"
+   },
+   "gaps": {
+    "ok": true,
+    "priority": 0.9321115647312845,
+    "resolved_cleanly": true
+   },
+   "decision": {
+    "ok": true,
+    "decision_type": "ABSTAIN"
+   },
+   "research": {
+    "ok": true,
+    "gaps_created": 3,
+    "method": "storm-lite-goal-driven",
+    "llm_calls": 0
+   },
+   "layer3_ablation": {
+    "full": {
+     "new_actions": 14,
+     "events_emitted": 28,
+     "workspace_items": 5,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 6
+    },
+    "no_workspace": {
+     "new_actions": 15,
+     "events_emitted": 26,
+     "workspace_items": 0,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 6
+    },
+    "no_falsification": {
+     "new_actions": 10,
+     "events_emitted": 18,
+     "workspace_items": 5,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 4
+    }
+   }
+  },
+  {
+   "case": "case_03_auth_failure",
+   "case_id": "case_3894323f3d30",
+   "falsification": {
+    "ok": true,
+    "actions": 5,
+    "llm_calls": 2
+   },
+   "predictions": {
+    "ok": false,
+    "error": "'>=' not supported between instances of 'list' and 'int'"
+   },
+   "gaps": {
+    "ok": true,
+    "priority": 0.9321115647312845,
+    "resolved_cleanly": true
+   },
+   "decision": {
+    "ok": true,
+    "decision_type": "ABSTAIN"
+   },
+   "research": {
+    "ok": true,
+    "gaps_created": 3,
+    "method": "storm-lite-goal-driven",
+    "llm_calls": 0
+   },
+   "layer3_ablation": {
+    "full": {
+     "new_actions": 12,
+     "events_emitted": 26,
+     "workspace_items": 5,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 6
+    },
+    "no_workspace": {
+     "new_actions": 15,
+     "events_emitted": 22,
+     "workspace_items": 0,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 6
+    },
+    "no_falsification": {
+     "new_actions": 7,
+     "events_emitted": 19,
+     "workspace_items": 5,
+     "top_conf": 0.5,
+     "recommended": null,
+     "llm_calls": 4
+    }
+   }
+  }
+ ]
+}

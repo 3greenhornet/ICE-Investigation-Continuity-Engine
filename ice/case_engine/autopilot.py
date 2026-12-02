@@ -54,6 +54,14 @@ STATE_PATH = Path(os.getenv("ICE_AUTOPILOT_STATE",
 LLM_BUDGET_PER_DAY = int(os.getenv("ICE_AUTOPILOT_LLM_BUDGET", "300"))
 SKIP_TITLES = tuple(s.strip().lower() for s in os.getenv("ICE_AUTOPILOT_SKIP_TITLES", "smoke-").split(",") if s.strip())
 JOURNAL_MAX = 300
+_STEP_LOCK: Optional[asyncio.Lock] = None
+
+
+def _get_step_lock() -> asyncio.Lock:
+    global _STEP_LOCK
+    if _STEP_LOCK is None:
+        _STEP_LOCK = asyncio.Lock()
+    return _STEP_LOCK
 
 # Events that mean the case moved forward. Bookkeeping (decision_made, action_proposed,
 # background_tick, goal_maturity_assessed without a rise) is not progress by itself.
@@ -416,6 +424,49 @@ KNOWLEDGE_SOURCES: list[KS] = [
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.
 
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def _state_file_lock():
+    """Best-effort inter-process lock around STATE_PATH so multi-worker API
+    processes do not overwrite each other's Beta stats or journal."""
+    lock_path = STATE_PATH.with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(lock_path, "a+", encoding="utf-8")
+    locked = False
+    try:
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            locked = True
+        except OSError:
+            pass
+        yield
+    finally:
+        if locked:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        fh.close()
+
+
 # --------------------------------------------------------------------------- memory
 def _load() -> dict:
     import json
@@ -431,6 +482,25 @@ def _save(state: dict) -> None:
     write_json(STATE_PATH, state, indent=1, default=str)
 
 
+def _merge_and_save(case_id: str, mem: dict, key: str, r: float, credited: list, entry: dict) -> None:
+    """Reload latest disk state under file lock, merge our step's updates, and write atomically."""
+    with _state_file_lock():
+        fresh = _load()
+        fresh_cases = fresh.setdefault("cases", {})
+        fresh_cases[case_id] = mem
+        fresh_stats = fresh.setdefault("stats", {})
+        a, b = fresh_stats.get(key, [1.0, 1.0])
+        fresh_stats[key] = [a + r, b + (1.0 - r)]
+        for cr in credited:
+            src = cr.get("source_key")
+            rc = cr.get("reward", 0.0)
+            if src:
+                a2, b2 = fresh_stats.get(src, [1.0, 1.0])
+                fresh_stats[src] = [a2 + rc, b2 + (1.0 - rc)]
+        fresh.setdefault("journal", []).append(entry)
+        _save(fresh)
+
+
 def reward(progress_events: int, maturity_gain: int, llm_calls: int) -> float:
     """Measured change per unit of cost, squashed to [0, 1]: 1 - exp(-gain / (1 + llm_calls))."""
     gain = progress_events + 2 * maturity_gain
@@ -438,7 +508,13 @@ def reward(progress_events: int, maturity_gain: int, llm_calls: int) -> float:
 
 
 # --------------------------------------------------------------------------- scheduler
-def _candidates(snaps: list[Snapshot], state: dict, autonomy: int, llm_left: int) -> list[dict]:
+def _candidates(
+    snaps: list[Snapshot],
+    state: dict,
+    autonomy: int,
+    llm_left: int,
+    focus: Optional[str] = None,
+) -> list[dict]:
     now = datetime.now(timezone.utc)
     out = []
     for s in snaps:
@@ -447,9 +523,11 @@ def _candidates(snaps: list[Snapshot], state: dict, autonomy: int, llm_left: int
         hours = (now - datetime.fromisoformat(seen)).total_seconds() / 3600 if seen else 48.0
         staleness = 1.0 + min(hours / 24.0, 2.0)
         for ks in KNOWLEDGE_SOURCES:
+            if focus and ks.name != focus:
+                continue
             if autonomy < ks.min_autonomy or (ks.uses_llm and llm_left <= 0):
                 continue
-            if mem.get("asleep", {}).get(ks.name, -1) >= s.event_seq:
+            if not focus and mem.get("asleep", {}).get(ks.name, -1) >= s.event_seq:
                 continue
             why = ks.trigger(s, mem)
             if not why:
@@ -473,13 +551,19 @@ async def _active_cases() -> list[str]:
             if (not only or r["case_id"] in only) and not any(t in r["title"].lower() for t in SKIP_TITLES)]
 
 
-async def step(case_ids: Optional[list[str]] = None) -> dict:
+async def step(case_ids: Optional[list[str]] = None, focus: Optional[str] = None) -> dict:
     """Observe every active case, pick the most promising (case, mechanism), run it, learn from it."""
     from case_engine.action import get_autonomy_level
     autonomy = get_autonomy_level()
     if autonomy < 1:
         return {"status": "off", "reason": "AUTONOMY_LEVEL is 0"}
-    state = _load()
+    async with _get_step_lock():
+        return await _step_unlocked(case_ids=case_ids, focus=focus, autonomy=autonomy)
+
+
+async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], autonomy: int) -> dict:
+    with _state_file_lock():
+        state = _load()
     midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
     llm_left = LLM_BUDGET_PER_DAY - await _llm_calls_since(midnight)
     snaps = []
@@ -487,7 +571,7 @@ async def step(case_ids: Optional[list[str]] = None) -> dict:
         s = await snapshot(cid, state["cases"].get(cid, {}).get("claim_cursor"))
         if s is not None:
             snaps.append(s)
-    cands = _candidates(snaps, state, autonomy, llm_left)
+    cands = _candidates(snaps, state, autonomy, llm_left, focus=focus)
     if not cands:
         return {"status": "idle", "reason": "no mechanism can add anything to any case right now",
                 "cases": len(snaps), "llm_left_today": llm_left}
@@ -509,8 +593,6 @@ async def step(case_ids: Optional[list[str]] = None) -> dict:
     llm_calls = await _llm_calls_since(started, s.case_id)
     r = 0.0 if error else reward(progress, maturity_gain, llm_calls)
     key = f"{ks.name}|{s.case_type}"
-    a, b = state["stats"].get(key, [1.0, 1.0])
-    state["stats"][key] = [a + r, b + (1.0 - r)]
     # Delayed credit (an eligibility trace): planning mechanisms (falsification, the cycle) only
     # propose actions, so they earn nothing when they run. Remember which mechanism proposed each
     # action; when the action is executed and yields evidence, credit the proposer as well.
@@ -522,9 +604,7 @@ async def step(case_ids: Optional[list[str]] = None) -> dict:
         src = origins.pop(aid, None)
         if src and src != key:
             rc = reward(n_ev, 0, 0)
-            a2, b2 = state["stats"].get(src, [1.0, 1.0])
-            state["stats"][src] = [a2 + rc, b2 + (1.0 - rc)]
-            credited.append({"to": src, "reward": round(rc, 3)})
+            credited.append({"to": src, "source_key": src, "reward": round(rc, 3)})
     if len(origins) > 500:
         mem["action_origin"] = dict(list(origins.items())[-500:])
     # Sleep only when nothing changed AND the mechanism consumed nothing from its queue: scanning
@@ -536,10 +616,10 @@ async def step(case_ids: Optional[list[str]] = None) -> dict:
     entry = {"at": started.isoformat(timespec="seconds"), "case": s.case_id, "title": s.title,
              "mechanism": ks.name, "why": c["why"], "score": round(c["score"], 3), "factors": c["factors"],
              "result": detail, "error": error, "events": events, "maturity_gain": maturity_gain,
-             "llm_calls": llm_calls, "reward": round(r, 3), "delayed_credit": credited,
+             "llm_calls": llm_calls, "reward": round(r, 3),
+             "delayed_credit": [{"to": x["to"], "reward": x["reward"]} for x in credited],
              "seconds": round(time.monotonic() - t0, 1)}
-    state["journal"].append(entry)
-    _save(state)
+    _merge_and_save(s.case_id, mem, key, r, credited, entry)
     logger.info("autopilot: %s on %s (%s) -> reward %.2f", ks.name, s.title, c["why"], r)
     return {"status": "ran", **entry, "alternatives": [
         {"case": x["case"].title, "mechanism": x["ks"].name, "score": round(x["score"], 3)} for x in cands[1:6]]}

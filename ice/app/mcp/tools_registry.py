@@ -1134,12 +1134,31 @@ ice_tutor_explain_why = ice_guide_why_code
 ice_tutor_extract_knowledge = ice_guide_extract_knowledge
 
 
+@_safe
+async def ask_ice(
+    case_id: str,
+    message: str,
+    repo_id: Optional[str] = None,
+    enable_falsification: bool = False,
+) -> Dict[str, Any]:
+    """Single-entry conversational orchestrator: ingest -> claims -> RepoIntel lookup -> cycle -> reply."""
+    from case_engine.orchestrator import orchestrate_input
+
+    return await orchestrate_input(
+        case_id=case_id,
+        message=message,
+        repo_id=repo_id,
+        enable_falsification=enable_falsification,
+    )
+
+
 # ======================================================================
 # MASTER TOOLS REGISTRY
 # ======================================================================
 
 TOOLS: Dict[str, Dict[str, Any]] = {
-    # 1. Case Lifecycle
+    # 1. Case Lifecycle & Conversational Front Door
+    "ask_ice": {"fn": ask_ice, "desc": "Ask ICE in plain language (handles evidence, claims, hypotheses, code checks, next step)"},
     "create_case": {"fn": create_case, "desc": "Create a new investigation case (debug/research/explore)"},
     "get_case_summary": {"fn": get_case_summary, "desc": "Get full case summary: counts, leading hypothesis, next action"},
     "list_cases": {"fn": list_cases, "desc": "List cases with optional filters"},
@@ -1261,47 +1280,138 @@ TOOLS: Dict[str, Dict[str, Any]] = {
 }
 
 
-def get_mcp_schemas() -> List[Dict[str, Any]]:
-    """Generate standardized JSON Schema definitions for all registered tools."""
-    schemas = []
-    for name, info in TOOLS.items():
-        fn = info["fn"]
-        # Unwrap if decorated with _safe
-        target_fn = getattr(fn, "__wrapped__", fn)
-        sig = inspect.signature(target_fn)
-        props: Dict[str, Any] = {}
-        required: List[str] = []
+_CORE_MCP_TOOLS = frozenset({
+    "ask_ice",
+    "get_case_summary",
+    "list_cases",
+    "ice_list_goals",
+    "ingest_evidence",
+    "ice_discover",
+    "decide",
+})
 
-        for pname, param in sig.parameters.items():
-            if pname == "case_id":
-                props[pname] = {"type": "string", "description": "Target Case ID"}
-                if param.default is inspect.Parameter.empty:
-                    required.append(pname)
-            elif param.default is inspect.Parameter.empty:
-                props[pname] = {"type": "string"}
+_CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("repointel_code", ("repointel_", "analyze_code_with_repointel", "invoke_repointel_tool")),
+    ("guidance_socratic", ("ice_guide_", "ice_tutor_", "_autonomy_level")),
+    ("goals_maturity", ("goal", "intent_profile", "code_maturity")),
+    ("discovery_research", ("discover", "research", "suggest", "web_research")),
+    ("hypotheses_contradictions", ("hypothesis", "hypotheses", "contradiction", "ach", "causal", "intervention", "timeline", "state_change")),
+    ("evidence_diagnostics", ("evidence", "claim", "credibility", "search", "gap", "plan", "workspace", "decide", "metrics", "validate", "case", "action", "failure", "diagnostics", "ask_ice", "cycle")),
+)
+
+
+def _tool_category(name: str) -> str:
+    low = name.lower()
+    for cat, keys in _CATEGORY_RULES:
+        if any(k in low for k in keys):
+            return cat
+    return "evidence_diagnostics"
+
+
+def _schema_for(name: str, info: Dict[str, Any], always_load: bool = False) -> Dict[str, Any]:
+    fn = info["fn"]
+    target_fn = getattr(fn, "__wrapped__", fn)
+    sig = inspect.signature(target_fn)
+    props: Dict[str, Any] = {}
+    required: List[str] = []
+
+    for pname, param in sig.parameters.items():
+        if pname == "case_id":
+            props[pname] = {"type": "string", "description": "Target Case ID"}
+            if param.default is inspect.Parameter.empty:
                 required.append(pname)
-            elif isinstance(param.default, bool):
-                props[pname] = {"type": "boolean", "default": param.default}
-            elif isinstance(param.default, int):
-                props[pname] = {"type": "integer", "default": param.default}
-            elif isinstance(param.default, float):
-                props[pname] = {"type": "number", "default": param.default}
-            elif isinstance(param.default, str):
-                props[pname] = {"type": "string", "default": param.default}
-            elif isinstance(param.default, (list, tuple)):
-                props[pname] = {"type": "array", "default": list(param.default)}
-            elif isinstance(param.default, dict):
-                props[pname] = {"type": "object", "default": param.default}
-            else:
-                props[pname] = {"type": "string"}
+        elif param.default is inspect.Parameter.empty:
+            props[pname] = {"type": "string"}
+            required.append(pname)
+        elif isinstance(param.default, bool):
+            props[pname] = {"type": "boolean", "default": param.default}
+        elif isinstance(param.default, int):
+            props[pname] = {"type": "integer", "default": param.default}
+        elif isinstance(param.default, float):
+            props[pname] = {"type": "number", "default": param.default}
+        elif isinstance(param.default, str):
+            props[pname] = {"type": "string", "default": param.default}
+        elif isinstance(param.default, (list, tuple)):
+            props[pname] = {"type": "array", "default": list(param.default)}
+        elif isinstance(param.default, dict):
+            props[pname] = {"type": "object", "default": param.default}
+        else:
+            props[pname] = {"type": "string"}
 
-        schemas.append({
-            "name": name,
-            "description": info["desc"],
-            "inputSchema": {
-                "type": "object",
-                "properties": props,
-                "required": required,
-            },
-        })
-    return schemas
+    schema: Dict[str, Any] = {
+        "name": name,
+        "description": info["desc"],
+        "inputSchema": {
+            "type": "object",
+            "properties": props,
+            "required": required,
+        },
+    }
+    if always_load:
+        schema["_meta"] = {"anthropic/alwaysLoad": True}
+    return schema
+
+
+async def ice_find_tools(query: str = "", category: Optional[str] = None, limit: int = 6) -> Dict[str, Any]:
+    """1-hop finder over ICE's full tool catalog by category or keywords."""
+    q_tokens = {w for w in (query or "").lower().split() if len(w) >= 2}
+    scored = []
+    for name, info in TOOLS.items():
+        if name.startswith("ice_tutor_") or name.startswith("ice_repointel_"):
+            continue  # skip legacy aliases in search results to keep outputs clean
+        cat = _tool_category(name)
+        if category and cat != category:
+            continue
+        hay = f"{name} {info['desc']} {cat}".lower()
+        score = sum(2 if t in name.lower() else 1 for t in q_tokens if t in hay) if q_tokens else 1
+        if q_tokens and score == 0:
+            continue
+        scored.append((score, name, info, cat))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked = scored[: max(1, min(limit, 12))]
+    return {
+        "categories": [c for c, _ in _CATEGORY_RULES],
+        "matches": [
+            {"category": cat, **_schema_for(name, info)}
+            for _sc, name, info, cat in picked
+        ],
+    }
+
+
+async def ice_call_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
+    """Execute any specialist ICE tool discovered via ice_find_tools."""
+    if name not in TOOLS:
+        return {"error": f"Unknown tool: '{name}'"}
+    fn = TOOLS[name]["fn"]
+    return await fn(**(arguments or {}))
+
+
+_COMPACT_META_TOOLS: Dict[str, Dict[str, Any]] = {
+    "ice_find_tools": {
+        "fn": ice_find_tools,
+        "desc": "Find specialist ICE tools in 1 hop by query or category (goals_maturity, hypotheses_contradictions, discovery_research, repointel_code, guidance_socratic, evidence_diagnostics)",
+    },
+    "ice_call_tool": {
+        "fn": ice_call_tool,
+        "desc": "Call any ICE tool returned by ice_find_tools by name and arguments dict",
+    },
+}
+
+
+def get_mcp_schemas(mode: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Generate JSON Schema definitions. Pass mode='compact' (or ICE_MCP_MODE=compact)
+    to expose only the core tools plus 1-hop finder/caller (~88% fewer schema tokens)."""
+    active_mode = (mode or os.getenv("ICE_MCP_MODE", "full")).strip().lower()
+    if active_mode == "compact":
+        schemas = [
+            _schema_for(name, TOOLS[name], always_load=True)
+            for name in TOOLS
+            if name in _CORE_MCP_TOOLS
+        ]
+        for mname, minfo in _COMPACT_META_TOOLS.items():
+            schemas.append(_schema_for(mname, minfo, always_load=True))
+        return schemas
+    return [
+        _schema_for(name, info, always_load=(name in _CORE_MCP_TOOLS))
+        for name, info in TOOLS.items()
+    ]

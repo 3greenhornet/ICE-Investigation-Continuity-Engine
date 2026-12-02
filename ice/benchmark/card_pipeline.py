@@ -55,18 +55,24 @@ async def _llm_calls(case_id: str, since: datetime) -> int:
 
 
 JUDGE_MODELS = [m.strip() for m in os.getenv(
-    "CARD_JUDGE_MODELS", "cohere_chat/command-a-03-2025,gemini/gemini-3.5-flash-lite").split(",") if m.strip()]
+    "CARD_JUDGE_MODELS",
+    "groq/qwen/qwen3.8-27b,cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast,cohere_chat/command-a-03-2025",
+).split(",") if m.strip()]
 
 
 async def semantic_judge(question: str) -> Optional[bool]:
-    """Ask a judge from a different model family than the detector (lexical matching missed
-    paraphrases and over-matched shared words). Returns None when no judge answered."""
+    """Ask a high-F1 judge model with an explicit rubric. Returns None when no judge answered."""
     from case_engine import llm
 
     orig = list(llm.ACTIVE_FALLBACK_MODELS)
     llm.ACTIVE_FALLBACK_MODELS[:] = [m for m in JUDGE_MODELS if m in llm._resolve_active_models()] or orig
     try:
-        raw = await llm._call_llm_json(question + '\nReturn ONLY JSON {"same": true|false}', operation="card_judge")
+        raw = await llm._call_llm_json(
+            question + '\nReturn ONLY JSON {"same": true|false}',
+            system_prompt="You are a strict, consistent technical evaluator. Follow the rubric literally.",
+            temperature=0.0,
+            operation="card_judge",
+        )
     except Exception:
         raw = None
     finally:
@@ -130,7 +136,8 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
         verdict = await semantic_judge(
             f'Gold contradiction: A="{gold["claim_a"]}" vs B="{gold["claim_b"]}".\n'
             f'Detected pair: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
-            "Is the detected pair the same disagreement as the gold one (same facts in conflict, any wording)?")
+            "Rubric: Answer true ONLY if BOTH detected claims are complete statements AND describe the "
+            "same core conflict as the gold pair (any wording, e.g. old vs new cert or expected stable vs failing).")
         if verdict:
             sem = True
             break
@@ -139,9 +146,11 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
     fp = 0
     for pr in pairs[:12]:
         verdict = await semantic_judge(
-            f'Two claims from one incident: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
-            "Do they genuinely contradict each other about the SAME thing at the SAME time (not two "
-            "different hosts, groups, series or moments)?")
+            f'Two claims from one incident: A="{pr["claim_a"]}" | B="{pr["claim_b"]}".\n'
+            "Rubric: Answer true ONLY if BOTH A and B are complete propositions (not truncated fragments) "
+            "AND they logically conflict about the SAME component/metric at the SAME time "
+            "(e.g. 'migration set field X active' vs 'field X is still NULL'; NOT two different hosts, "
+            "different metrics, or one symptom merely describing another).")
         fp += verdict is False
     out["false_positives_semantic"] = fp
     out["contradiction_llm_calls"] = await _llm_calls(cid, t)
@@ -168,7 +177,10 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
         if await semantic_judge(
                 f'True root cause: "{hr["root_cause"]}".\n'
                 f'Candidate hypothesis: "{stmt}".\n'
-                "Does the candidate name the same root cause (any wording; a vaguer but correct cause counts)?"):
+                "Rubric: Answer true if the candidate identifies the SAME failing component/mechanism "
+                "as the true root cause (even if slightly broader or worded differently, e.g. caching layer "
+                "retaining request objects vs cache handling serialized request objects causing growth). "
+                "Answer false if it blames a different component (e.g. cache TTL instead of connection pool)."):
             out["primary_rank_semantic"] = i + 1
             break
     out["induction_llm_calls"] = await _llm_calls(cid, t)

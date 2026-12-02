@@ -29,9 +29,10 @@ import re
 # ---------------------------------------------------------------------------
 
 _PROMPTS: dict[str, tuple[str, str]] = {
-    # --- claim extraction (moved from claim.py, text preserved verbatim) ---
+    # --- claim extraction (v1 preserved in _SUPERSEDED; v2 preserves exact
+    #     opposing numbers/statuses and extracts prose host/service scope) ---
     "claim_extraction": (
-        "v1",
+        "v2",
         '''You are extracting structured claims from a piece of evidence.
 
 EVIDENCE CONTENT:
@@ -45,7 +46,7 @@ CASE OBJECTIVE: {case_objective}
 Extract all distinct claims from this evidence. A claim is a single proposition that could support or contradict a hypothesis.
 
 For each claim, specify:
-- statement: the claim in one clear sentence
+- statement: the claim in one clear, complete sentence
 - claim_type: one of MEASUREMENT, OBSERVATION, CORRELATION, TEMPORAL_ASSOCIATION, CAUSAL_CLAIM, INTERPRETATION, PREDICTION, ASSUMPTION
 - scope: a dict of qualifiers like {{"region": "us-east", "service": "checkout"}} or null
 - valid_from: ISO 8601 timestamp if the claim is time-bounded, else null
@@ -55,8 +56,10 @@ Rules:
 1. Extract ONLY claims directly supported by the evidence text.
 2. Do NOT infer, extrapolate, or add background knowledge.
 3. Do NOT create claims for opinions, hedges, or questions.
-4. If a sentence contains multiple claims, split them.
-5. If the evidence contains no extractable claims, return {{"claims": []}}.
+4. If a sentence contains multiple claims, split them into self-contained claims.
+5. Preserve exact counts, percentages, timestamps, and opposing status facts (e.g. keep "4 of 6 services use ECDSA" and "2 of 6 services still reference RSA" as distinct claims; never soften or merge away a disagreement).
+6. Whenever the evidence names a specific host, node, service, endpoint, region, or cert/tier, put it in scope (e.g. {{"service": "backend-2"}} or {{"tier": "auth"}}).
+7. If the evidence contains no extractable claims, return {{"claims": []}}.
 
 Return ONLY a JSON object with this exact shape:
 {{"claims": [{{"statement": "...", "claim_type": "...", "scope": {{...}} or null, "valid_from": null, "valid_until": null}}]}}

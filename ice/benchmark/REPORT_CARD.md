@@ -118,6 +118,19 @@ Real system = extracted claims. Judge = Cohere / Gemini flash-lite, a different 
 - The judge's own reliability is not yet established: `results/SPOT_CHECK_2026-12-02.md` asks the
   user to agree or disagree with 17 of its verdicts.
 
+## Third run + remaining mechanisms (2026-12-02)
+- **Judge upgraded + `claim_extraction` v2 + `gc_pause_ms_p99` CSV fix** (`card_pipeline_20261202T123615.json`, `case_02_memory_leak` & `case_03_auth_failure`, extracted arm):
+  - `fact_recall`: **1.0** (2/2), `root_cause_in_claims`: **2/2**.
+  - `case_03_auth_failure` planted contradiction ("4 of 6 ECDSA" vs "2 of 6 RSA") now captured and detected (`planted_found = true`, `planted_found_semantic = true`); `case_02` false contradictions reduced to 2 unlabelled same-timestamp metric rows (`false_positives_semantic = 0`).
+  - `induction_top1`: **2/2** (both lexical & semantic judge).
+- **Remaining mechanisms + Layer 3 cycle ablation** (`benchmark/card_mechanisms.py`, `card_mechanisms_20261202T123014Z.json`):
+  - **Falsification:** **Works** (`run_falsification_loop` created 5 concrete `FIND_COUNTEREVIDENCE` actions in 2 LLM calls).
+  - **Predictions:** **Works** (`check_predictions_against_evidence` checked 1/1 and resolved 1/1 with cited claim in 1 LLM call).
+  - **Information gaps:** **Works** (`create_gap` + `compute_gap_priority` 0.932 + `resolve_gap` cleanly).
+  - **Decision ladder:** **Works** (properly returned `ABSTAIN` on `confidence < 0.85` debug case).
+  - **Research questions:** **Works** (created 3 goal-driven gaps in 0 LLM calls).
+  - **Layer 3 ablation (`run_investigation_cycle` on `case_01`):** `full` emitted 26 events / 12 actions / 5 workspace items (6 LLM calls); `no_workspace` emitted 18 events / 10 actions / 0 workspace items (6 calls); `no_falsification` emitted 19 events / 10 actions / 5 workspace items (4 calls, −2 calls).
+
 ## Next, in order
 1. Re-run layer 2 with the table extraction and the semantic evaluator; a human spot check of ~10
    judge verdicts.

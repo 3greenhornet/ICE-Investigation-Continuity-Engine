@@ -152,3 +152,33 @@ async def test_repointel_context_tools():
     resp3 = await dispatch_request(req3)
     assert resp3 is not None
     assert resp3["result"]["structured"]["count"] > 0
+
+
+@pytest.mark.asyncio
+async def test_mcp_compact_mode_and_1hop_finder(monkeypatch):
+    monkeypatch.setenv("ICE_MCP_MODE", "compact")
+    resp = await dispatch_request({"jsonrpc": "2.0", "id": 10, "method": "tools/list"})
+    assert resp is not None
+    tools = resp["result"]["tools"]
+    names = {t["name"] for t in tools}
+    assert len(tools) == 9
+    assert {"ask_ice", "ice_find_tools", "ice_call_tool", "get_case_summary", "decide"} <= names
+
+    find_resp = await dispatch_request({
+        "jsonrpc": "2.0",
+        "id": 11,
+        "method": "tools/call",
+        "params": {"name": "ice_find_tools", "arguments": {"query": "contradiction", "limit": 5}},
+    })
+    assert find_resp is not None
+    matches = find_resp["result"]["structured"]["matches"]
+    assert any(m["name"] == "list_contradictions" for m in matches)
+
+    call_resp = await dispatch_request({
+        "jsonrpc": "2.0",
+        "id": 12,
+        "method": "tools/call",
+        "params": {"name": "ice_call_tool", "arguments": {"name": "repointel_get_health_score", "arguments": {}}},
+    })
+    assert call_resp is not None
+    assert call_resp["result"]["structured"]["health_score"] >= 0

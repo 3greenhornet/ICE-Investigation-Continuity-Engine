@@ -36,11 +36,11 @@ def _gather_code_context(query: str, repo_id: Optional[str] = None) -> list[dict
     try:
         from case_engine.repointel_client import RepoIntelClient
 
-        client = RepoIntelClient()
+        client = RepoIntelClient(repo=repo_id)
         if not client.is_available:
             return []
         if hasattr(client, "search_code"):
-            hits = client.search_code(query, limit=4) or []
+            hits = client.search_code(query, repo_id=repo_id, limit=4) or []
             return [
                 {
                     "file_path": h.get("file_path") or h.get("path"),
