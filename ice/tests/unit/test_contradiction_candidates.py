@@ -60,3 +60,20 @@ async def test_scope_and_time_gates_separate_table_rows():
     assert not ok
     ok, _ = await check_scope_compatibility(c({"cert_presented": "RSA"}, t0), c({"cert_presented": "RSA"}, t0))
     assert ok                                   # same group, same instant: still compared
+
+
+def test_header_cells_with_digits_are_still_a_header():
+    """Spot check 2026-12-02: gc_pause_ms_p99 made the parser reject case 2's table."""
+    from case_engine.claim import _parse_table
+
+    with_header = """timestamp,rss_gb,gc_pause_ms_p99
+2026-09-23T09:00:00Z,2.1,4.1
+2026-09-23T10:00:00Z,4.0,4.3
+"""
+    t = _parse_table(with_header)
+    assert t is not None and [t["header"][i] for i in t["measures"]] == ["rss_gb", "gc_pause_ms_p99"]
+    no_header = """2026-09-23T09:00:00Z,2.1,4.1
+2026-09-23T10:00:00Z,4.0,4.3
+2026-09-23T11:00:00Z,6.1,4.2
+"""
+    assert _parse_table(no_header) is None

@@ -97,6 +97,27 @@ providers are down, so LLM capacity is a quality issue, not only a speed issue.
   detected contradiction is real or two different hosts/groups/moments. Reported next to the lexical
   score. Not yet re-run.
 
+## Second layer-2 run (fixes in, semantic judge; `card_pipeline_20261202T114355.json`)
+Real system = extracted claims. Judge = Cohere / Gemini flash-lite, a different family from the detector.
+
+| Measure | Extracted claims | Raw sentences |
+|---|---|---|
+| Contradictions detected (mean per case) | 3.2 | 2.2 |
+| Judged false (total) | **2 of 16** (was 4 in case 3 alone) | 5 of 11 |
+| Planted contradiction found (judge) | 2/5 (cases 4, 5) | 3/5 (cases 3, 4, 5) |
+| Root cause rank 1 / top 3 (judge) | 2/5 / 4/5 | 3/5 / 5/5 |
+
+- The table fix removed the RSA-vs-ECDSA false positives. Of the three clearly well-posed planted
+  contradictions (cases 3-5), extraction finds 2; raw sentences find all 3, so the extractor sometimes
+  paraphrases a conflict away.
+- The judge corrected the lexical score in both directions: it found case 3's contradiction that
+  word overlap missed, and lowered induction's rank-1 count from 3 to 2.
+- Found by the spot check: the table parser rejected headers containing digits (`gc_pause_ms_p99`),
+  so case 2's CSV still went to the LLM in this run. Fixed (cells that are numbers or timestamps mean
+  "no header"; digits inside a name are fine).
+- The judge's own reliability is not yet established: `results/SPOT_CHECK_2026-12-02.md` asks the
+  user to agree or disagree with 17 of its verdicts.
+
 ## Next, in order
 1. Re-run layer 2 with the table extraction and the semantic evaluator; a human spot check of ~10
    judge verdicts.

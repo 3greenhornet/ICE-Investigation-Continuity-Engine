@@ -1,0 +1,400 @@
+{
+ "layer": 2,
+ "at": "2026-12-02T11:43:55.417506+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 5,
+   "claims_mean": 45.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 5,
+   "planted_contradiction_found": 1,
+   "planted_found_semantic": 2,
+   "false_positives_semantic": 2,
+   "induction_top1_semantic": 2,
+   "induction_top3_semantic": 4,
+   "contradictions_detected_mean": 3.2,
+   "pairs_checked_mean": 65.6,
+   "induction_top1": 3,
+   "induction_top3": 4,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 4.0,
+    "contradiction_llm_calls": 33.4,
+    "induction_llm_calls": 22.0
+   }
+  },
+  "raw": {
+   "cases": 5,
+   "claims_mean": 43.4,
+   "fact_recall": 0.9,
+   "root_cause_in_claims": 5,
+   "planted_contradiction_found": 1,
+   "planted_found_semantic": 3,
+   "false_positives_semantic": 5,
+   "induction_top1_semantic": 3,
+   "induction_top3_semantic": 5,
+   "contradictions_detected_mean": 2.2,
+   "pairs_checked_mean": 51.6,
+   "induction_top1": 3,
+   "induction_top3": 5,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 0.0,
+    "contradiction_llm_calls": 51.6,
+    "induction_llm_calls": 22.6
+   }
+  }
+ },
+ "seconds": 2257,
+ "rows": [
+  {
+   "case": "case_01_latency",
+   "arm": "raw",
+   "claims": 49,
+   "extraction_llm_calls": 0,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 68,
+   "contradictions_detected": 4,
+   "planted_found": false,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 2,
+   "contradiction_llm_calls": 68,
+   "detected_examples": [
+    {
+     "claim_a": "14:05 \u2014 latency alerts fired, p95 355ms.",
+     "claim_b": "p95 checkout latency: 240ms \u2192 890ms (3.7x regression) between 14:00 and"
+    },
+    {
+     "claim_a": "No application code changes were included in v42; both changes are",
+     "claim_b": "Deployment v42 changes"
+    },
+    {
+     "claim_a": "14:00 \u2014 Deployment v42 rolled out to 100% of checkout pods.",
+     "claim_b": "The checkout service p95 latency regressed after the v42 deployment went"
+    },
+    {
+     "claim_a": "after the deployment of v42.",
+     "claim_b": "regression was introduced by deployment v42."
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 13,
+   "primary_rank": 2,
+   "primary_rank_semantic": 2,
+   "induction_llm_calls": 24,
+   "top3": [
+    "The shortened cache TTL from 300s to 60s led to increased database queries, causing the latency increase.",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, p95; case focus: checkout identify increase latency)",
+    "A load increase exceeded the system's provisioned capacity (observed signals: requests; case focus: checkout identify increase latency)"
+   ]
+  },
+  {
+   "case": "case_01_latency",
+   "arm": "extracted",
+   "claims": 59,
+   "extraction_llm_calls": 5,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 100,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "contradiction_llm_calls": 38,
+   "detected_examples": [],
+   "induction_path": "hybrid",
+   "hypotheses": 13,
+   "primary_rank": 2,
+   "primary_rank_semantic": 2,
+   "induction_llm_calls": 24,
+   "top3": [
+    "The shortened response cache TTL from 300s to 60s in deployment v42 led to increased database queries, causing the p95 latency increase.",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, saturation; case focus: checkout identify increase latency)",
+    "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config, setting, max_connections; case focus: checkout identify increase latency)"
+   ]
+  },
+  {
+   "case": "case_02_memory_leak",
+   "arm": "raw",
+   "claims": 41,
+   "extraction_llm_calls": 0,
+   "fact_a_present": true,
+   "fact_b_present": false,
+   "root_cause_present": true,
+   "pairs_checked": 48,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "contradiction_llm_calls": 48,
+   "detected_examples": [],
+   "induction_path": "hybrid",
+   "hypotheses": 13,
+   "primary_rank": 3,
+   "primary_rank_semantic": 3,
+   "induction_llm_calls": 24,
+   "top3": [
+    "The caching layer's capacity limit is too low, causing a resource exhaustion issue.",
+    "The caching layer's configuration error causes a resource exhaustion issue.",
+    "The recent introduction of the response caching layer increased the object retention rate, causing a memory leak."
+   ]
+  },
+  {
+   "case": "case_02_memory_leak",
+   "arm": "extracted",
+   "claims": 64,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 102,
+   "contradictions_detected": 9,
+   "planted_found": false,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 1,
+   "contradiction_llm_calls": 26,
+   "detected_examples": [
+    {
+     "claim_a": "The gc_pause_ms_p99 was 3.9 at 2026-09-23T09:00:00Z.",
+     "claim_b": "The gc_pause_ms_p99 was 4.1 at 2026-09-23T09:00:00Z."
+    },
+    {
+     "claim_a": "The gc_pause_ms_p99 was 4.4 at 2026-09-23T15:00:00Z.",
+     "claim_b": "The gc_pause_ms_p99 was 4.0 at 2026-09-23T15:00:00Z."
+    },
+    {
+     "claim_a": "The cache_entries_thousands was 3050 at 2026-09-23T15:00:00Z.",
+     "claim_b": "The cache_entries_thousands was 0 at 2026-09-23T15:00:00Z."
+    },
+    {
+     "claim_a": "The request_rate_rps was 850 at 2026-09-23T15:00:00Z.",
+     "claim_b": "The request_rate_rps was 118 at 2026-09-23T15:00:00Z."
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 13,
+   "primary_rank": 1,
+   "primary_rank_semantic": 2,
+   "induction_llm_calls": 24,
+   "top3": [
+    "The response caching layer is not properly handling serialized request objects, leading to memory growth.",
+    "The response caching layer's lack of a TTL or eviction policy causes memory growth due to retained cache entries.",
+    "The garbage collection mechanism is not functioning correctly, leading to memory growth."
+   ]
+  },
+  {
+   "case": "case_03_auth_failure",
+   "arm": "raw",
+   "claims": 32,
+   "extraction_llm_calls": 0,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 23,
+   "contradictions_detected": 1,
+   "planted_found": false,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 0,
+   "contradiction_llm_calls": 23,
+   "detected_examples": [
+    {
+     "claim_a": "4 of 6 backend services restarted with the new ECDSA certificate as",
+     "claim_b": "2 of 6 backend services (backend-2 and backend-5) still reference the"
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "induction_llm_calls": 22,
+   "top3": [
+    "Two backend services failed to update their local configuration overrides, causing them to sign/validate tokens with the old RSA certificate while the load balancer distributes traffic to all nodes, resulting in intermittent failures when requests hit the stale nodes.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "The new ECDSA certificate has a subtle cryptographic flaw or is incompatible with the validation library version used by some backend nodes, causing intermittent signature verification failures due to library-specific parsing bugs."
+   ]
+  },
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 31,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 35,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "contradiction_llm_calls": 18,
+   "detected_examples": [],
+   "induction_path": "hybrid",
+   "hypotheses": 8,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "induction_llm_calls": 19,
+   "top3": [
+    "The failures are caused by a configuration error: backend\u20112 and backend\u20115 still reference the old RSA certificate in their local override files, causing them to validate tokens signed with the new ECDSA certificate incorrectly.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, authentication, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "A load increase exceeded the system's provisioned capacity (observed signals: load, spike, requests; case focus: intermittent certificate identify failur)"
+   ]
+  },
+  {
+   "case": "case_04_data_inconsistency",
+   "arm": "raw",
+   "claims": 41,
+   "extraction_llm_calls": 0,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 56,
+   "contradictions_detected": 5,
+   "planted_found": true,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 2,
+   "contradiction_llm_calls": 56,
+   "detected_examples": [
+    {
+     "claim_a": "\"column user_status does not exist\" (SQLSTATE 42703).",
+     "claim_b": "job's SQL reads the `user_status` column from the `accounts` table and"
+    },
+    {
+     "claim_a": "The reconciliation job runs nightly at 00:00 UTC and is idempotent.",
+     "claim_b": "00:00 \u2014 Reconciliation job starts, fails immediately (42703)."
+    },
+    {
+     "claim_a": "The reconciliation job runs nightly at 00:00 UTC and is idempotent.",
+     "claim_b": "At 00:00 UTC the nightly reconciliation job failed with the error"
+    },
+    {
+     "claim_a": "stable and has been unchanged for six months; the reconciliation job has",
+     "claim_b": "failure of the job in six months."
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 10,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "induction_llm_calls": 21,
+   "top3": [
+    "The reconciliation job failed because the SQL query referenced the `user_status` column, which was renamed to `account_state` in migration 004.",
+    "The reconciliation job failed due to an external factor affecting the database during the schema change.",
+    "The reconciliation job failed because the migration tooling's reference scan did not flag the job as a consumer of the renamed column."
+   ]
+  },
+  {
+   "case": "case_04_data_inconsistency",
+   "arm": "extracted",
+   "claims": 30,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 49,
+   "contradictions_detected": 4,
+   "planted_found": true,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 1,
+   "contradiction_llm_calls": 44,
+   "detected_examples": [
+    {
+     "claim_a": "The reconciliation job is stable.",
+     "claim_b": "The reconciliation job fails on the renamed column."
+    },
+    {
+     "claim_a": "Migration 004 executed the SQL statement UPDATE accounts SET account_state = 'active' WHERE account_state IS NULL.",
+     "claim_b": "Dashboards show 12,120 account rows with NULL `account_state`."
+    },
+    {
+     "claim_a": "The job aborted on its first statement and wrote no reconciliation results.",
+     "claim_b": "The reconciliation job is stable."
+    },
+    {
+     "claim_a": "Rows created or updated after the 12:00 deploy have `account_state` set.",
+     "claim_b": "The deploy at 12:00 renamed the column without updating the job."
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 10,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "induction_llm_calls": 21,
+   "top3": [
+    "The reconciliation job failed because it still references the old column name `user_status` after the column was renamed to `account_state`.",
+    "The backfill for migration 004 missed 12,120 rows, leaving them with NULL `account_state`.",
+    "An external or downstream dependency degraded and propagated the failure (observed signals: downstream; case focus: reconcili identify account failure)"
+   ]
+  },
+  {
+   "case": "case_05_deploy_loop",
+   "arm": "raw",
+   "claims": 54,
+   "extraction_llm_calls": 0,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 63,
+   "contradictions_detected": 1,
+   "planted_found": false,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 1,
+   "contradiction_llm_calls": 63,
+   "detected_examples": [
+    {
+     "claim_a": "The staging load balancer's health check still probes",
+     "claim_b": "2026-10-07T09:36:40Z autoscaler: health check failed for checkout-staging (/api/health, 3/3 probes timeout)"
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "induction_llm_calls": 22,
+   "top3": [
+    "The recent service port migration config change caused the application to listen on a different port than the one targeted by the autoscaler's health check probes.",
+    "An external monitoring webhook or scheduler service is explicitly configured to trigger a deployment cycle every 15 minutes when it detects a rollback state.",
+    "The application service actually experiences a resource exhaustion deadlock exactly 3 minutes after startup due to a memory leak triggered during initialization."
+   ]
+  },
+  {
+   "case": "case_05_deploy_loop",
+   "arm": "extracted",
+   "claims": 41,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 42,
+   "contradictions_detected": 3,
+   "planted_found": false,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 0,
+   "contradiction_llm_calls": 41,
+   "detected_examples": [
+    {
+     "claim_a": "Nothing listens on port 8080.",
+     "claim_b": "The staging load balancer's health check probes /api/health on port 8080."
+    },
+    {
+     "claim_a": "Health check failed for checkout-staging with 3/3 probes timing out.",
+     "claim_b": "The health check failure is a false negative."
+    },
+    {
+     "claim_a": "The autoscaler triggers an auto-rollback in response to the unhealthy state.",
+     "claim_b": "The unhealthy state reported by the load balancer is a false negative because the service is healthy on the new port."
+    }
+   ],
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 6,
+   "primary_rank_semantic": null,
+   "induction_llm_calls": 22,
+   "top3": [
+    "The loop is sustained by a cumulative resource exhaustion on the staging cluster nodes caused by leaking file descriptors during each rapid deploy and rollback cycle.",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: timeout, connection, memory; case focus: identify interact redeploy trigger)",
+    "An automated security scanner operating on a 15-minute schedule saturates the staging environment's internal firewall rules, temporarily blocking health check probes and forcing an auto-rollback."
+   ]
+  }
+ ]
+}

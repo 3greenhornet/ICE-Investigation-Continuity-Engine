@@ -398,15 +398,18 @@ def _parse_table(content: str) -> Optional[dict]:
         return None
     header, body = [h.strip() for h in rows[0]], rows[1:]
     width = len(header)
-    if width < 2 or any(len(r) != width for r in body) or any(any(c.isdigit() for c in h) for h in header):
-        return None
-
     def numeric(v: str) -> bool:
         try:
             float(v)
             return True
         except ValueError:
             return False
+
+    # A header cell may contain digits (gc_pause_ms_p99); a header cell that IS a number or a
+    # timestamp means the first line is data, not a header.
+    if (width < 2 or any(len(r) != width for r in body)
+            or any(not h or numeric(h) or _parse_ts(h) for h in header)):
+        return None
 
     time_col, dims, measures = None, [], []
     for i, name in enumerate(header):
