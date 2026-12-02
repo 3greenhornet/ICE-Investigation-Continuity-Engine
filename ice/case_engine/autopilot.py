@@ -362,6 +362,14 @@ async def _ks_check_predictions(s: Snapshot, mem: dict) -> dict:
             "no_evidence": len(out["no_evidence"]), "consumed": len(out["checked"])}
 
 
+async def _ks_consult_repointel(s: Snapshot, mem: dict) -> dict:
+    from case_engine.collaboration import consult_repointel_for_need
+    out = await consult_repointel_for_need(s.case_id, repo=s.repo)
+    mem["consulted_at_seq"] = s.event_seq
+    return {"status": out.get("status"), "verdict": out.get("verdict"),
+            "state_changes": out.get("state_changes")}
+
+
 def _falsification_enabled() -> bool:
     from case_engine.action import ENABLE_FALSIFICATION_LOOP
     return bool(ENABLE_FALSIFICATION_LOOP)
@@ -419,6 +427,10 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "events since the causal graph was last built"
        if s.hypotheses and m.get("causal_at_seq", -1) < s.event_seq and s.event_seq >= 10 else None,
        _ks_causal),
+    KS("consult_repointel", 1, True,
+       lambda s, m: "stuck/unchecked goals or open gaps can be checked against RepoIntel"
+       if s.repo and (s.gaps_open > 0 or s.goals_unchecked_24h > 0) and m.get("consulted_at_seq", -1) < s.event_seq else None,
+       _ks_consult_repointel),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.

@@ -1,0 +1,458 @@
+"""case_engine/collaboration.py — Cross-project collaboration, digest, and agent notes.
+
+Implements the vertical slice connecting ICE and RepoIntel:
+1. compute_case_needs(case_id, repo)      — zero-LLM structural needs check
+2. consult_repointel_for_need(...)       — query RepoIntel, interpret "what does this mean for my goal?",
+                                           record a cited INTERPRETATION claim, and update ICE's next step
+3. build_case_briefing(case_id)          — shared 3-section digest ("found / unsure / needs_you")
+4. record_agent_note(case_id, kind, ...) — persist agent decisions, dead ends, and help requests
+"""
+from __future__ import annotations
+
+import logging
+import re
+from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
+
+_VALID_VERDICTS = frozenset({
+    "explains_blocker",
+    "supports_hypothesis",
+    "weakens_hypothesis",
+    "closes_gap",
+    "revises_goal",
+    "insufficient_code_evidence",
+})
+_VALID_NOTE_KINDS = frozenset({"decision", "dead_end", "help_request"})
+
+
+def _safe_repo_client(repo: Optional[str] = None):
+    from case_engine.repointel_client import RepoIntelClient
+
+    client = RepoIntelClient(repo=repo)
+    return client if client.is_available else None
+
+
+async def compute_case_needs(case_id: str, repo: Optional[str] = None) -> list[dict[str, Any]]:
+    """Compute what code knowledge this case is missing, with zero LLM calls."""
+    from case_engine.goals import latest_maturity, list_goals
+    from case_engine.hypothesis import list_hypotheses_for_case
+    from case_engine.information_gap import list_gaps_for_case
+
+    needs: list[dict[str, Any]] = []
+    goals = await list_goals(case_id, include_superseded=False)
+    for g in goals:
+        if g.get("status") != "active":
+            continue
+        lat = await latest_maturity(g["goal_id"])
+        mat = (lat or {}).get("maturity") or "unchecked"
+        if mat in ("unchecked", "no_candidate", "scaffolded", "partial"):
+            needs.append({
+                "need_type": "stuck_or_low_maturity_goal",
+                "priority": 1 if mat in ("unchecked", "no_candidate") else 2,
+                "goal_id": g["goal_id"],
+                "statement": g.get("statement", ""),
+                "maturity": mat,
+                "repo": repo,
+                "query": f"{g.get('statement', '')} {g.get('success_criteria') or ''}".strip()[:300],
+            })
+
+    gaps = await list_gaps_for_case(case_id, resolved=False)
+    for gp in gaps[:5]:
+        needs.append({
+            "need_type": "open_gap",
+            "priority": 2,
+            "gap_id": gp.gap_id,
+            "statement": gp.needed_evidence,
+            "why_needed": gp.why_needed,
+            "repo": repo,
+            "query": gp.needed_evidence[:300],
+        })
+
+    hyps = await list_hypotheses_for_case(case_id)
+    if hyps and not needs:
+        top = hyps[0]
+        needs.append({
+            "need_type": "ungrounded_hypothesis",
+            "priority": 3,
+            "hypothesis_id": top.hypothesis_id,
+            "statement": top.statement,
+            "repo": repo,
+            "query": top.statement[:300],
+        })
+
+    needs.sort(key=lambda n: n["priority"])
+    return needs
+
+
+def _deterministic_interpretation(
+    need: dict[str, Any],
+    hits: list[dict[str, Any]],
+    findings: list[dict[str, Any]],
+    maturity_assessment: Optional[Any],
+) -> dict[str, Any]:
+    """Fallback interpretation when LLMs are unavailable (strictly grounded in RepoIntel rows)."""
+    citations: list[dict[str, Any]] = []
+    for f in findings[:3]:
+        citations.append({
+            "file_path": f.get("file_path"),
+            "line": f.get("line"),
+            "symbol": f.get("rule_id"),
+            "detail": f.get("message", "")[:140],
+        })
+    for h in hits[:3]:
+        fp = h.get("file_path") or h.get("path")
+        if fp:
+            citations.append({
+                "file_path": fp,
+                "line": h.get("line") or h.get("start_line"),
+                "symbol": h.get("symbol") or h.get("name"),
+                "detail": str(h.get("snippet") or h.get("summary") or "")[:140],
+            })
+
+    if findings:
+        top_f = findings[0]
+        target = f"{top_f.get('file_path')}:{top_f.get('line') or 1}"
+        return {
+            "verdict": "explains_blocker",
+            "insight": (
+                f"RepoIntel found [{top_f.get('severity', 'issue')}] {top_f.get('rule_id')} "
+                f"in {target}: {top_f.get('message', '')[:160]}. "
+                f"This directly affects '{need.get('statement', '')[:120]}'."
+            ),
+            "citations": citations,
+            "recommended_action_target": target,
+            "recommended_action_rationale": f"Inspect and address {top_f.get('rule_id')} at {target}",
+        }
+
+    if maturity_assessment and getattr(maturity_assessment, "candidate_symbols", None):
+        syms = ", ".join(maturity_assessment.candidate_symbols[:3])
+        return {
+            "verdict": "supports_hypothesis" if need.get("hypothesis_id") else "revises_goal",
+            "insight": (
+                f"RepoIntel matched candidate symbols ({syms}) at maturity "
+                f"'{maturity_assessment.suggested_maturity}' for '{need.get('statement', '')[:120]}'."
+            ),
+            "citations": citations,
+            "recommended_action_target": maturity_assessment.candidate_symbols[0],
+            "recommended_action_rationale": "Verify candidate implementation and missing checks",
+        }
+
+    if hits:
+        fp = hits[0].get("file_path") or hits[0].get("path") or "codebase"
+        return {
+            "verdict": "supports_hypothesis" if need.get("hypothesis_id") else "revises_goal",
+            "insight": f"RepoIntel located relevant code in {fp} related to '{need.get('statement', '')[:120]}'.",
+            "citations": citations,
+            "recommended_action_target": str(fp),
+            "recommended_action_rationale": f"Inspect {fp} against goal criteria",
+        }
+
+    return {
+        "verdict": "insufficient_code_evidence",
+        "insight": f"RepoIntel found no direct code matches for '{need.get('statement', '')[:120]}'.",
+        "citations": [],
+        "recommended_action_target": None,
+        "recommended_action_rationale": None,
+    }
+
+
+async def consult_repointel_for_need(
+    case_id: str,
+    goal_id: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> dict[str, Any]:
+    """Ask RepoIntel about a stuck goal / open gap, interpret what it means for ICE, and update next steps."""
+    from case_engine.action import create_action
+    from case_engine.claim import create_claim
+    from case_engine.evidence import _create_source, ingest_evidence
+    from case_engine.goals import get_goal
+    from case_engine.information_gap import create_gap, resolve_gap
+    from case_engine.llm import _call_llm_json, llm_available
+
+    if goal_id:
+        g = await get_goal(goal_id)
+        need: dict[str, Any] = {
+            "need_type": "explicit_goal",
+            "priority": 1,
+            "goal_id": g["goal_id"],
+            "statement": g.get("statement", ""),
+            "success_criteria": g.get("success_criteria"),
+            "repo": repo,
+            "query": f"{g.get('statement', '')} {g.get('success_criteria') or ''}".strip()[:300],
+        }
+    else:
+        needs = await compute_case_needs(case_id, repo=repo)
+        if not needs:
+            return {"status": "no_needs", "case_id": case_id}
+        need = needs[0]
+
+    client = _safe_repo_client(repo=repo)
+    if client is None:
+        return {"status": "repointel_unavailable", "case_id": case_id, "need": need}
+
+    rid = client.resolve_repo_id()
+    query = need["query"] or need["statement"]
+    hits = client.search_code(query, repo_id=rid, limit=5) or []
+
+    # Pull critical findings first, then file-scoped findings, then major findings.
+    matched_files = [str(h.get("file_path") or h.get("path")) for h in hits if (h.get("file_path") or h.get("path"))]
+    findings: list[dict[str, Any]] = []
+    findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
+    for fp in matched_files[:3]:
+        for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
+            if f not in findings:
+                findings.append(f)
+    if not findings:
+        findings = client.get_findings(repo_id=rid, severity="major", limit=5) or []
+
+    maturity_assessment = None
+    if need.get("goal_id"):
+        try:
+            maturity_assessment = client.check_goal_code_maturity(
+                need["goal_id"],
+                need["statement"],
+                "goal",
+                success_criteria=need.get("success_criteria"),
+            )
+        except Exception as exc:
+            logger.debug("maturity check skipped during consultation: %s", exc)
+
+    raw_summary = (
+        f"[RepoIntel consultation] need={need['need_type']} | target={need['statement'][:200]}\n"
+        f"repo_id={rid}\n"
+        f"code_hits={[(h.get('file_path') or h.get('path'), h.get('symbol') or h.get('name')) for h in hits[:5]]}\n"
+        f"findings={[(f.get('severity'), f.get('rule_id'), f.get('file_path'), f.get('line'), f.get('message', '')[:120]) for f in findings[:5]]}"
+    )
+    src = await _create_source(
+        case_id,
+        "TOOL",
+        f"repointel://{rid or 'all'}/consult/{need.get('goal_id') or need.get('gap_id') or case_id}",
+        metadata={"tool": "repointel", "repo_id": rid, "need_type": need["need_type"]},
+    )
+    ev = await ingest_evidence(
+        case_id=case_id,
+        content=raw_summary,
+        source_id=src.source_id,
+        evidence_type="TOOL_RESULT",
+        metadata={
+            "origin": "repointel_consultation",
+            "repo_id": rid,
+            "goal_id": need.get("goal_id"),
+            "gap_id": need.get("gap_id"),
+            "hits_count": len(hits),
+            "findings_count": len(findings),
+        },
+    )
+
+    interp = None
+    if llm_available():
+        prompt = (
+            "You are interpreting RepoIntel code-intelligence results for an ICE investigation.\n"
+            f"ICE need ({need['need_type']}): {need['statement']}\n"
+            f"RepoIntel code hits: {hits[:4]}\n"
+            f"RepoIntel findings: {findings[:5]}\n"
+            f"RepoIntel maturity: {getattr(maturity_assessment, 'suggested_maturity', None)} | "
+            f"symbols={getattr(maturity_assessment, 'candidate_symbols', [])[:5]}\n\n"
+            "Explain in 1-3 concrete sentences what this means for the ICE goal/need, citing exact file paths and symbols.\n"
+            "Return ONLY JSON:\n"
+            '{"verdict": "explains_blocker|supports_hypothesis|weakens_hypothesis|closes_gap|revises_goal|insufficient_code_evidence", '
+            '"insight": "...", '
+            '"citations": [{"file_path": "...", "line": 1, "symbol": "..."}], '
+            '"recommended_action_target": "file:line or symbol or null", '
+            '"recommended_action_rationale": "why inspect/fix this or null"}'
+        )
+        try:
+            raw = await _call_llm_json(
+                prompt,
+                system_prompt="Be concise, cite only files/symbols/findings present in the input.",
+                temperature=0.1,
+                role="GENERATOR",
+                operation="repointel_interpret",
+                case_id=case_id,
+                max_retries=1,
+                timeout=30.0,
+            )
+            if isinstance(raw, dict) and raw.get("insight"):
+                verdict = str(raw.get("verdict") or "").strip()
+                if verdict not in _VALID_VERDICTS:
+                    verdict = "revises_goal"
+                interp = {
+                    "verdict": verdict,
+                    "insight": str(raw["insight"]).strip(),
+                    "citations": raw.get("citations") if isinstance(raw.get("citations"), list) else [],
+                    "recommended_action_target": raw.get("recommended_action_target"),
+                    "recommended_action_rationale": raw.get("recommended_action_rationale"),
+                }
+        except Exception as exc:
+            logger.debug("repointel_interpret LLM fallback: %s", exc)
+
+    if interp is None:
+        interp = _deterministic_interpretation(need, hits, findings, maturity_assessment)
+
+    claim = await create_claim(
+        case_id=case_id,
+        statement=f"[ICE-RepoIntel insight | {interp['verdict']}] {interp['insight']}",
+        claim_type="INTERPRETATION",
+        scope={"source": "repointel_consultation", "repo_id": rid, "goal_id": need.get("goal_id")},
+        supporting_evidence_ids=[ev.evidence_id],
+        confidence=0.65 if interp["verdict"] != "insufficient_code_evidence" else 0.35,
+    )
+
+    state_changes: dict[str, Any] = {"claim_id": claim.claim_id, "evidence_id": ev.evidence_id}
+    if interp["verdict"] == "closes_gap" and need.get("gap_id"):
+        resolved = await resolve_gap(need["gap_id"], ev.evidence_id)
+        state_changes["resolved_gap_id"] = resolved.gap_id
+    elif interp["verdict"] in ("explains_blocker", "revises_goal", "weakens_hypothesis"):
+        if interp.get("recommended_action_target"):
+            act = await create_action(
+                case_id=case_id,
+                action_type="INSPECT",
+                target=str(interp["recommended_action_target"])[:300],
+                expected_outcome=str(interp.get("recommended_action_rationale") or interp["insight"])[:400],
+                cost_estimate=0.2,
+                risk=0.0,
+                expected_information_gain=0.8,
+                decision_impact=0.75,
+                approval_class="READ_ONLY",
+            )
+            state_changes["action_id"] = act.action_id
+        if interp["verdict"] == "explains_blocker":
+            gp = await create_gap(
+                case_id=case_id,
+                needed_evidence=f"Verify/remediate {interp.get('recommended_action_target') or 'code blocker'}: {interp['insight'][:220]}",
+                why_needed=f"RepoIntel consultation for goal {need.get('goal_id') or need['need_type']}",
+                discriminating_hypothesis_ids=[need["hypothesis_id"]] if need.get("hypothesis_id") else [],
+                priority=0.8,
+            )
+            state_changes["gap_id"] = gp.gap_id
+
+    return {
+        "status": "consulted",
+        "case_id": case_id,
+        "repo_id": rid,
+        "need": need,
+        "verdict": interp["verdict"],
+        "insight": interp["insight"],
+        "citations": interp["citations"],
+        "state_changes": state_changes,
+    }
+
+
+async def record_agent_note(
+    case_id: str,
+    kind: str,
+    summary: str,
+    rationale: str = "",
+    related_files: Optional[list[str]] = None,
+    author: str = "agent",
+) -> dict[str, Any]:
+    """Record a decision, dead end, or help request into ICE so future sessions see it."""
+    from case_engine.claim import create_claim
+    from case_engine.evidence import _create_source, ingest_evidence
+    from case_engine.information_gap import create_gap
+
+    norm_kind = (kind or "").strip().lower()
+    if norm_kind not in _VALID_NOTE_KINDS:
+        raise ValueError(f"kind must be one of {sorted(_VALID_NOTE_KINDS)}, got {kind!r}")
+    text = (summary or "").strip()
+    if not text:
+        raise ValueError("summary must be non-empty")
+
+    files_part = f" | files: {', '.join(related_files)}" if related_files else ""
+    rat_part = f" | rationale: {rationale.strip()}" if rationale and rationale.strip() else ""
+    content = f"[agent_{norm_kind} | {author}] {text}{rat_part}{files_part}"
+
+    src = await _create_source(
+        case_id,
+        "HUMAN",
+        f"agent://{author}/{norm_kind}",
+        metadata={"origin": "agent_note", "kind": norm_kind, "author": author},
+    )
+    ev = await ingest_evidence(
+        case_id=case_id,
+        content=content,
+        source_id=src.source_id,
+        evidence_type="OBSERVATION",
+        metadata={"origin": "agent_note", "kind": norm_kind, "author": author, "files": related_files or []},
+    )
+    cl = await create_claim(
+        case_id=case_id,
+        statement=content,
+        claim_type="OBSERVATION",
+        scope={"origin": "agent_note", "kind": norm_kind, "author": author},
+        supporting_evidence_ids=[ev.evidence_id],
+        confidence=0.9,
+    )
+    gap_id = None
+    if norm_kind == "help_request":
+        gp = await create_gap(
+            case_id=case_id,
+            needed_evidence=text[:300],
+            why_needed=rationale.strip()[:300] or f"Help requested by {author}",
+            discriminating_hypothesis_ids=[],
+            priority=0.85,
+        )
+        gap_id = gp.gap_id
+
+    return {
+        "status": "recorded",
+        "kind": norm_kind,
+        "case_id": case_id,
+        "evidence_id": ev.evidence_id,
+        "claim_id": cl.claim_id,
+        "gap_id": gap_id,
+    }
+
+
+async def build_case_briefing(case_id: str) -> dict[str, Any]:
+    """Build a concise 3-part digest ('found / unsure / needs_you') for humans and session-start agents."""
+    from case_engine.action import get_pending_actions
+    from case_engine.case import get_case_summary
+    from case_engine.claim import get_claims_for_case
+    from case_engine.contradiction import get_active_contradictions
+    from case_engine.goals import list_goals
+    from case_engine.information_gap import list_gaps_for_case
+
+    summary = await get_case_summary(case_id)
+    claims = [c for c in await get_claims_for_case(case_id) if c.status == "ACTIVE"]
+    insights = [c.statement for c in claims if "[ICE-RepoIntel insight" in c.statement][-5:]
+    agent_notes = [c.statement for c in claims if c.statement.startswith("[agent_")][-5:]
+    gaps = await list_gaps_for_case(case_id, resolved=False)
+    contradictions = await get_active_contradictions(case_id)
+    goals = await list_goals(case_id, include_superseded=False)
+    pending_actions = await get_pending_actions(case_id)
+
+    found = {
+        "leading_hypothesis": summary.get("leading_hypothesis"),
+        "claims_count": len(claims),
+        "repointel_insights": insights,
+        "active_goals": [
+            {"goal_id": g["goal_id"], "kind": g.get("kind"), "statement": g.get("statement", "")[:140]}
+            for g in goals if g.get("status") == "active"
+        ][:6],
+        "agent_notes": agent_notes,
+    }
+    unsure = {
+        "active_contradictions": len(contradictions),
+        "open_gaps": [
+            {"gap_id": g.gap_id, "priority": g.priority, "needed_evidence": g.needed_evidence[:160]}
+            for g in sorted(gaps, key=lambda x: -(x.priority or 0))[:5]
+        ],
+    }
+    needs_you = {
+        "proposed_actions": [
+            {"action_id": a.action_id, "action_type": a.action_type, "target": a.target}
+            for a in pending_actions[:5]
+        ],
+        "next_recommended_action": summary.get("next_action"),
+        "help_requests": [n for n in agent_notes if n.startswith("[agent_help_request")],
+    }
+    return {
+        "case_id": case_id,
+        "title": summary.get("title"),
+        "status": summary.get("status"),
+        "found": found,
+        "unsure": unsure,
+        "needs_you": needs_you,
+    }

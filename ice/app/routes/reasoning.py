@@ -288,3 +288,48 @@ async def ask_route(case_id: str, payload: AskRequest):
         repo_id=payload.repo_id,
         enable_falsification=payload.enable_falsification,
     )
+
+
+class ConsultRepoIntelRequest(BaseModel):
+    goal_id: Optional[str] = None
+    repo: Optional[str] = None
+
+
+class AgentNoteRequest(BaseModel):
+    kind: str = Field(..., description="decision | dead_end | help_request")
+    summary: str = Field(..., min_length=1, max_length=4000)
+    rationale: str = ""
+    related_files: Optional[list[str]] = None
+    author: str = "agent"
+
+
+@router.get("/cases/{case_id}/briefing")
+async def briefing_route(case_id: str):
+    """Shared 3-section digest (found / unsure / needs_you) for humans and session-start agents."""
+    from case_engine.collaboration import build_case_briefing
+
+    return await build_case_briefing(case_id)
+
+
+@router.post("/cases/{case_id}/consult-repointel")
+async def consult_repointel_route(case_id: str, payload: Optional[ConsultRepoIntelRequest] = None):
+    """Ask RepoIntel about a stuck goal / open gap, interpret what it means for ICE, and update next steps."""
+    from case_engine.collaboration import consult_repointel_for_need
+
+    p = payload or ConsultRepoIntelRequest()
+    return await consult_repointel_for_need(case_id=case_id, goal_id=p.goal_id, repo=p.repo)
+
+
+@router.post("/cases/{case_id}/agent-note")
+async def agent_note_route(case_id: str, payload: AgentNoteRequest):
+    """Record a decision, dead end, or help request into ICE so future sessions see it."""
+    from case_engine.collaboration import record_agent_note
+
+    return await record_agent_note(
+        case_id=case_id,
+        kind=payload.kind,
+        summary=payload.summary,
+        rationale=payload.rationale,
+        related_files=payload.related_files,
+        author=payload.author,
+    )

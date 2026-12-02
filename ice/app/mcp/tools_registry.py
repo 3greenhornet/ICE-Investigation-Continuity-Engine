@@ -1152,6 +1152,48 @@ async def ask_ice(
     )
 
 
+@_safe
+async def ice_consult_repointel(
+    case_id: str,
+    goal_id: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Ask RepoIntel about a stuck goal or open gap, interpret what it means for ICE, and update next steps."""
+    from case_engine.collaboration import consult_repointel_for_need
+
+    return await consult_repointel_for_need(case_id=case_id, goal_id=goal_id, repo=repo)
+
+
+@_safe
+async def ice_case_briefing(case_id: str) -> Dict[str, Any]:
+    """Get a 3-section digest (found / unsure / needs_you) for humans and session-start agents."""
+    from case_engine.collaboration import build_case_briefing
+
+    return await build_case_briefing(case_id)
+
+
+@_safe
+async def ice_record_agent_note(
+    case_id: str,
+    kind: str,
+    summary: str,
+    rationale: str = "",
+    related_files: Optional[List[str]] = None,
+    author: str = "agent",
+) -> Dict[str, Any]:
+    """Record an agent decision, dead end, or help request into ICE for future sessions."""
+    from case_engine.collaboration import record_agent_note
+
+    return await record_agent_note(
+        case_id=case_id,
+        kind=kind,
+        summary=summary,
+        rationale=rationale,
+        related_files=related_files,
+        author=author,
+    )
+
+
 # ======================================================================
 # MASTER TOOLS REGISTRY
 # ======================================================================
@@ -1250,6 +1292,9 @@ TOOLS: Dict[str, Dict[str, Any]] = {
     "ice_suggest_perspectives": {"fn": ice_suggest_perspectives, "desc": "STORM-lite multi-perspective inquiry questions to guide exploratory research and learning"},
     "invoke_repointel_tool": {"fn": invoke_repointel_tool, "desc": "Invoke any RepoIntel tool dynamically by name"},
     "analyze_code_with_repointel": {"fn": analyze_code_with_repointel, "desc": "Ask RepoIntel to analyze code and auto-ingest into ICE evidence"},
+    "ice_consult_repointel": {"fn": ice_consult_repointel, "desc": "Consult RepoIntel for a stuck goal/gap, interpret what it means for ICE, and update next steps"},
+    "ice_case_briefing": {"fn": ice_case_briefing, "desc": "Get shared 3-section digest (found / unsure / needs_you) for humans and session-start agents"},
+    "ice_record_agent_note": {"fn": ice_record_agent_note, "desc": "Record an agent decision, dead end, or help request into ICE across sessions"},
 
     # 13. Code Understanding, Architecture Diagrams & Socratic Guidance Tools
     "ice_guide_probe": {"fn": ice_guide_probe, "desc": "Bracket developer understanding edge (floor/ceiling) and diagnose cognitive modes (sound reasoning, misconceptions, blind copy-paste)"},

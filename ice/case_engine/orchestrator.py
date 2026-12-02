@@ -24,11 +24,46 @@ _STATUS_QUERY_RE = re.compile(
     r"what(?:'s|\s+is)\s+(?:the\s+)?(?:status|current\s+state|happening|next))\s*[?!.]*\s*$",
     re.IGNORECASE,
 )
+_CONVERSATION_RE = re.compile(
+    r"^\s*(?:hi|hello|hey|thanks|thank\s+you|ok|okay|got\s+it|cool|nice|"
+    r"what\s+can\s+you\s+do|how\s+do\s+(?:i|we)\s+use\s+you|help)\s*[?!.]*\s*$",
+    re.IGNORECASE,
+)
+_CODE_QUESTION_RE = re.compile(
+    r"(?:\bwhere\s+(?:in\s+the\s+code|is|are|does)\b|"
+    r"\bhow\s+does\b|\bwhich\s+(?:file|function|module|class)\b|"
+    r"\.(?:py|js|ts|tsx|go|rs|sql)\b)",
+    re.IGNORECASE,
+)
+_OBSERVATION_PREFIX_RE = re.compile(
+    r"^\s*(?:note|observation|fyi|update|log)\s*:\s*",
+    re.IGNORECASE,
+)
 
 
 def is_status_only_query(message: str) -> bool:
     """True when the user is only asking for a status recap, not adding new info."""
     return bool(_STATUS_QUERY_RE.match(message or ""))
+
+
+def classify_input_intent(message: str) -> str:
+    """Route user input to the lightest useful operation:
+    status | conversation | code_question | observation | investigate.
+    """
+    text = (message or "").strip()
+    if not text or _STATUS_QUERY_RE.match(text):
+        return "status"
+    if _CONVERSATION_RE.match(text):
+        return "conversation"
+    if _OBSERVATION_PREFIX_RE.match(text):
+        return "observation"
+    if text.endswith("?") and _CODE_QUESTION_RE.search(text) and len(text.split()) <= 24:
+        return "code_question"
+    if text.endswith("?") and len(text.split()) <= 10 and not any(
+        w in text.lower() for w in ("error", "fail", "crash", "timeout", "leak", "spike", "bug", "latency")
+    ):
+        return "conversation"
+    return "investigate"
 
 
 def _gather_code_context(query: str, repo_id: Optional[str] = None) -> list[dict]:
@@ -155,9 +190,14 @@ async def orchestrate_input(
 
     await get_case(case_id)
     text = (message or "").strip()
-    code_context = _gather_code_context(text, repo_id=repo_id)
+    intent = classify_input_intent(text)
+    code_context = (
+        _gather_code_context(text, repo_id=repo_id)
+        if intent in ("code_question", "investigate")
+        else []
+    )
 
-    if is_status_only_query(text):
+    if intent in ("status", "conversation", "code_question"):
         hyps = await list_hypotheses_for_case(case_id)
         leading = None
         if hyps:
@@ -171,12 +211,18 @@ async def orchestrate_input(
         gaps = await list_gaps_for_case(case_id, resolved=False)
         rec = await select_next_best_action(case_id)
         rec_dict = rec.model_dump(mode="json") if hasattr(rec, "model_dump") else rec
-        answer = await _synthesize_answer(
-            text, "status", leading, 0, contradictions, gaps, rec_dict, code_context
-        )
+        if intent == "conversation" and _CONVERSATION_RE.match(text):
+            answer = (
+                "Ready to help with this investigation. Share an observation, ask about the code, "
+                "or ask for 'status' anytime."
+            )
+        else:
+            answer = await _synthesize_answer(
+                text, intent, leading, 0, contradictions, gaps, rec_dict, code_context
+            )
         return {
             "case_id": case_id,
-            "mode": "status",
+            "mode": intent,
             "answer": answer,
             "evidence_id": None,
             "claims_extracted": 0,
@@ -211,6 +257,22 @@ async def orchestrate_input(
         claims_extracted = len(claims or [])
     except Exception as exc:
         logger.info("orchestrator claim extraction skipped: %s", exc)
+
+    if intent == "observation":
+        return {
+            "case_id": case_id,
+            "mode": "observation",
+            "answer": f"Recorded observation ({claims_extracted} claim(s) extracted).",
+            "evidence_id": ev.evidence_id,
+            "claims_extracted": claims_extracted,
+            "leading_hypothesis": None,
+            "contradictions": [],
+            "unresolved_gaps": [],
+            "recommended_action": None,
+            "needs_approval": False,
+            "code_context": code_context,
+            "cycle": None,
+        }
 
     cycle = await run_investigation_cycle(
         case_id,

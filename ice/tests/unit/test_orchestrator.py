@@ -69,3 +69,36 @@ def test_ask_route_registered():
 
     paths = {getattr(r, "path", "") for r in router.routes}
     assert "/cases/{case_id}/ask" in paths
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_orchestrator_routes_lightweight_intents_without_cycle(monkeypatch):
+    from case_engine import orchestrator
+
+    assert orchestrator.classify_input_intent("hello") == "conversation"
+    assert orchestrator.classify_input_intent("where in dhriti/capability.py is exec?") == "code_question"
+    assert orchestrator.classify_input_intent("note: cache TTL is 60s") == "observation"
+    assert orchestrator.classify_input_intent("DB connections timing out") == "investigate"
+
+    called = {"ingest": 0, "cycle": 0}
+    monkeypatch.setattr("case_engine.case.get_case", lambda cid: _async_val(SimpleNamespace(case_id=cid)))
+    monkeypatch.setattr("case_engine.hypothesis.list_hypotheses_for_case", lambda cid: _async_val([]))
+    monkeypatch.setattr("case_engine.contradiction.get_active_contradictions", lambda cid: _async_val([]))
+    monkeypatch.setattr("case_engine.information_gap.list_gaps_for_case", lambda cid, resolved=False: _async_val([]))
+    monkeypatch.setattr("case_engine.next_best_action.select_next_best_action", lambda cid: _async_val(None))
+    monkeypatch.setattr("case_engine.evidence.ingest_evidence", lambda *a, **k: called.__setitem__("ingest", 1))
+    monkeypatch.setattr("case_engine.cycle.run_investigation_cycle", lambda *a, **k: called.__setitem__("cycle", 1))
+    monkeypatch.setattr("case_engine.llm.llm_available", lambda: False)
+    monkeypatch.setattr(orchestrator, "_gather_code_context", lambda q, repo_id=None: [{"file_path": "dhriti/capability.py", "symbol": "run"}])
+
+    conv = await orchestrator.orchestrate_input("case_1", "hello")
+    assert conv["mode"] == "conversation"
+    code_q = await orchestrator.orchestrate_input("case_1", "where in dhriti/capability.py is exec?")
+    assert code_q["mode"] == "code_question"
+    assert code_q["code_context"]
+    assert called == {"ingest": 0, "cycle": 0}
+
+
+async def _async_val(v):
+    return v
