@@ -78,10 +78,18 @@ PROGRESS_EVENT_WEIGHTS: dict[str, float] = {
     "hypothesis_status_changed": 1.25,
     "action_executed": 1.5,
     "contradiction_detected": 1.5,
-    "contradiction_resolved": 2.0,
-    "hypothesis_prediction_resolved": 2.0,
+    "contradiction_resolved": 2.5,
+    "hypothesis_prediction_resolved": 2.5,
     "information_gap_resolved": 2.0,
     "goal_status_changed": 2.0,
+}
+# Cap raw-volume extraction/creation events so spamming 20+ claims cannot outscore
+# genuine epistemic resolutions (predictions, contradictions, gaps).
+_VOLUME_EVENT_CAPS: dict[str, float] = {
+    "claim_extracted": 0.75,
+    "evidence_ingested": 0.75,
+    "hypothesis_prediction_created": 0.75,
+    "research_questions_generated": 0.80,
 }
 PROGRESS_EVENTS = frozenset(PROGRESS_EVENT_WEIGHTS)
 MATURITY_LADDER = ("no_candidate", "scaffolded", "candidate", "connected", "tested", "verified",
@@ -264,10 +272,27 @@ async def _ks_falsify(s: Snapshot, mem: dict) -> dict:
 async def _ks_cycle(s: Snapshot, mem: dict) -> dict:
     from case_engine.action import get_autonomy_level
     from case_engine.cycle import run_investigation_cycle
-    out = await run_investigation_cycle(s.case_id, enable_next_best_action=True,
-                                        enable_auto_execute=get_autonomy_level() >= 3)
-    return {"new_actions": len(out.get("new_actions") or []),
-            "recommended": (out.get("recommended_action") or {}).get("action_type")}
+    from case_engine.next_best_action import plan_discriminating_tests
+
+    out = await run_investigation_cycle(
+        s.case_id,
+        enable_workspace=True,
+        enable_next_best_action=True,
+        enable_auto_execute=get_autonomy_level() >= 3,
+    )
+    planned_tests = 0
+    if s.hypotheses >= 2:
+        try:
+            planned_tests = len(await plan_discriminating_tests(s.case_id, max_actions=2))
+        except Exception as exc:
+            logger.debug("plan_discriminating_tests skipped for %s: %s", s.case_id, exc)
+    ws = out.get("workspace") or {}
+    return {
+        "new_actions": len(out.get("new_actions") or []),
+        "recommended": (out.get("recommended_action") or {}).get("action_type"),
+        "workspace_selected": len(ws.get("selected") or []),
+        "discriminating_tests": planned_tests,
+    }
 
 
 async def _ks_execute_actions(s: Snapshot, mem: dict) -> dict:
@@ -389,6 +414,20 @@ async def _ks_self_examine(s: Snapshot, mem: dict) -> dict:
     return out
 
 
+async def _ks_diagnose(s: Snapshot, mem: dict) -> dict:
+    from case_engine.trajectory import localize_first_failure
+
+    res = await localize_first_failure(s.case_id)
+    mem["diagnosed_at_seq"] = s.event_seq
+    first = res.get("first_failure")
+    mem["last_first_failure"] = first.get("invariant") if isinstance(first, dict) else None
+    return {
+        "first_failure": mem["last_first_failure"],
+        "violations": len(res.get("violations") or []),
+        "scanned": res.get("scanned", 0),
+    }
+
+
 def _falsification_enabled() -> bool:
     from case_engine.action import ENABLE_FALSIFICATION_LOOP
     return bool(ENABLE_FALSIFICATION_LOOP)
@@ -454,6 +493,10 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "verify leading hypothesis and code assumptions against external referee"
        if (s.hypotheses > 0 or (s.repo and s.gaps_open > 0)) and m.get("self_examined_at_seq", -1) < s.event_seq else None,
        _ks_self_examine),
+    KS("diagnose", 1, False,
+       lambda s, m: "localize any first trajectory invariant failure"
+       if (s.hypotheses > 0 or s.contradictions_active > 0) and m.get("diagnosed_at_seq", -1) < s.event_seq else None,
+       _ks_diagnose),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.
@@ -543,8 +586,17 @@ def reward(progress_events: float, maturity_gain: int, llm_calls: int, useful_ou
 
 
 def weighted_progress(events: dict[str, int]) -> float:
-    """Weight downstream resolutions (predictions/gaps/contradictions) higher than raw extraction volume."""
-    return sum(n * PROGRESS_EVENT_WEIGHTS.get(e, 0.0) for e, n in events.items() if e in PROGRESS_EVENTS)
+    """Weight epistemic resolutions higher than raw extraction volume (capped)."""
+    total = 0.0
+    for e, n in events.items():
+        if e not in PROGRESS_EVENTS:
+            continue
+        contrib = n * PROGRESS_EVENT_WEIGHTS.get(e, 0.0)
+        cap = _VOLUME_EVENT_CAPS.get(e)
+        if cap is not None:
+            contrib = min(contrib, cap)
+        total += contrib
+    return total
 
 
 # --------------------------------------------------------------------------- scheduler
@@ -629,7 +681,12 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
     progress = sum(n for e, n in events.items() if e in PROGRESS_EVENTS)
     weighted = weighted_progress(events)
     sc = (detail or {}).get("state_changes") or {}
-    useful = 1.5 * int(bool(sc.get("resolved_gap_id"))) + 1.0 * int(bool(sc.get("action_id")))
+    useful = (
+        1.5 * int(bool(sc.get("resolved_gap_id")))
+        + 1.0 * int(bool(sc.get("action_id")))
+        + 1.5 * float(events.get("hypothesis_prediction_resolved", 0))
+        + 1.0 * float(events.get("contradiction_resolved", 0))
+    )
     maturity_gain = max(0, (after.maturity_sum if after else 0) - s.maturity_sum)
     if (detail or {}).get("progress") == "baseline":
         maturity_gain = 0  # a goal's first assessment is a measurement, not a rise

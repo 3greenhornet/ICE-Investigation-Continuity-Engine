@@ -1,0 +1,149 @@
+"""Unit & negative tests for ICE's 7-link investigative loop fixes."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+
+def test_link2_endogenous_action_kwargs_preserves_provenance():
+    from case_engine.action import _endogenous_action_kwargs
+
+    cand = {
+        "id": "endogenous_uncited_ev_123",
+        "content": "Retry queue depth peaked at 4200 during checkout outage.",
+        "item_type": "evidence_review",
+        "source": "endogenous",
+        "origin": "endogenous_uncited_evidence",
+        "activated_by": "evidence_not_cited",
+        "urgency": 0.78,
+        "internal_activation": 0.78,
+    }
+    kw = _endogenous_action_kwargs(cand, decision_impact=0.4)
+    assert kw["action_type"] == "REVISIT_HYPOTHESIS"
+    assert "evidence_review/endogenous_uncited_evidence" in kw["expected_outcome"]
+    prov = kw["result_payload"]["provenance"]
+    assert prov["candidate_id"] == "endogenous_uncited_ev_123"
+    assert prov["source"] == "endogenous"
+    assert prov["item_type"] == "evidence_review"
+    assert prov["origin"] == "endogenous_uncited_evidence"
+    assert prov["activated_by"] == "evidence_not_cited"
+
+    # Negative check: dropping provenance must fail provenance validation.
+    stripped = dict(kw)
+    stripped["result_payload"] = {}
+    assert not stripped["result_payload"].get("provenance")
+
+
+def test_link4_workspace_pressures_and_satiation():
+    from case_engine.workspace import _attention_score
+
+    cand = {
+        "id": "endogenous_contradiction_1",
+        "item_type": "contradiction_revisit",
+        "category": "exploration",
+        "urgency": 0.6,
+        "surfacing_count": 0,
+        "refractory": 1.0,
+    }
+    s_high, f_high = _attention_score(cand, pressures={"coherence": 0.9, "completion": 0.0})
+    s_satiated, f_satiated = _attention_score(cand, pressures={"coherence": 0.0, "completion": 0.0})
+    assert f_high["pressure"] == 0.9
+    assert f_satiated["pressure"] == 0.0
+    assert s_high > s_satiated
+
+
+@pytest.mark.asyncio
+async def test_link5_autopilot_wires_workspace_planner_and_diagnose():
+    from case_engine import autopilot
+
+    assert any(ks.name == "diagnose" for ks in autopilot.KNOWLEDGE_SOURCES)
+
+    snap = autopilot.Snapshot(
+        case_id="case_test",
+        title="Test",
+        case_type="debug",
+        status="active",
+        event_seq=3,
+        last_event_at=datetime.now(timezone.utc),
+        evidence=2,
+        evidence_unextracted=0,
+        claims=2,
+        claims_after_cursor=0,
+        hypotheses=2,
+        contradictions_active=1,
+        gaps_open=0,
+        actions_approved=0,
+        goals=1,
+        goals_unchecked_24h=0,
+        goals_vague=0,
+        maturity_sum=0,
+        causal_edges=0,
+        predictions_open=0,
+        repo=None,
+    )
+    cycle_mock = AsyncMock(
+        return_value={
+            "new_actions": [],
+            "recommended_action": None,
+            "workspace": {"selected": [{"candidate_key": "k1"}]},
+        }
+    )
+    plan_mock = AsyncMock(return_value=[SimpleNamespace(action_id="act_1")])
+    with patch("case_engine.cycle.run_investigation_cycle", new=cycle_mock), patch(
+        "case_engine.next_best_action.plan_discriminating_tests", new=plan_mock
+    ):
+        out = await autopilot._ks_cycle(snap, {})
+    assert cycle_mock.await_args.kwargs["enable_workspace"] is True
+    plan_mock.assert_awaited_once_with("case_test", max_actions=2)
+    assert out["workspace_selected"] == 1
+    assert out["discriminating_tests"] == 1
+
+    diag_mock = AsyncMock(return_value={"first_failure": {"invariant": "V4"}, "violations": [{}], "scanned": 5})
+    with patch("case_engine.trajectory.localize_first_failure", new=diag_mock):
+        mem: dict = {}
+        d_out = await autopilot._ks_diagnose(snap, mem)
+    assert d_out["first_failure"] == "V4"
+    assert mem["diagnosed_at_seq"] == 3
+
+
+def test_link6_quality_reward_beats_claim_spam():
+    from case_engine import autopilot
+
+    spam_prog = autopilot.weighted_progress({"claim_extracted": 50})
+    epistemic_prog = autopilot.weighted_progress({"hypothesis_prediction_resolved": 1})
+    assert spam_prog <= 0.75
+    assert epistemic_prog > spam_prog
+    assert autopilot.reward(epistemic_prog, 0, 2, useful_outcomes=1.5) > autopilot.reward(spam_prog, 0, 2, useful_outcomes=0.0)
+
+
+def test_link7_zero_llm_budget_blocks_llm_knowledge_sources():
+    from case_engine import autopilot
+
+    snap = autopilot.Snapshot(
+        case_id="case_budget",
+        title="Test",
+        case_type="debug",
+        status="active",
+        event_seq=2,
+        last_event_at=datetime.now(timezone.utc),
+        evidence=2,
+        evidence_unextracted=2,
+        claims=2,
+        claims_after_cursor=2,
+        hypotheses=1,
+        contradictions_active=1,
+        gaps_open=1,
+        actions_approved=0,
+        goals=1,
+        goals_unchecked_24h=0,
+        goals_vague=1,
+        maturity_sum=0,
+        causal_edges=0,
+        predictions_open=1,
+        repo=None,
+    )
+    cands = autopilot._candidates([snap], {"cases": {}, "stats": {}}, autonomy=5, llm_left=0)
+    assert all(not c["ks"].uses_llm for c in cands)

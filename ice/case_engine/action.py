@@ -148,6 +148,7 @@ async def create_action(
     falsification_value: float = 0.0,
     approval_required: bool = False,
     approval_class: ApprovalClass = "READ_ONLY",
+    result_payload: Optional[dict] = None,
 ) -> Action:
     """Create a proposed action.
 
@@ -176,20 +177,39 @@ async def create_action(
     status = "approved" if (approval_class == "READ_ONLY" and AUTONOMY_LEVEL >= 3) else "proposed"
 
     async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            INSERT INTO actions (
+        if result_payload is not None:
+            import json as _json
+
+            await conn.execute(
+                """
+                INSERT INTO actions (
+                    action_id, case_id, action_type, target, expected_outcome,
+                    cost_estimate, risk,
+                    expected_information_gain, decision_impact, falsification_value,
+                    approval_required, approval_class, status, result_payload, created_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15)
+                """,
                 action_id, case_id, action_type, target, expected_outcome,
                 cost_estimate, risk,
                 expected_information_gain, decision_impact, falsification_value,
-                approval_required, approval_class, status, created_at
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-            """,
-            action_id, case_id, action_type, target, expected_outcome,
-            cost_estimate, risk,
-            expected_information_gain, decision_impact, falsification_value,
-            approval_required, approval_class, status, now,
-        )
+                approval_required, approval_class, status,
+                _json.dumps(result_payload, default=str), now,
+            )
+        else:
+            await conn.execute(
+                """
+                INSERT INTO actions (
+                    action_id, case_id, action_type, target, expected_outcome,
+                    cost_estimate, risk,
+                    expected_information_gain, decision_impact, falsification_value,
+                    approval_required, approval_class, status, created_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+                """,
+                action_id, case_id, action_type, target, expected_outcome,
+                cost_estimate, risk,
+                expected_information_gain, decision_impact, falsification_value,
+                approval_required, approval_class, status, now,
+            )
 
     await _emit_event(case_id, "action_proposed", {
         "action_id": action_id,
@@ -427,6 +447,38 @@ async def _generate_actions_debug(case_id: str) -> list[Action]:
     return actions
 
 
+def _endogenous_action_kwargs(cand: dict, decision_impact: float = 0.4) -> dict:
+    """Build create_action kwargs for an endogenous candidate without dropping provenance."""
+    item_type = cand.get("item_type") or "endogenous"
+    source = cand.get("source") or "endogenous"
+    origin = cand.get("origin") or source
+    activated_by = cand.get("activated_by") or item_type
+    urgency = float(cand.get("urgency", 0.5))
+    content = str(cand.get("content") or "")
+    return {
+        "action_type": "REVISIT_HYPOTHESIS",
+        "target": content,
+        "expected_outcome": f"[{item_type}/{origin}] {content[:160]}",
+        "cost_estimate": 0.2,
+        "risk": 0.0,
+        "expected_information_gain": min(1.0, max(0.0, urgency)),
+        "decision_impact": decision_impact,
+        "approval_required": False,
+        "approval_class": "READ_ONLY",
+        "result_payload": {
+            "provenance": {
+                "candidate_id": cand.get("id"),
+                "source": source,
+                "item_type": item_type,
+                "origin": origin,
+                "activated_by": activated_by,
+                "urgency": urgency,
+                "internal_activation": cand.get("internal_activation"),
+            }
+        },
+    }
+
+
 async def _generate_actions_research(case) -> list[Action]:
     """Research-mode action generation (Part 2 §3.3, Feature 2B).
 
@@ -516,15 +568,7 @@ async def _generate_actions_research(case) -> list[Action]:
     for cand in endogenous[:3]:
         actions.append(await create_action(
             case_id=case_id,
-            action_type="REVISIT_HYPOTHESIS",
-            target=cand["content"],
-            expected_outcome="Integrate previously-unused material",
-            cost_estimate=0.2,
-            risk=0.0,
-            expected_information_gain=min(1.0, float(cand["urgency"])),
-            decision_impact=0.4,
-            approval_required=False,
-            approval_class="READ_ONLY",
+            **_endogenous_action_kwargs(cand, decision_impact=0.4),
         ))
 
     return actions
@@ -548,15 +592,7 @@ async def _generate_actions_explore(case) -> list[Action]:
     for cand in endogenous[:3]:
         actions.append(await create_action(
             case_id=case.case_id,
-            action_type="REVISIT_HYPOTHESIS",
-            target=cand["content"],
-            expected_outcome=cand["content"][:100],
-            cost_estimate=0.2,
-            risk=0.0,
-            expected_information_gain=min(1.0, float(cand["urgency"])),
-            decision_impact=0.3,
-            approval_required=False,
-            approval_class="READ_ONLY",
+            **_endogenous_action_kwargs(cand, decision_impact=0.3),
         ))
 
     return actions
@@ -1966,6 +2002,11 @@ async def execute_action(
 
         import json as _json
 
+        payload_out = result.to_payload()
+        existing_payload = getattr(action, "result_payload", None)
+        if isinstance(existing_payload, dict) and "provenance" in existing_payload:
+            payload_out.setdefault("provenance", existing_payload["provenance"])
+
         async with pool.acquire() as conn:
             async with conn.transaction():
                 await conn.execute(
@@ -1979,7 +2020,7 @@ async def execute_action(
                     WHERE action_id = $6
                     """,
                     final_status, evidence_ids,
-                    _json.dumps(result.to_payload(), default=str),
+                    _json.dumps(payload_out, default=str),
                     result.outcome, datetime.now(timezone.utc), action_id,
                 )
                 await _emit_event(action.case_id, "action_executed", {

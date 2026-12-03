@@ -221,23 +221,80 @@ async def collect_workspace_candidates(case_id: str) -> list[dict]:
     return unique
 
 
-def _attention_score(candidate: dict) -> tuple[float, dict]:
+async def compute_case_pressures(case_id: str) -> dict[str, float]:
+    """Compute Hari-inspired internal pressures with automatic satiation.
+
+    - ``coherence``: rises with active contradictions, unexplained observations,
+      and open predictions; drops to 0.0 (satiated) once resolved.
+    - ``completion``: rises with open gaps and stalled/unchecked goals; drops
+      to 0.0 (satiated) once addressed.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return {"coherence": 0.0, "completion": 0.0}
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT
+              (SELECT COUNT(*) FROM contradictions
+                WHERE case_id = $1 AND status = 'active') AS active_contradictions,
+              (SELECT COUNT(*) FROM hypothesis_predictions
+                WHERE case_id = $1 AND status = 'OPEN') AS open_predictions,
+              (SELECT COUNT(*) FROM information_gaps
+                WHERE case_id = $1 AND resolved_at IS NULL) AS open_gaps,
+              (SELECT COUNT(*) FROM project_goals
+                WHERE case_id = $1 AND status = 'active' AND clarity_level <= 1) AS vague_goals
+            """,
+            case_id,
+        )
+    contra = int(row["active_contradictions"] or 0)
+    preds = int(row["open_predictions"] or 0)
+    gaps = int(row["open_gaps"] or 0)
+    vague = int(row["vague_goals"] or 0)
+    coherence = min(1.0, 0.45 * contra + 0.25 * preds)
+    completion = min(1.0, 0.35 * gaps + 0.25 * vague)
+    return {
+        "coherence": round(coherence, 3),
+        "completion": round(completion, 3),
+    }
+
+
+def _attention_score(
+    candidate: dict,
+    pressures: Optional[dict[str, float]] = None,
+) -> tuple[float, dict]:
     """Attention score with factor breakdown (silent scoring forbidden).
 
     Factors: urgency (source-computed), novelty (inverse of surfacing
-    count — brand-new thoughts get a bump), portfolio pressure (category
-    share vs. currently represented share).
+    count — brand-new thoughts get a bump), refractory decay, and optional
+    case-level coherence/completion pressure (with satiation when 0).
     """
     urgency = float(candidate.get("urgency", 0.5))
     surfacing_count = int(candidate.get("surfacing_count", 0))
     novelty = 1.0 / (1.0 + 0.5 * surfacing_count)
     refractory = float(candidate.get("refractory", 1.0))
-    score = 0.7 * urgency * refractory + 0.3 * novelty
+    if pressures is None:
+        score = 0.7 * urgency * refractory + 0.3 * novelty
+        factors = {
+            "urgency": round(urgency, 3),
+            "novelty": round(novelty, 3),
+            "surfacing_count": surfacing_count,
+            "refractory": round(refractory, 3),
+        }
+        return round(min(1.0, max(0.0, score)), 4), factors
+
+    cat = candidate.get("category") or _category_for(candidate.get("item_type", "thought"))
+    if cat in ("exploration", "speculation"):
+        pressure_boost = float(pressures.get("coherence", 0.0))
+    else:
+        pressure_boost = float(pressures.get("completion", 0.0))
+    score = 0.60 * urgency * refractory + 0.25 * novelty + 0.15 * pressure_boost
     factors = {
         "urgency": round(urgency, 3),
         "novelty": round(novelty, 3),
         "surfacing_count": surfacing_count,
         "refractory": round(refractory, 3),
+        "pressure": round(pressure_boost, 3),
     }
     return round(min(1.0, max(0.0, score)), 4), factors
 
@@ -321,6 +378,8 @@ async def run_workspace_cycle(
         for r in rows:
             history[r["candidate_key"]] = dict(r)
 
+    pressures = await compute_case_pressures(case_id)
+
     scored: list[dict] = []
     for c in candidates:
         h = history.get(c["id"], {})
@@ -335,7 +394,7 @@ async def run_workspace_cycle(
         c2["surfacing_count"] = surfacing_count
         c2["refractory"] = refractory
         c2["category"] = _category_for(c.get("item_type", "thought"))
-        score, factors = _attention_score(c2)
+        score, factors = _attention_score(c2, pressures=pressures)
         c2["score"] = score
         c2["factors"] = factors
         scored.append(c2)
@@ -353,6 +412,19 @@ async def run_workspace_cycle(
     import json as _json
 
     async with pool.acquire() as conn:
+        # Satiation: resolved/disappeared candidates no longer stay 'active'.
+        await conn.execute(
+            """
+            UPDATE workspace_items
+            SET disposition = 'dormant', updated_at = $1
+            WHERE case_id = $2
+              AND disposition = 'active'
+              AND NOT (candidate_key = ANY($3::text[]))
+            """,
+            now,
+            case_id,
+            keys,
+        )
         for c in scored:
             disposition = (
                 "active" if c["id"] in selected_ids
@@ -432,6 +504,7 @@ async def run_workspace_cycle(
             "candidates_total": len(scored),
             "selected": len(selected),
             "observe_only": len(observe_only),
+            "pressures": pressures,
             "by_category": {
                 cat: sum(1 for c in selected if c["category"] == cat)
                 for cat in shares
