@@ -1055,16 +1055,20 @@ async def propose_adjacent_goals(
         client = RepoIntelClient(repo=repo)
         if client.is_available:
             rid = client.resolve_repo_id()
-            for finding in client.get_findings(repo_id=rid, severity="critical", limit=6):
+            findings = list(client.get_findings(repo_id=rid, severity="critical", limit=6) or [])
+            if len(findings) < 3:
+                findings.extend(client.get_findings(repo_id=rid, severity="major", limit=6 - len(findings)) or [])
+            for finding in findings:
                 fp = finding.get("file_path") or "unknown file"
                 msg = (finding.get("message") or finding.get("rule_id") or "critical finding").strip()
-                stmt = f"Eliminate critical audit/security issue in {fp}: {msg[:110]}"
+                sev = finding.get("severity") or "critical"
+                stmt = f"Eliminate {sev} audit/security issue in {fp}: {msg[:110]}"
                 candidates.append({
                     "statement": stmt,
                     "kind": "requirement",
-                    "priority": 1,
-                    "success_criteria": f"Zero critical findings reported for {fp}; regression tests pass",
-                    "rationale": f"RepoIntel critical finding {finding.get('rule_id')}",
+                    "priority": 1 if sev == "critical" else 2,
+                    "success_criteria": f"Zero {sev} findings reported for {fp}; regression tests pass",
+                    "rationale": f"RepoIntel {sev} finding {finding.get('rule_id')}",
                     "parent_goal_id": None,
                 })
             gaps_report = client.list_gaps(repo_id=rid, limit=6)
