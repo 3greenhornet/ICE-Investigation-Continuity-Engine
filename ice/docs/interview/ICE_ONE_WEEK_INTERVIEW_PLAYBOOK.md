@@ -1,3 +1,5 @@
+> **Beginner note:** Do not start here if you are new to software development. First read [00_START_HERE_ZERO_TO_ICE.md](00_START_HERE_ZERO_TO_ICE.md). It explains the shopping-website example and basic words like latency, connection pool and cache in everyday language. This playbook is the next-stage reference once the ideas make sense. It is not a requirement to study every module.
+
 # ICE in One Week: Interview & Live-Demo Playbook
 
 **Repository:** `3greenhornet/ICE-Investigation-Continuity-Engine`  
