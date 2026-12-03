@@ -1194,6 +1194,18 @@ async def ice_record_agent_note(
     )
 
 
+@_safe
+async def ice_self_examine(
+    case_id: str,
+    repo: Optional[str] = None,
+    angle: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Run one bounded self-examination check settled against external code/evidence referees."""
+    from case_engine.self_exam import run_self_examination
+
+    return await run_self_examination(case_id=case_id, repo=repo, angle=angle)
+
+
 # ======================================================================
 # MASTER TOOLS REGISTRY
 # ======================================================================
@@ -1295,6 +1307,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
     "ice_consult_repointel": {"fn": ice_consult_repointel, "desc": "Consult RepoIntel for a stuck goal/gap, interpret what it means for ICE, and update next steps"},
     "ice_case_briefing": {"fn": ice_case_briefing, "desc": "Get shared 3-section digest (found / unsure / needs_you) for humans and session-start agents"},
     "ice_record_agent_note": {"fn": ice_record_agent_note, "desc": "Record an agent decision, dead end, or help request into ICE across sessions"},
+    "ice_self_examine": {"fn": ice_self_examine, "desc": "Run external-referee self-examination on leading hypothesis and code claims"},
 
     # 13. Code Understanding, Architecture Diagrams & Socratic Guidance Tools
     "ice_guide_probe": {"fn": ice_guide_probe, "desc": "Bracket developer understanding edge (floor/ceiling) and diagnose cognitive modes (sound reasoning, misconceptions, blind copy-paste)"},

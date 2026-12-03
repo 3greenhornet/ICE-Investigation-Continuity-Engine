@@ -17,8 +17,8 @@ refuse to run unless `DATABASE_URL` names an `*_eval` database (`ice_eval`); res
 |---|---|---|---|
 | Claim extraction | n/a | Planted facts captured 10/10, root cause 5/5 (clean v3 prompt, 3.6 LLM calls/case) | **Works** |
 | Hypothesis induction | n/a (no gold claim sets) | True root cause in top 3: **5/5**; at rank 1: **4/5** (Cohere semantic judge, `hybrid`, 22.0 LLM calls/case) | **Works** |
-| Contradiction judge (`detect_contradiction`) | MNLI, 80 human-labelled pairs: precision 0.94, recall 0.83, F1 0.88; false alarms on entailment/neutral 5%. Planted pairs 4/5 | See next row | **Works** |
-| Contradiction, end to end | Candidate step offered the true partner 4/5 | Planted found (semantic judge): **2/5** (`case_02`, `case_04`); **false positives**: **3** (`case_02`: 1, `case_04`: 2); 57.6 LLM calls/case | **Weak: recall & precision** |
+| Contradiction judge (`detect_contradiction`) | MNLI, 80 human-labelled pairs + NLI prefilter (`card_contradiction_20261203T024727.json`): precision **0.971**, recall **0.825**, F1 **0.892**; `38/40` non-contradictions skipped with 0 LLM calls (`0.0%` entailment false alarms). Candidate partner offered **5/5** | See next row | **Works** |
+| Contradiction, end to end | Candidate step offered the true partner 5/5 | Planted found (semantic judge): **2/5** (`case_04`, `case_05`); **false positives**: **1** across 5 cases (`case_04`: 1, `0` on cases 1/2/3/5); **15.8** LLM calls/case (down from 57.6) | **Improved (recall still 2/5)** |
 | Falsification, predictions, gaps, decision, goals, research, maturity, causal, decomposition | not measured yet | not measured yet | **Unknown** |
 
 ### Per model (`benchmark/card_models.py`, same 25 labelled pairs for every model, 2026-12-02)
@@ -148,8 +148,17 @@ blocks future prompt/rubric leakage.
 - **Induction:** `induction_path: "hybrid"` on `5/5`; semantic judge root-cause **rank 1: `4/5`**, **top 3: `5/5`** (`22.0` LLM calls/case).
 - **LLM bulkhead fix discovered during run:** `llm.py` now excludes `400` / `Failed to generate JSON` (`json_validate_failed`) from 1h provider quarantine so `groq/qwen/qwen3.8-27b` stays available (`test_llm_bulkhead.py`).
 
+## NLI pre-filter + prose scope re-run (`card_contradiction_20261203T024727.json`, `card_pipeline_20261203T034513.json`)
+- **Layer 1 (MNLI + planted, `cross-encoder/nli-deberta-v3-small`, `ICE_NLI_CONTRADICTION_MIN=0.10`):**
+  - MNLI precision **0.971** (`33/34`, up from `0.94`), recall **0.825** (`33/40`), F1 **0.892** (up from `0.88`).
+  - `38/40` (`95%`) non-contradictions filtered locally with zero LLM calls (`0.0%` entailment false alarms).
+  - `candidate_generation`: `partner_offered: true` on `5/5` cases.
+- **Layer 2 (`5/5` cases, `extracted` arm, `ice_eval`, `3450s` vs `7189s` prior, `judge_models: ["cohere_chat/command-a-03-2025"]`, `judge_independent_all: true`):**
+  - **LLM cost:** `contradiction_llm_calls` mean dropped **`57.6 -> 15.8`** (**-72.6%**).
+  - **Contradiction precision & recall:** `false_positives_semantic` dropped **`3 -> 1`** (`0` on `case_01`, `case_02`, `case_03`, `case_05`); `planted_found_semantic: 2/5` (`case_04`, `case_05`).
+  - **Induction:** `induction_path: "hybrid"` on `5/5`; semantic judge root-cause **rank 1: `4/5`**, **top 3: `5/5`**.
+
 ## Next, in order
 1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).
-2. Step 1 cross-project vertical slice (`orchestrator.py` input router + RepoIntel consultation -> cited insight -> next-action change + shared digest/briefing).
-3. Prose scope & cheap NLI pre-filter for contradiction recall/precision and LLM cost reduction.
-4. Practice vs. held-out case expansion (~12 cases), quality scores for `Unknown` mechanisms, and Layer-3 leave-one-out ablation.
+2. Pull-mode live validation of Step 1 + Step 2 (`consult_repointel_for_need`, commit freshness, `ice_case_briefing`, `run_self_examination`) on real `dhriti-repo` and `Hari_Core` goals.
+3. Quality scores for the `Unknown` mechanisms + practice/held-out case expansion (~12 cases) + Layer-3 leave-one-out ablation.

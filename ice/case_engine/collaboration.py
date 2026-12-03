@@ -33,6 +33,22 @@ def _safe_repo_client(repo: Optional[str] = None):
     return client if client.is_available else None
 
 
+def _repo_freshness(client, repo_id: Optional[str]) -> dict[str, Any]:
+    """Read current commit_hash and last_indexed_at for a repo from RepoIntel SQLite."""
+    if not client or not repo_id or not hasattr(client, "list_repositories"):
+        return {"commit_hash": None, "last_indexed_at": None}
+    try:
+        for r in client.list_repositories() or []:
+            if r.get("repo_id") == repo_id:
+                return {
+                    "commit_hash": r.get("commit_hash") or r.get("last_commit"),
+                    "last_indexed_at": r.get("last_indexed_at"),
+                }
+    except Exception as exc:
+        logger.debug("repo freshness lookup skipped: %s", exc)
+    return {"commit_hash": None, "last_indexed_at": None}
+
+
 async def compute_case_needs(case_id: str, repo: Optional[str] = None) -> list[dict[str, Any]]:
     """Compute what code knowledge this case is missing, with zero LLM calls."""
     from case_engine.goals import latest_maturity, list_goals
@@ -192,6 +208,7 @@ async def consult_repointel_for_need(
         return {"status": "repointel_unavailable", "case_id": case_id, "need": need}
 
     rid = client.resolve_repo_id()
+    freshness = _repo_freshness(client, rid)
     query = need["query"] or need["statement"]
     hits = client.search_code(query, repo_id=rid, limit=5) or []
 
@@ -238,6 +255,8 @@ async def consult_repointel_for_need(
         metadata={
             "origin": "repointel_consultation",
             "repo_id": rid,
+            "repo_commit": freshness["commit_hash"],
+            "repo_indexed_at": freshness["last_indexed_at"],
             "goal_id": need.get("goal_id"),
             "gap_id": need.get("gap_id"),
             "hits_count": len(hits),
@@ -294,7 +313,13 @@ async def consult_repointel_for_need(
         case_id=case_id,
         statement=f"[ICE-RepoIntel insight | {interp['verdict']}] {interp['insight']}",
         claim_type="INTERPRETATION",
-        scope={"source": "repointel_consultation", "repo_id": rid, "goal_id": need.get("goal_id")},
+        scope={
+            "source": "repointel_consultation",
+            "repo_id": rid,
+            "commit_hash": freshness["commit_hash"],
+            "last_indexed_at": freshness["last_indexed_at"],
+            "goal_id": need.get("goal_id"),
+        },
         supporting_evidence_ids=[ev.evidence_id],
         confidence=0.65 if interp["verdict"] != "insufficient_code_evidence" else 0.35,
     )
@@ -331,6 +356,7 @@ async def consult_repointel_for_need(
         "status": "consulted",
         "case_id": case_id,
         "repo_id": rid,
+        "freshness": freshness,
         "need": need,
         "verdict": interp["verdict"],
         "insight": interp["insight"],
@@ -417,6 +443,23 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     summary = await get_case_summary(case_id)
     claims = [c for c in await get_claims_for_case(case_id) if c.status == "ACTIVE"]
     insights = [c.statement for c in claims if "[ICE-RepoIntel insight" in c.statement][-5:]
+    stale_insights: list[dict[str, Any]] = []
+    client = _safe_repo_client()
+    for c in claims:
+        if "[ICE-RepoIntel insight" not in c.statement:
+            continue
+        sc = getattr(c, "scope", None) or {}
+        old_sha, rid = sc.get("commit_hash"), sc.get("repo_id")
+        if old_sha and rid and client:
+            cur_sha = _repo_freshness(client, rid).get("commit_hash")
+            if cur_sha and cur_sha != old_sha:
+                stale_insights.append({
+                    "claim_id": c.claim_id,
+                    "repo_id": rid,
+                    "indexed_commit": old_sha[:12],
+                    "current_commit": cur_sha[:12],
+                    "statement": c.statement[:140],
+                })
     agent_notes = [c.statement for c in claims if c.statement.startswith("[agent_")][-5:]
     gaps = await list_gaps_for_case(case_id, resolved=False)
     contradictions = await get_active_contradictions(case_id)
@@ -435,6 +478,7 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     }
     unsure = {
         "active_contradictions": len(contradictions),
+        "stale_insights": stale_insights[-5:],
         "open_gaps": [
             {"gap_id": g.gap_id, "priority": g.priority, "needed_evidence": g.needed_evidence[:160]}
             for g in sorted(gaps, key=lambda x: -(x.priority or 0))[:5]

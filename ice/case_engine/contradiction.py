@@ -16,8 +16,10 @@ Downstream dependencies (allowed):
     - case_engine.evidence (public: get_evidence)
 """
 
+import asyncio
 import json
 import logging
+import math
 import os
 import uuid
 from datetime import datetime, timezone
@@ -329,6 +331,64 @@ def _deterministic_implication_check(
     return "independent", 0.0
 
 
+_NLI_MODEL_NAME = os.getenv("ICE_NLI_MODEL", "cross-encoder/nli-deberta-v3-small")
+_nli_cross_encoder = None
+_nli_load_failed = False
+
+
+def _nli_prefilter_enabled() -> bool:
+    return os.getenv("ICE_NLI_CONTRADICTION_PREFILTER", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _nli_contradiction_min() -> float:
+    try:
+        return max(0.0, min(1.0, float(os.getenv("ICE_NLI_CONTRADICTION_MIN", "0.10"))))
+    except ValueError:
+        return 0.10
+
+
+def _get_nli_cross_encoder():
+    global _nli_cross_encoder, _nli_load_failed
+    if _nli_cross_encoder is not None:
+        return _nli_cross_encoder
+    if _nli_load_failed:
+        return None
+    try:
+        from sentence_transformers import CrossEncoder
+
+        _nli_cross_encoder = CrossEncoder(_NLI_MODEL_NAME, max_length=256)
+        return _nli_cross_encoder
+    except Exception as exc:
+        logger.debug("NLI contradiction prefilter unavailable (%s): %s", _NLI_MODEL_NAME, exc)
+        _nli_load_failed = True
+        return None
+
+
+def nli_prefilter_pair(statement_a: str, statement_b: str) -> Optional[float]:
+    """Return local NLI contradiction probability in [0, 1], or None when disabled/unavailable."""
+    if not _nli_prefilter_enabled():
+        return None
+    model = _get_nli_cross_encoder()
+    if model is None:
+        return None
+    try:
+        logits = model.predict([(statement_a, statement_b)])[0]
+        vals = [float(x) for x in logits]
+        mx = max(vals)
+        exps = [math.exp(v - mx) for v in vals]
+        total = sum(exps) or 1.0
+        probs = [e / total for e in exps]
+        id2label = getattr(getattr(getattr(model, "model", None), "config", None), "id2label", None) or {}
+        c_idx = next(
+            (int(k) for k, v in id2label.items() if "contradict" in str(v).lower()),
+            0,
+        )
+        return probs[c_idx]
+    except Exception as exc:
+        logger.debug("NLI prefilter inference failed: %s", exc)
+        return None
+
+
 async def detect_contradiction(
     claim_a_id: str,
     claim_b_id: str,
@@ -428,6 +488,14 @@ async def detect_contradiction(
     temporal_ok, temporal_reason = await check_temporal_compatibility(claim_a, claim_b)
     if not temporal_ok:
         logger.debug("Temporal mismatch: %s", temporal_reason)
+        return None
+
+    nli_prob = await asyncio.to_thread(nli_prefilter_pair, claim_a.statement, claim_b.statement)
+    if nli_prob is not None and nli_prob < _nli_contradiction_min():
+        logger.debug(
+            "NLI prefilter skipped (%s, %s): p_contradiction=%.3f < %.3f",
+            claim_a_id, claim_b_id, nli_prob, _nli_contradiction_min(),
+        )
         return None
 
     # Hari ICE improvements pass: offline fallback — when no LLM provider

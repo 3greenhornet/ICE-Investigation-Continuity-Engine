@@ -115,9 +115,9 @@ async def test_step_runs_the_best_mechanism_and_learns_from_measured_progress(mo
     out = await ap.step(["case_x"])
     assert out["status"] == "ran" and out["mechanism"] == "extract_claims"
     assert out["why"] == "2 evidence items no claim cites"
-    assert out["reward"] > 0.99                                  # 5 progress events, decision_made ignored
+    assert out["reward"] == round(ap.reward(ap.weighted_progress({"claim_extracted": 5}), 0, 0), 3)  # decision_made ignored
     a, b = ap._load()["stats"]["extract_claims|research"]
-    assert a > 1.99 and b < 1.01
+    assert a > 1.5 and b < 1.5
     assert ap.status()["recent"][0]["mechanism"] == "extract_claims"
 
 
@@ -210,3 +210,10 @@ def test_predictions_are_checked_when_new_claims_arrive():
     assert "check_predictions" not in _names(ap._candidates([_snap(predictions_open=5, claims=10)], st, 1, 10))
     assert "check_predictions" in _names(ap._candidates([_snap(predictions_open=5, claims=14)], st, 1, 10))
     assert "check_predictions" not in _names(ap._candidates([_snap(predictions_open=0, claims=14)], st, 1, 10))
+
+
+def test_usefulness_weights_favor_resolutions_over_raw_extraction():
+    res_score = ap.weighted_progress({"information_gap_resolved": 1, "hypothesis_prediction_resolved": 1})
+    spam_score = ap.weighted_progress({"claim_extracted": 10})
+    assert res_score > spam_score
+    assert ap.reward(res_score, 0, 1) > ap.reward(spam_score, 0, 1)

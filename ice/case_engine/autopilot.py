@@ -65,13 +65,25 @@ def _get_step_lock() -> asyncio.Lock:
 
 # Events that mean the case moved forward. Bookkeeping (decision_made, action_proposed,
 # background_tick, goal_maturity_assessed without a rise) is not progress by itself.
-PROGRESS_EVENTS = frozenset({
-    "claim_extracted", "contradiction_detected", "contradiction_resolved", "hypothesis_created",
-    "hypothesis_version_created", "hypothesis_status_changed", "hypothesis_prediction_created",
-    "hypothesis_prediction_resolved", "information_gap_created", "information_gap_resolved",
-    "evidence_ingested", "action_executed", "goal_decomposition_proposed",
-    "goal_status_changed", "research_questions_generated", "causal_edge_proposed",
-})
+PROGRESS_EVENT_WEIGHTS: dict[str, float] = {
+    "claim_extracted": 0.15,
+    "evidence_ingested": 0.25,
+    "hypothesis_prediction_created": 0.35,
+    "information_gap_created": 0.4,
+    "research_questions_generated": 0.4,
+    "causal_edge_proposed": 0.5,
+    "goal_decomposition_proposed": 0.6,
+    "hypothesis_created": 0.75,
+    "hypothesis_version_created": 1.0,
+    "hypothesis_status_changed": 1.25,
+    "action_executed": 1.5,
+    "contradiction_detected": 1.5,
+    "contradiction_resolved": 2.0,
+    "hypothesis_prediction_resolved": 2.0,
+    "information_gap_resolved": 2.0,
+    "goal_status_changed": 2.0,
+}
+PROGRESS_EVENTS = frozenset(PROGRESS_EVENT_WEIGHTS)
 MATURITY_LADDER = ("no_candidate", "scaffolded", "candidate", "connected", "tested", "verified",
                    "runtime_observed")
 
@@ -370,6 +382,13 @@ async def _ks_consult_repointel(s: Snapshot, mem: dict) -> dict:
             "state_changes": out.get("state_changes")}
 
 
+async def _ks_self_examine(s: Snapshot, mem: dict) -> dict:
+    from case_engine.self_exam import run_self_examination
+    out = await run_self_examination(s.case_id, repo=s.repo)
+    mem["self_examined_at_seq"] = s.event_seq
+    return out
+
+
 def _falsification_enabled() -> bool:
     from case_engine.action import ENABLE_FALSIFICATION_LOOP
     return bool(ENABLE_FALSIFICATION_LOOP)
@@ -431,6 +450,10 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "stuck/unchecked goals or open gaps can be checked against RepoIntel"
        if s.repo and (s.gaps_open > 0 or s.goals_unchecked_24h > 0) and m.get("consulted_at_seq", -1) < s.event_seq else None,
        _ks_consult_repointel),
+    KS("self_examine", 1, False,
+       lambda s, m: "verify leading hypothesis and code assumptions against external referee"
+       if (s.hypotheses > 0 or (s.repo and s.gaps_open > 0)) and m.get("self_examined_at_seq", -1) < s.event_seq else None,
+       _ks_self_examine),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.
@@ -513,10 +536,15 @@ def _merge_and_save(case_id: str, mem: dict, key: str, r: float, credited: list,
         _save(fresh)
 
 
-def reward(progress_events: int, maturity_gain: int, llm_calls: int) -> float:
-    """Measured change per unit of cost, squashed to [0, 1]: 1 - exp(-gain / (1 + llm_calls))."""
-    gain = progress_events + 2 * maturity_gain
+def reward(progress_events: float, maturity_gain: int, llm_calls: int, useful_outcomes: float = 0.0) -> float:
+    """Usefulness-weighted progress per unit of cost, squashed to [0, 1]."""
+    gain = float(progress_events) + 2.0 * maturity_gain + float(useful_outcomes)
     return 1.0 - math.exp(-gain / (1.0 + llm_calls))
+
+
+def weighted_progress(events: dict[str, int]) -> float:
+    """Weight downstream resolutions (predictions/gaps/contradictions) higher than raw extraction volume."""
+    return sum(n * PROGRESS_EVENT_WEIGHTS.get(e, 0.0) for e, n in events.items() if e in PROGRESS_EVENTS)
 
 
 # --------------------------------------------------------------------------- scheduler
@@ -599,11 +627,14 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
     events = await _progress_since(s.case_id, s.event_seq)
     after = await snapshot(s.case_id, mem.get("claim_cursor"))
     progress = sum(n for e, n in events.items() if e in PROGRESS_EVENTS)
+    weighted = weighted_progress(events)
+    sc = (detail or {}).get("state_changes") or {}
+    useful = 1.5 * int(bool(sc.get("resolved_gap_id"))) + 1.0 * int(bool(sc.get("action_id")))
     maturity_gain = max(0, (after.maturity_sum if after else 0) - s.maturity_sum)
     if (detail or {}).get("progress") == "baseline":
         maturity_gain = 0  # a goal's first assessment is a measurement, not a rise
     llm_calls = await _llm_calls_since(started, s.case_id)
-    r = 0.0 if error else reward(progress, maturity_gain, llm_calls)
+    r = 0.0 if error else reward(weighted, maturity_gain, llm_calls, useful_outcomes=useful)
     key = f"{ks.name}|{s.case_type}"
     # Delayed credit (an eligibility trace): planning mechanisms (falsification, the cycle) only
     # propose actions, so they earn nothing when they run. Remember which mechanism proposed each

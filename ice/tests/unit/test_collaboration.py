@@ -163,3 +163,41 @@ async def test_record_agent_note_and_briefing_and_routes(monkeypatch):
     brief = await collaboration.build_case_briefing("case_1")
     assert brief["found"]["agent_notes"] == [recorded[0]]
     assert brief["needs_you"]["help_requests"] == [recorded[0]]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_briefing_flags_stale_insights_and_webhook_debounces(monkeypatch):
+    from app.routes import repointel as ri_route
+    from case_engine import collaboration
+
+    class FakeClient:
+        is_available = True
+
+        def list_repositories(self):
+            return [{"repo_id": "repo_1", "commit_hash": "newsha999999", "last_indexed_at": "2026-12-03T03:00:00Z"}]
+
+    monkeypatch.setattr(collaboration, "_safe_repo_client", lambda repo=None: FakeClient())
+    monkeypatch.setattr("case_engine.case.get_case_summary", lambda cid: _async_val({"title": "Demo", "status": "open", "leading_hypothesis": None, "next_action": None}))
+    monkeypatch.setattr("case_engine.claim.get_claims_for_case", lambda cid: _async_val([
+        SimpleNamespace(
+            claim_id="cl_stale",
+            status="ACTIVE",
+            statement="[ICE-RepoIntel insight | explains_blocker] Found exec() in capability.py",
+            scope={"repo_id": "repo_1", "commit_hash": "oldsha111111"},
+        )
+    ]))
+    monkeypatch.setattr("case_engine.information_gap.list_gaps_for_case", lambda cid, resolved=False: _async_val([]))
+    monkeypatch.setattr("case_engine.contradiction.get_active_contradictions", lambda cid: _async_val([]))
+    monkeypatch.setattr("case_engine.goals.list_goals", lambda cid, include_superseded=False: _async_val([]))
+    monkeypatch.setattr("case_engine.action.get_pending_actions", lambda cid: _async_val([]))
+
+    brief = await collaboration.build_case_briefing("case_1")
+    assert len(brief["unsure"]["stale_insights"]) == 1
+    assert brief["unsure"]["stale_insights"][0]["indexed_commit"] == "oldsha111111"
+    assert brief["unsure"]["stale_insights"][0]["current_commit"] == "newsha999999"
+
+    ri_route._WEBHOOK_LAST_RAN.clear()
+    assert ri_route._debounce_allow("cycle:c1", window_seconds=60.0) is True
+    assert ri_route._debounce_allow("cycle:c1", window_seconds=60.0) is False
+    assert ri_route._debounce_allow("cycle:c2", window_seconds=60.0) is True

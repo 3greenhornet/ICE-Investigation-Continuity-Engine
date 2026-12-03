@@ -293,8 +293,11 @@ async def repointel_event_sync(payload: RepoIntelEventPayload):
             reaction["persisted_evidence_id"] = ev.evidence_id
             reaction["case_id"] = payload.case_id
             if os.getenv("ICE_EVENT_AUTO_CYCLE", "1").strip().lower() not in ("0", "false", "no"):
-                _schedule_bg(_wake_cycle(payload.case_id))
-                reaction["cycle_scheduled"] = True
+                if _debounce_allow(f"cycle:{payload.case_id}"):
+                    _schedule_bg(_wake_cycle(payload.case_id))
+                    reaction["cycle_scheduled"] = True
+                else:
+                    reaction["cycle_debounced"] = True
         except CaseNotFoundError:
             # Not retryable: report it instead of a 404 so RepoIntel's
             # outbox does not replay the event forever.
@@ -308,13 +311,36 @@ async def repointel_event_sync(payload: RepoIntelEventPayload):
         and payload.case_id
         and os.getenv("ICE_EVENT_AUTO_CYCLE", "1").strip().lower() not in ("0", "false", "no")
     ):
-        _schedule_bg(_sync_case_goals(payload.case_id, payload.repo_id))
-        reaction["goal_sync_scheduled"] = True
+        if _debounce_allow(f"sync:{payload.case_id}"):
+            _schedule_bg(_sync_case_goals(payload.case_id, payload.repo_id))
+            reaction["goal_sync_scheduled"] = True
+        else:
+            reaction["goal_sync_debounced"] = True
 
     return reaction
 
 
 _BG_TASKS: set = set()
+_WEBHOOK_LAST_RAN: dict[str, float] = {}
+
+
+def _debounce_allow(key: str, window_seconds: Optional[float] = None) -> bool:
+    """Rate-limit webhook-triggered background cycles per case to avoid LLM bursts."""
+    import time
+
+    if window_seconds is None:
+        try:
+            window_seconds = float(os.getenv("ICE_EVENT_DEBOUNCE_SECONDS", "60"))
+        except ValueError:
+            window_seconds = 60.0
+    if window_seconds <= 0:
+        return True
+    now = time.monotonic()
+    last = _WEBHOOK_LAST_RAN.get(key)
+    if last is not None and (now - last) < window_seconds:
+        return False
+    _WEBHOOK_LAST_RAN[key] = now
+    return True
 
 
 def _schedule_bg(coro) -> None:
@@ -329,6 +355,8 @@ def _schedule_bg(coro) -> None:
 
 
 async def _wake_cycle(case_id: str) -> None:
+    import logging
+
     try:
         from case_engine.cycle import run_investigation_cycle
 
@@ -339,19 +367,21 @@ async def _wake_cycle(case_id: str) -> None:
             enable_workspace=False,
             enable_auto_execute=False,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.getLogger(__name__).warning("webhook _wake_cycle failed for %s: %s", case_id, exc)
 
 
 async def _sync_case_goals(case_id: str, repo_id: str) -> None:
+    import logging
+
     try:
         from case_engine.goals import list_goals, sync_maturity_from_code
 
         for g in await list_goals(case_id):
             if g.get("status") in ("active", "exploring"):
                 await sync_maturity_from_code(g["goal_id"], repo=repo_id)
-    except Exception:
-        pass
+    except Exception as exc:
+        logging.getLogger(__name__).warning("webhook _sync_case_goals failed for %s: %s", case_id, exc)
 
 
 class LabProposalTriggerRequest(BaseModel):

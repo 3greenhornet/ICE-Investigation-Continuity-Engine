@@ -67,8 +67,8 @@ def planted_pairs() -> list[dict]:
 async def judge_pair(case_id: str, p: dict) -> dict:
     from case_engine.claim import create_claim
     from case_engine.contradiction import (
-        _deterministic_implication_check, check_scope_compatibility, check_temporal_compatibility,
-        llm_implication_check,
+        _deterministic_implication_check, _nli_contradiction_min, check_scope_compatibility,
+        check_temporal_compatibility, llm_implication_check, nli_prefilter_pair,
     )
     from case_engine.exceptions import LLMUnavailableError
 
@@ -81,6 +81,9 @@ async def judge_pair(case_id: str, p: dict) -> dict:
     ok, why = await check_temporal_compatibility(ca, cb)
     if not ok:
         return {**rec, "stage": "temporal", "reason": why, "detected": False}
+    nli_prob = await asyncio.to_thread(nli_prefilter_pair, ca.statement, cb.statement)
+    if nli_prob is not None and nli_prob < _nli_contradiction_min():
+        return {**rec, "stage": "nli_prefilter", "nli_prob": round(nli_prob, 4), "path": "nli_prefilter", "detected": False}
     try:
         rel, conf = await llm_implication_check(ca, cb)
     except LLMUnavailableError:

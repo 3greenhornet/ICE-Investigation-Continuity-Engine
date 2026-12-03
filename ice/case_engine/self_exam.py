@@ -1,0 +1,229 @@
+"""case_engine/self_exam.py — Step 2: Guide-turned-inward self-examination with an external referee.
+
+Generates diverse probe doubts (via Thompson sampling over probe angles) about ICE's leading
+hypothesis, code assumptions, or goal state, then settles EVERY doubt against an external
+referee (Postgres evidence/claims/contradictions or RepoIntel code graph/findings).
+Unconfirmed doubts are discarded cleanly; confirmed discrepancies become tracked gaps.
+"""
+from __future__ import annotations
+
+import logging
+import os
+import random
+from pathlib import Path
+from typing import Any, Optional
+
+from case_engine.atomic_file import write_json
+
+logger = logging.getLogger(__name__)
+
+ANGLES: tuple[str, ...] = (
+    "assumption_check",
+    "counter_prediction",
+    "code_reality",
+    "stale_or_gap",
+)
+
+BANDIT_PATH = Path(
+    os.getenv(
+        "ICE_SELF_EXAM_STATE",
+        str(Path(__file__).resolve().parent.parent / "data" / "self_exam.json"),
+    )
+)
+
+
+def self_exam_enabled() -> bool:
+    return os.getenv("ICE_SELF_EXAM", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def _load_bandit() -> dict[str, list[float]]:
+    import json
+
+    try:
+        data = json.loads(BANDIT_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            return {k: list(v) for k, v in data.items() if isinstance(v, list) and len(v) == 2}
+    except (OSError, ValueError):
+        pass
+    return {a: [1.0, 1.0] for a in ANGLES}
+
+
+def _save_bandit(stats: dict[str, list[float]]) -> None:
+    BANDIT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    write_json(BANDIT_PATH, stats, indent=1)
+
+
+def select_probe_angle(explicit: Optional[str] = None) -> str:
+    """Pick a diverse probe angle via Thompson sampling unless explicitly requested."""
+    if explicit and explicit in ANGLES:
+        return explicit
+    stats = _load_bandit()
+    best_angle = ANGLES[0]
+    best_draw = -1.0
+    for angle in ANGLES:
+        a, b = stats.get(angle, [1.0, 1.0])
+        draw = random.betavariate(max(0.1, a), max(0.1, b))
+        if draw > best_draw:
+            best_draw = draw
+            best_angle = angle
+    return best_angle
+
+
+def _update_bandit(angle: str, found_issue: bool) -> dict[str, list[float]]:
+    stats = _load_bandit()
+    a, b = stats.get(angle, [1.0, 1.0])
+    stats[angle] = [a + (1.0 if found_issue else 0.0), b + (0.0 if found_issue else 1.0)]
+    _save_bandit(stats)
+    return stats
+
+
+async def _check_external_referee(
+    case_id: str,
+    angle: str,
+    repo: Optional[str] = None,
+) -> dict[str, Any]:
+    """Check case claims/contradictions/predictions and RepoIntel for real discrepancies."""
+    from case_engine.claim import get_claims_for_case
+    from case_engine.contradiction import get_active_contradictions
+    from case_engine.hypothesis import get_current_version, list_hypotheses_for_case
+    from case_engine.information_gap import list_gaps_for_case
+
+    claims = [c for c in await get_claims_for_case(case_id) if c.status == "ACTIVE"]
+    hyps = await list_hypotheses_for_case(case_id)
+    contradictions = await get_active_contradictions(case_id)
+    open_gaps = await list_gaps_for_case(case_id, resolved=False)
+
+    leading = None
+    leading_conf = 0.0
+    if hyps:
+        scored = []
+        for h in hyps:
+            v = await get_current_version(h.hypothesis_id)
+            scored.append((v.confidence if v else 0.0, h))
+        leading_conf, leading = max(scored, key=lambda x: x[0])
+
+    # Referee 1: RepoIntel code ground truth
+    if angle == "code_reality" and repo:
+        try:
+            from case_engine.repointel_client import RepoIntelClient
+
+            client = RepoIntelClient(repo=repo)
+            if client.is_available:
+                rid = client.resolve_repo_id()
+                crit = client.get_findings(repo_id=rid, severity="critical", limit=5) or []
+                if crit:
+                    f = crit[0]
+                    return {
+                        "confirmed": True,
+                        "referee": "repointel_findings",
+                        "target": f"{f.get('file_path')}:{f.get('line') or 1}",
+                        "finding": f"Critical {f.get('rule_id')} in {f.get('file_path')}:{f.get('line') or 1}: {f.get('message', '')[:160]}",
+                        "hypothesis_id": leading.hypothesis_id if leading else None,
+                    }
+        except Exception as exc:
+            logger.debug("self_exam RepoIntel referee skipped: %s", exc)
+
+    # Referee 2: Ungrounded or contradicted leading hypothesis
+    if leading is not None:
+        inferred_only = [
+            c for c in claims
+            if (getattr(c, "claim_type", "") == "INTERPRETATION" or "[ICE-RepoIntel insight" in c.statement)
+        ]
+        direct_obs = [
+            c for c in claims
+            if c not in inferred_only and not c.statement.startswith("[agent_")
+        ]
+        if angle == "assumption_check" and leading_conf >= 0.7 and len(direct_obs) == 0:
+            return {
+                "confirmed": True,
+                "referee": "evidence_ledger",
+                "target": leading.hypothesis_id,
+                "finding": (
+                    f"Leading hypothesis (conf={leading_conf:.2f}) has {len(direct_obs)} direct observation claims "
+                    f"and relies on {len(inferred_only)} model inference(s)."
+                ),
+                "hypothesis_id": leading.hypothesis_id,
+            }
+        if angle == "counter_prediction" and contradictions and not open_gaps:
+            c0 = contradictions[0]
+            return {
+                "confirmed": True,
+                "referee": "contradictions_table",
+                "target": getattr(c0, "contradiction_id", leading.hypothesis_id),
+                "finding": (
+                    f"{len(contradictions)} active contradiction(s) exist while zero follow-up information gaps "
+                    f"are queued to discriminate '{leading.statement[:120]}'."
+                ),
+                "hypothesis_id": leading.hypothesis_id,
+            }
+
+    # Referee 3: Stale commit insights against RepoIntel
+    if angle == "stale_or_gap" and repo:
+        try:
+            from case_engine.collaboration import _repo_freshness, _safe_repo_client
+
+            client = _safe_repo_client(repo=repo)
+            if client:
+                rid = client.resolve_repo_id()
+                cur_sha = _repo_freshness(client, rid).get("commit_hash")
+                for c in claims:
+                    sc = getattr(c, "scope", None) or {}
+                    old_sha = sc.get("commit_hash")
+                    if old_sha and cur_sha and old_sha != cur_sha:
+                        return {
+                            "confirmed": True,
+                            "referee": "repointel_commit_head",
+                            "target": c.claim_id,
+                            "finding": (
+                                f"Insight claim {c.claim_id} was grounded at commit {old_sha[:12]}, "
+                                f"but repo HEAD is now {cur_sha[:12]}."
+                            ),
+                            "hypothesis_id": leading.hypothesis_id if leading else None,
+                        }
+        except Exception as exc:
+            logger.debug("self_exam freshness referee skipped: %s", exc)
+
+    return {"confirmed": False, "referee": "external_state_consistent"}
+
+
+async def run_self_examination(
+    case_id: str,
+    repo: Optional[str] = None,
+    angle: Optional[str] = None,
+) -> dict[str, Any]:
+    """Run one bounded self-examination cycle settled strictly by external referees."""
+    if not self_exam_enabled():
+        return {"status": "disabled", "case_id": case_id}
+
+    chosen = select_probe_angle(explicit=angle)
+    verdict = await _check_external_referee(case_id, chosen, repo=repo)
+    _update_bandit(chosen, bool(verdict.get("confirmed")))
+
+    if not verdict.get("confirmed"):
+        return {
+            "status": "checked_clean",
+            "case_id": case_id,
+            "angle": chosen,
+            "referee": verdict.get("referee"),
+            "confirmed_doubt": False,
+        }
+
+    from case_engine.information_gap import create_gap
+
+    hids = [verdict["hypothesis_id"]] if verdict.get("hypothesis_id") else []
+    gap = await create_gap(
+        case_id=case_id,
+        needed_evidence=f"[self_exam:{chosen}] {verdict['finding'][:260]}",
+        why_needed=f"External referee ({verdict['referee']}) flagged a discrepancy on {verdict.get('target')}",
+        discriminating_hypothesis_ids=hids,
+        priority=0.78,
+    )
+    return {
+        "status": "doubt_confirmed",
+        "case_id": case_id,
+        "angle": chosen,
+        "referee": verdict["referee"],
+        "finding": verdict["finding"],
+        "gap_id": gap.gap_id,
+        "confirmed_doubt": True,
+    }

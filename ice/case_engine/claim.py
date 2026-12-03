@@ -58,6 +58,19 @@ VALID_CLAIM_TYPES = {
     "ASSUMPTION",
 }
 
+_PROSE_ENTITY_RE = re.compile(
+    r"\b([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b",
+    re.IGNORECASE,
+)
+
+
+def infer_prose_scope(statement: str) -> Optional[dict]:
+    """Extract deterministic host/node/instance scope tags from prose when LLM left scope empty."""
+    hits = sorted({m.lower() for m in _PROSE_ENTITY_RE.findall(statement or "")})
+    if not hits:
+        return None
+    return {"entity": hits[0] if len(hits) == 1 else hits}
+
 # ---------------------------------------------------------------------------
 # §4.3 Claim extraction prompt (doubled braces: this is a .format template)
 # ---------------------------------------------------------------------------
@@ -564,11 +577,13 @@ async def extract_claims(evidence_id: str) -> list[Claim]:
         claim_type = item.get("claim_type")
         if not statement or claim_type not in VALID_CLAIM_TYPES:
             continue
+        raw_scope = item.get("scope") if isinstance(item.get("scope"), dict) else None
+        scope = raw_scope or infer_prose_scope(statement)
         claim = await create_claim(
             case_id=evidence.case_id,
             statement=statement,
             claim_type=claim_type,  # type: ignore[arg-type]
-            scope=item.get("scope") if isinstance(item.get("scope"), dict) else None,
+            scope=scope,
             valid_from=_parse_iso(item.get("valid_from")),
             valid_until=_parse_iso(item.get("valid_until")),
             supporting_evidence_ids=[evidence_id],
