@@ -696,7 +696,11 @@ async def induce_hypotheses(
                 "LLM hypothesis induction unavailable (%s); falling back to deterministic candidates",
                 exc,
             )
-    det_cands = _deterministic_candidates(claims, case.objective)
+    det_cands = (
+        _deterministic_candidates(claims, case.objective)
+        if getattr(case, "case_type", "debug") == "debug"
+        else []
+    )
     if det_cands:
         if candidates:
             generation_path = "hybrid"

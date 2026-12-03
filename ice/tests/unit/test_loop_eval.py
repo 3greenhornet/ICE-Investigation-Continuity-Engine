@@ -221,3 +221,25 @@ def test_consult_voi_gate_and_probe_doubt_and_hierarchy():
     assert f_truth["hierarchy"] == 0.08
     assert f_task["hierarchy"] == 0.0
     assert s_truth > s_task
+
+
+@pytest.mark.asyncio
+async def test_induction_skips_ops_fault_templates_on_research_cases():
+    from case_engine import induction as ind_mod
+
+    fake_case = SimpleNamespace(
+        case_id="case_research_1",
+        case_type="research",
+        objective="Continuously improve agent memory and benchmark recall",
+    )
+    from unittest.mock import MagicMock
+
+    with patch("case_engine.case.get_case", new=AsyncMock(return_value=fake_case)), patch.object(
+        ind_mod, "get_pool", new=AsyncMock(return_value=MagicMock())
+    ), patch.object(
+        ind_mod, "get_claims_for_case", new=AsyncMock(return_value=[])
+    ), patch("case_engine.llm.llm_available", return_value=False), patch.object(
+        ind_mod, "unexplained_observations", new=AsyncMock(return_value=[])
+    ):
+        out = await ind_mod.induce_hypotheses("case_research_1", create=False)
+    assert out["candidates"] == []
