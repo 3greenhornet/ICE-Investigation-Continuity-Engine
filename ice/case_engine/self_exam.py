@@ -102,22 +102,61 @@ async def _check_external_referee(
             scored.append((v.confidence if v else 0.0, h))
         leading_conf, leading = max(scored, key=lambda x: x[0])
 
-    # Referee 1: RepoIntel code ground truth
+    # Referee 1: RepoIntel code ground truth (must relate to the doubt / leading claim / active goals)
     if angle == "code_reality" and repo:
         try:
+            from case_engine.goals import list_goals
             from case_engine.repointel_client import RepoIntelClient
 
             client = RepoIntelClient(repo=repo)
             if client.is_available:
                 rid = client.resolve_repo_id()
-                crit = client.get_findings(repo_id=rid, severity="critical", limit=5) or []
-                if crit:
-                    f = crit[0]
+                active_goals = []
+                try:
+                    active_goals = [g for g in await list_goals(case_id, include_superseded=False) if g.get("status") == "active"]
+                except Exception:
+                    pass
+                scope_texts = [leading.statement] if leading is not None else []
+                scope_texts.extend(g.get("statement", "") for g in active_goals[:5])
+                scope_texts.extend(c.statement for c in claims[:5])
+                scope_blob = " ".join(scope_texts).lower()
+
+                # Prefer findings in files matching the leading hypothesis / goals via code search.
+                query = (leading.statement if leading is not None else (scope_texts[0] if scope_texts else "")).strip()[:240]
+                matched_files: list[str] = []
+                if query and hasattr(client, "search_code"):
+                    for h in client.search_code(query, repo_id=rid, limit=4) or []:
+                        fp = str(h.get("file_path") or h.get("path") or "").strip()
+                        if fp and fp not in matched_files:
+                            matched_files.append(fp)
+
+                candidates: list[dict[str, Any]] = []
+                for fp in matched_files[:4]:
+                    candidates.extend(client.get_findings(repo_id=rid, file_path=fp, limit=5) or [])
+                for f in client.get_findings(repo_id=rid, severity="critical", limit=10) or []:
+                    fp = str(f.get("file_path") or "")
+                    if fp and (fp.lower() in scope_blob or fp in matched_files) and f not in candidates:
+                        candidates.append(f)
+
+                tracked_blob = " ".join(gp.needed_evidence for gp in open_gaps).lower()
+                relevant = [
+                    f for f in candidates
+                    if f.get("file_path")
+                    and f"{f.get('file_path')}:{f.get('line') or 1}".lower() not in tracked_blob
+                    and (
+                        f.get("file_path") in matched_files
+                        or str(f.get("file_path", "")).lower() in scope_blob
+                        or any(tok in scope_blob for tok in str(f.get("message", "")).lower().split() if len(tok) >= 5)
+                    )
+                ]
+                if relevant:
+                    f = max(relevant, key=lambda x: 1 if str(x.get("severity", "")).lower() == "critical" else 0)
+                    target = f"{f.get('file_path')}:{f.get('line') or 1}"
                     return {
                         "confirmed": True,
                         "referee": "repointel_findings",
-                        "target": f"{f.get('file_path')}:{f.get('line') or 1}",
-                        "finding": f"Critical {f.get('rule_id')} in {f.get('file_path')}:{f.get('line') or 1}: {f.get('message', '')[:160]}",
+                        "target": target,
+                        "finding": f"{str(f.get('severity', 'issue')).title()} {f.get('rule_id')} in {target}: {f.get('message', '')[:160]}",
                         "hypothesis_id": leading.hypothesis_id if leading else None,
                     }
         except Exception as exc:

@@ -201,3 +201,63 @@ async def test_briefing_flags_stale_insights_and_webhook_debounces(monkeypatch):
     assert ri_route._debounce_allow("cycle:c1", window_seconds=60.0) is True
     assert ri_route._debounce_allow("cycle:c1", window_seconds=60.0) is False
     assert ri_route._debounce_allow("cycle:c2", window_seconds=60.0) is True
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_consult_scopes_findings_to_matched_files_and_includes_case_memory(monkeypatch):
+    from case_engine import collaboration
+
+    captured_prompts = []
+
+    class FakeClient:
+        is_available = True
+
+        def resolve_repo_id(self):
+            return "repo_dhriti"
+
+        def list_repositories(self):
+            return [{"repo_id": "repo_dhriti", "commit_hash": "abc123", "last_indexed_at": "2026-12-03T00:00:00Z"}]
+
+        def search_code(self, query, repo_id=None, limit=5):
+            return [{"file_path": "dashboard/app.js", "symbol": "syncDashboardTruth", "snippet": "setInterval(syncDashboardTruth, 15000)"}]
+
+        def get_findings(self, repo_id=None, severity=None, file_path=None, limit=5):
+            if file_path == "dashboard/app.js":
+                return [{"severity": "major", "rule_id": "stale-poll", "file_path": "dashboard/app.js", "line": 4320, "message": "Overwrites memory"}]
+            return [{"severity": "critical", "rule_id": "unrelated-crit", "file_path": "other/file.py", "line": 1, "message": "Unrelated"}]
+
+        def check_goal_code_maturity(self, goal_id, statement, kind, success_criteria=None):
+            return SimpleNamespace(suggested_maturity="partial", candidate_symbols=["syncDashboardTruth"])
+
+    async def fake_llm(prompt, **kwargs):
+        captured_prompts.append(prompt)
+        return {
+            "verdict": "not_a_real_verdict",
+            "insight": "syncDashboardTruth overwrites RAM edits.",
+            "citations": [
+                {"file_path": "dashboard/app.js", "line": 4320, "symbol": "syncDashboardTruth"},
+                {"file_path": "hallucinated/ghost.py", "line": 1, "symbol": "nope"},
+            ],
+            "recommended_action_target": "dashboard/app.js:4320",
+            "recommended_action_rationale": "Persist edits",
+        }
+
+    monkeypatch.setattr(collaboration, "_safe_repo_client", lambda repo=None: FakeClient())
+    monkeypatch.setattr("case_engine.goals.get_goal", lambda gid: _async_val({"goal_id": gid, "statement": "Fix checklist sync wipe", "success_criteria": "persist"}))
+    monkeypatch.setattr("case_engine.evidence._create_source", lambda *a, **k: _async_val(SimpleNamespace(source_id="src_1")))
+    monkeypatch.setattr("case_engine.evidence.ingest_evidence", lambda *a, **k: _async_val(SimpleNamespace(evidence_id="ev_1")))
+    monkeypatch.setattr("case_engine.claim.create_claim", lambda *a, **k: _async_val(SimpleNamespace(claim_id="c_1")))
+    monkeypatch.setattr("case_engine.claim.get_claims_for_case", lambda cid: _async_val([SimpleNamespace(status="ACTIVE", statement="[agent_decision | claude] Keep SQLite source of truth")]))
+    monkeypatch.setattr("case_engine.hypothesis.list_hypotheses_for_case", lambda cid: _async_val([SimpleNamespace(statement="15s polling overwrites in-memory tasks")]))
+    monkeypatch.setattr("case_engine.llm.llm_available", lambda: True)
+    monkeypatch.setattr("case_engine.llm._call_llm_json", fake_llm)
+
+    res = await collaboration.consult_repointel_for_need("case_1", goal_id="g1", repo="dhriti-repo")
+    assert res["status"] == "consulted"
+    assert res["verdict"] == "insufficient_code_evidence"
+    assert len(captured_prompts) == 1
+    assert "15s polling overwrites in-memory tasks" in captured_prompts[0]
+    assert "[agent_decision | claude]" in captured_prompts[0]
+    assert "other/file.py" not in captured_prompts[0]
+    assert [c["file_path"] for c in res["citations"]] == ["dashboard/app.js"]

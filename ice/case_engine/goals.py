@@ -1132,24 +1132,58 @@ async def propose_adjacent_goals(
     except Exception as exc:
         logger.debug("adjacent goals mechanism lookup skipped: %s", exc)
 
-    # Optional LLM refinement/synthesis over the grounded signals
+    # Optional LLM refinement/synthesis over the grounded signals + case identity/memory
     llm_refined: list[dict] = []
     try:
+        from case_engine.case import get_case
+        from case_engine.claim import get_claims_for_case
+        from case_engine.hypothesis import list_hypotheses_for_case
+        from case_engine.information_gap import list_gaps_for_case
         from case_engine.llm import _call_llm_json, llm_available
 
         if llm_available() and (candidates or existing):
+            case_obj = await get_case(case_id)
+            hyps = await list_hypotheses_for_case(case_id)
+            open_gaps = await list_gaps_for_case(case_id, resolved=False)
+            claims = await get_claims_for_case(case_id)
+            notes = [c.statement[:140] for c in claims if str(c.statement).startswith("[agent_") or "[ICE-RepoIntel insight" in str(c.statement)][:4]
+
+            arch_line = "(unavailable)"
+            try:
+                from case_engine.repointel_client import RepoIntelClient
+                rc = RepoIntelClient(repo=repo)
+                if rc.is_available:
+                    arch = rc.get_architecture(repo_id=rc.resolve_repo_id()) or {}
+                    arch_line = (
+                        f"files={arch.get('code_files')}, functions={arch.get('functions')}, "
+                        f"hubs={[h[0] for h in (arch.get('top_hub_symbols') or [])[:5]]}"
+                    )
+            except Exception:
+                pass
+
             g_summary = "\n".join(f"- [{g['kind']}] {g['statement']}" for g in existing[:8])
             c_summary = "\n".join(f"- {c['statement']} ({c['rationale']})" for c in candidates[:10])
+            h_summary = "\n".join(f"- {h.statement[:140]}" for h in hyps[:4])
+            gap_summary = "\n".join(f"- [{gp.gap_id}] {gp.needed_evidence[:140]}" for gp in open_gaps[:4])
+            n_summary = "\n".join(f"- {n}" for n in notes)
             out = await _call_llm_json(
                 prompt=(
+                    f"Project: {getattr(case_obj, 'title', case_id)}\n"
+                    f"Project objective: {getattr(case_obj, 'objective', '')[:400]}\n"
+                    f"Codebase shape: {arch_line}\n\n"
                     f"Existing active project goals:\n{g_summary or '(none)'}\n\n"
+                    f"Open hypotheses:\n{h_summary or '(none)'}\n\n"
+                    f"Open gaps:\n{gap_summary or '(none)'}\n\n"
+                    f"Prior insights & agent notes:\n{n_summary or '(none)'}\n\n"
                     f"Observed codebase hotspots, gaps, and pending cross-domain mechanisms:\n{c_summary or '(none)'}\n\n"
-                    f"Suggest up to {max_proposals} high-leverage 'would-be-nice' follow-on goals or optimizations "
-                    "that unlock the next level cleanly now that we know the above. Do not repeat existing goals.\n"
+                    f"Suggest up to {max_proposals} high-leverage 'would-be-nice' follow-on goals or UX/reliability optimizations "
+                    "specifically tailored to this project's purpose and observed state. Cite at least one file path, symbol, gap ID, "
+                    "or mechanism in `rationale`. Avoid generic SaaS boilerplate (e.g., A/B feature flags, API rate-limit portals) "
+                    "unless directly relevant to this project. Do not repeat existing goals.\n"
                     'Return JSON: {"proposals": [{"statement": "...", "kind": "goal|need|milestone|quality_objective", '
                     '"priority": 2, "success_criteria": "...", "rationale": "..."}]}'
                 ),
-                system_prompt="You propose concrete, verifiable engineering follow-on goals grounded in observed signals. Return ONLY valid JSON.",
+                system_prompt="You propose concrete, verifiable engineering follow-on goals grounded in the project's purpose and observed signals. Return ONLY valid JSON.",
                 temperature=0.3,
                 role="GENERATOR",
                 operation="propose_adjacent_goals",
@@ -1171,7 +1205,7 @@ async def propose_adjacent_goals(
     except Exception as exc:
         logger.info("LLM adjacent-goal synthesis fell back to grounded signals: %s", exc)
 
-    ordered = llm_refined + candidates
+    ordered = candidates + llm_refined
     created: list[dict] = []
     edges: list[dict] = []
     for cand in ordered:

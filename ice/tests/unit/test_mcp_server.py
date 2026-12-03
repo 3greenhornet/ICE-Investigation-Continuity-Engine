@@ -213,3 +213,47 @@ async def test_ice_call_tool_accepts_json_text_arguments():
         assert schema["inputSchema"]["properties"]["arguments"]["type"] == "object"
     finally:
         reg.TOOLS.pop("_probe", None)
+
+
+def test_stdio_server_isolates_noisy_stdout_and_litellm():
+    """Third-party print()/logging on stdout must never corrupt MCP JSON-RPC framing."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    ice_dir = Path(__file__).resolve().parents[2]
+    script = (
+        "import logging, sys\n"
+        "litellm_log = logging.getLogger('LiteLLM')\n"
+        "litellm_log.setLevel(logging.INFO)\n"
+        "litellm_log.addHandler(logging.StreamHandler(sys.stdout))\n"
+        "import app.mcp.server as srv\n"
+        "from app.mcp import tools_registry as reg\n"
+        "async def noisy():\n"
+        "    print('noisy print banner')\n"
+        "    litellm_log.info('LiteLLM completion() stdout leak')\n"
+        "    return {'clean': True}\n"
+        "reg.TOOLS['_noisy_probe'] = {'fn': noisy, 'desc': 'x'}\n"
+        "srv.main()\n"
+    )
+    inp = (
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}\n'
+        '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"_noisy_probe","arguments":{}}}\n'
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(ice_dir),
+        input=inp,
+        text=True,
+        capture_output=True,
+        env={**os.environ, "ICE_MCP_MODE": "compact"},
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    assert len(lines) == 2, f"Expected pure 2-line JSON-RPC stdout, got: {lines!r}"
+    parsed = [json.loads(ln) for ln in lines]
+    assert parsed[1]["result"]["structured"] == {"clean": True}
+    assert "noisy print banner" in proc.stderr

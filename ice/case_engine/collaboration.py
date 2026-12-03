@@ -212,14 +212,15 @@ async def consult_repointel_for_need(
     query = need["query"] or need["statement"]
     hits = client.search_code(query, repo_id=rid, limit=5) or []
 
-    # Pull critical findings first, then file-scoped findings, then major findings.
+    # Pull findings scoped to matched files FIRST so unrelated repo criticals do not skew every insight.
     matched_files = [str(h.get("file_path") or h.get("path")) for h in hits if (h.get("file_path") or h.get("path"))]
     findings: list[dict[str, Any]] = []
-    findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
-    for fp in matched_files[:3]:
+    for fp in matched_files[:4]:
         for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
             if f not in findings:
                 findings.append(f)
+    if not findings:
+        findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
     if not findings:
         findings = client.get_findings(repo_id=rid, severity="major", limit=5) or []
 
@@ -266,14 +267,35 @@ async def consult_repointel_for_need(
 
     interp = None
     if llm_available():
+        from case_engine.claim import get_claims_for_case
+        from case_engine.hypothesis import list_hypotheses_for_case
+
+        hyps = await list_hypotheses_for_case(case_id)
+        active_claims = [c for c in await get_claims_for_case(case_id) if getattr(c, "status", "ACTIVE") == "ACTIVE"]
+        hyp_summary = [h.statement[:160] for h in hyps[:4]]
+        note_summary = [c.statement[:160] for c in active_claims if str(c.statement).startswith("[agent_")][:4]
+        prior_insights = [c.statement[:160] for c in active_claims if "[ICE-RepoIntel insight" in str(c.statement)][:3]
+        recent_claims = [
+            c.statement[:150] for c in active_claims
+            if not str(c.statement).startswith("[agent_") and "[ICE-RepoIntel insight" not in str(c.statement)
+        ][:5]
+
+        allowed_paths = {str(p) for p in matched_files if p}
+        allowed_paths.update(str(f.get("file_path")) for f in findings if f.get("file_path"))
+
         prompt = (
-            "You are interpreting RepoIntel code-intelligence results for an ICE investigation.\n"
+            "You are synthesizing RepoIntel code-intelligence results with ICE's own case memory.\n"
             f"ICE need ({need['need_type']}): {need['statement']}\n"
+            f"ICE hypotheses: {hyp_summary or ['(none)']}\n"
+            f"ICE recent claims: {recent_claims or ['(none)']}\n"
+            f"ICE prior RepoIntel insights: {prior_insights or ['(none)']}\n"
+            f"Agent notes: {note_summary or ['(none)']}\n"
             f"RepoIntel code hits: {hits[:4]}\n"
             f"RepoIntel findings: {findings[:5]}\n"
             f"RepoIntel maturity: {getattr(maturity_assessment, 'suggested_maturity', None)} | "
             f"symbols={getattr(maturity_assessment, 'candidate_symbols', [])[:5]}\n\n"
-            "Explain in 1-3 concrete sentences what this means for the ICE goal/need, citing exact file paths and symbols.\n"
+            "Synthesize in 1-3 concrete sentences what RepoIntel's code evidence means given what ICE already knows, "
+            "citing ONLY file paths and symbols present in the RepoIntel hits/findings above.\n"
             "Return ONLY JSON:\n"
             '{"verdict": "explains_blocker|supports_hypothesis|weakens_hypothesis|closes_gap|revises_goal|insufficient_code_evidence", '
             '"insight": "...", '
@@ -284,7 +306,7 @@ async def consult_repointel_for_need(
         try:
             raw = await _call_llm_json(
                 prompt,
-                system_prompt="Be concise, cite only files/symbols/findings present in the input.",
+                system_prompt="Be concise, synthesize with ICE memory, and cite only files/symbols present in the input.",
                 temperature=0.1,
                 role="GENERATOR",
                 operation="repointel_interpret",
@@ -295,11 +317,16 @@ async def consult_repointel_for_need(
             if isinstance(raw, dict) and raw.get("insight"):
                 verdict = str(raw.get("verdict") or "").strip()
                 if verdict not in _VALID_VERDICTS:
-                    verdict = "revises_goal"
+                    verdict = "insufficient_code_evidence"
+                raw_cites = raw.get("citations") if isinstance(raw.get("citations"), list) else []
+                verified_cites = [
+                    c for c in raw_cites
+                    if isinstance(c, dict) and (not allowed_paths or str(c.get("file_path") or "") in allowed_paths)
+                ]
                 interp = {
                     "verdict": verdict,
                     "insight": str(raw["insight"]).strip(),
-                    "citations": raw.get("citations") if isinstance(raw.get("citations"), list) else [],
+                    "citations": verified_cites,
                     "recommended_action_target": raw.get("recommended_action_target"),
                     "recommended_action_rationale": raw.get("recommended_action_rationale"),
                 }

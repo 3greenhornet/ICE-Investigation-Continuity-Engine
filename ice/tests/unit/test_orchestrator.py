@@ -100,5 +100,47 @@ async def test_orchestrator_routes_lightweight_intents_without_cycle(monkeypatch
     assert called == {"ingest": 0, "cycle": 0}
 
 
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_orchestrate_status_with_real_hypothesis_model(monkeypatch):
+    """Status queries must resolve confidence from HypothesisVersion (Hypothesis has no .confidence)."""
+    from datetime import datetime, timezone
+    from case_engine import orchestrator
+    from case_engine.schemas import Hypothesis
+
+    now = datetime.now(timezone.utc)
+    h1 = Hypothesis(
+        hypothesis_id="h_1",
+        case_id="case_1",
+        statement="Primary cause",
+        normalized_statement="primary cause",
+        status="PROPOSED",
+        current_version_id="hv_1",
+        created_at=now,
+    )
+    h2 = Hypothesis(
+        hypothesis_id="h_2",
+        case_id="case_1",
+        statement="Secondary cause",
+        normalized_statement="secondary cause",
+        status="PROPOSED",
+        current_version_id="hv_2",
+        created_at=now,
+    )
+    versions = {"h_1": SimpleNamespace(confidence=0.25), "h_2": SimpleNamespace(confidence=0.72)}
+
+    monkeypatch.setattr("case_engine.case.get_case", lambda cid: _async_val(SimpleNamespace(case_id=cid)))
+    monkeypatch.setattr("case_engine.hypothesis.list_hypotheses_for_case", lambda cid: _async_val([h1, h2]))
+    monkeypatch.setattr("case_engine.hypothesis.get_current_version", lambda hid: _async_val(versions[hid]))
+    monkeypatch.setattr("case_engine.contradiction.get_active_contradictions", lambda cid: _async_val([]))
+    monkeypatch.setattr("case_engine.information_gap.list_gaps_for_case", lambda cid, resolved=False: _async_val([]))
+    monkeypatch.setattr("case_engine.next_best_action.select_next_best_action", lambda cid: _async_val(None))
+    monkeypatch.setattr("case_engine.llm.llm_available", lambda: False)
+
+    res = await orchestrator.orchestrate_input("case_1", "status")
+    assert res["mode"] == "status"
+    assert res["leading_hypothesis"] == {"hypothesis_id": "h_2", "statement": "Secondary cause", "confidence": 0.72}
+
+
 async def _async_val(v):
     return v

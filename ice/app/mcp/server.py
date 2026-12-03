@@ -35,6 +35,14 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+# stdio MCP: stdout is strictly reserved for JSON-RPC 2.0 lines.
+# Any third-party print() or library StreamHandler (e.g. LiteLLM INFO banners)
+# corrupts MCP framing ("invalid trailing data at the end of stream").
+_PROTOCOL_STDOUT = sys.stdout
+os.environ.setdefault("LOG_STREAM", "stderr")
+os.environ.setdefault("TQDM_DISABLE", "1")
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
+
 # Ensure package roots are importable
 _ICE_DIR = Path(__file__).resolve().parents[2]
 if str(_ICE_DIR) not in sys.path:
@@ -42,7 +50,11 @@ if str(_ICE_DIR) not in sys.path:
 
 from app.mcp.tools_registry import _COMPACT_META_TOOLS, TOOLS, get_mcp_schemas
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    stream=sys.stderr,
+)
 logger = logging.getLogger("ice.mcp.server")
 
 PROTOCOL_VERSION = "2026-07-28"
@@ -153,8 +165,28 @@ async def dispatch_request(request: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _redirect_noisy_stdout_to_stderr() -> None:
+    """Keep third-party print() / LiteLLM stdout loggers off the MCP JSON-RPC pipe."""
+    global _PROTOCOL_STDOUT
+    if sys.stdout is not sys.stderr:
+        _PROTOCOL_STDOUT = sys.stdout
+        sys.stdout = sys.stderr
+    try:
+        import litellm
+
+        litellm.suppress_debug_info = True
+        for logger_name in ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy"):
+            lg = logging.getLogger(logger_name)
+            for h in lg.handlers:
+                if isinstance(h, logging.StreamHandler):
+                    h.setStream(sys.stderr)
+    except Exception:
+        pass
+
+
 async def run_server():
     """Async line reader for stdin/stdout communication."""
+    _redirect_noisy_stdout_to_stderr()
     logger.info("ICE MCP Server starting (protocol version %s, %d tools)", PROTOCOL_VERSION, len(TOOLS))
     # stdin is read in a worker thread: asyncio.connect_read_pipe(sys.stdin)
     # fails on Windows' Proactor loop (Python 3.14: '_ProactorReadPipeTransport'
@@ -175,8 +207,8 @@ async def run_server():
 
         resp = await dispatch_request(req)
         if resp is not None:
-            sys.stdout.write(json.dumps(resp, default=str) + "\n")
-            sys.stdout.flush()
+            _PROTOCOL_STDOUT.write(json.dumps(resp, default=str) + "\n")
+            _PROTOCOL_STDOUT.flush()
 
 
 def main():

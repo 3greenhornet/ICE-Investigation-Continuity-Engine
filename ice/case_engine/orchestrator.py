@@ -184,7 +184,7 @@ async def orchestrate_input(
     from case_engine.contradiction import get_active_contradictions
     from case_engine.cycle import run_investigation_cycle
     from case_engine.evidence import _create_source, ingest_evidence
-    from case_engine.hypothesis import list_hypotheses_for_case
+    from case_engine.hypothesis import get_current_version, list_hypotheses_for_case
     from case_engine.information_gap import list_gaps_for_case
     from case_engine.next_best_action import select_next_best_action
 
@@ -201,11 +201,21 @@ async def orchestrate_input(
         hyps = await list_hypotheses_for_case(case_id)
         leading = None
         if hyps:
-            best = max(hyps, key=lambda h: getattr(h, "confidence", 0.0) or 0.0)
+            scored: list[tuple[float, Any]] = []
+            for h in hyps:
+                conf = getattr(h, "confidence", None)
+                if conf is None:
+                    try:
+                        v = await get_current_version(h.hypothesis_id)
+                        conf = v.confidence if v else 0.0
+                    except Exception:
+                        conf = 0.0
+                scored.append((float(conf or 0.0), h))
+            best_conf, best = max(scored, key=lambda x: x[0])
             leading = {
                 "hypothesis_id": best.hypothesis_id,
                 "statement": best.statement,
-                "confidence": best.confidence,
+                "confidence": best_conf,
             }
         contradictions = await get_active_contradictions(case_id)
         gaps = await list_gaps_for_case(case_id, resolved=False)
