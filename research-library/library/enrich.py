@@ -15,11 +15,14 @@ _SELECT = ("id,doi,display_name,publication_year,cited_by_count,primary_location
 def _get(path: str, params: dict) -> tuple[Optional[dict], Optional[str]]:
     import httpx
 
+    if not path.startswith("/works") or ".." in path or "@" in path:
+        return None, "OpenAlex invalid path"
     params = dict(params)
     if os.getenv("OPENALEX_API_KEY"):
         params["api_key"] = os.getenv("OPENALEX_API_KEY")
     try:
-        r = httpx.get(f"{_BASE}{path}", params=params, timeout=25, follow_redirects=True)
+        with httpx.Client(base_url=_BASE, timeout=25, follow_redirects=False) as client:
+            r = client.get(path, params=params)
         if r.status_code != 200:
             return None, f"OpenAlex HTTP {r.status_code}"
         return r.json(), None
@@ -58,7 +61,10 @@ def lookup(doi: Optional[str], title: Optional[str]) -> tuple[Optional[dict], Op
     """Find the work by DOI, else by title search (accepted only if the titles
     share most of their words, so a wrong paper is never attached)."""
     if doi:
-        w, err = _get(f"/works/https://doi.org/{doi}", {"select": _SELECT})
+        from urllib.parse import quote
+
+        safe_doi = quote(doi.strip(), safe="/:.-_")
+        w, err = _get(f"/works/https://doi.org/{safe_doi}", {"select": _SELECT})
         if w:
             return summarize(w), None
     if title and len(title) > 12:

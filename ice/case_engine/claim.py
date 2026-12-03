@@ -99,7 +99,8 @@ Rules:
 2. Do NOT infer, extrapolate, or add background knowledge.
 3. Do NOT create claims for opinions, hedges, or questions.
 4. If a sentence contains multiple claims, split them.
-5. If the evidence contains no extractable claims, return {{"claims": []}}.
+5. Preserve exact polarity, negations (not, never, disabled, skipped, failed), status words, and numbers/units; do NOT soften or paraphrase a negative or failure statement into neutral prose.
+6. If the evidence contains no extractable claims, return {{"claims": []}}.
 
 Return ONLY a JSON object with this exact shape:
 {{"claims": [{{"statement": "...", "claim_type": "...", "scope": {{...}} or null, "valid_from": null, "valid_until": null}}]}}
