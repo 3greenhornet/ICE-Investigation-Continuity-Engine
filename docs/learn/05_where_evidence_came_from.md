@@ -188,3 +188,18 @@ the clusters and lineage links exist.
   different models produce incompatible maps (the lesson's "two city maps" point).
 - A design pattern hidden here: the embedding backend is a **replaceable component** (`EMBEDDING_BACKEND`).
   A bigger model or a GPU later shouldn't require redesigning ICE.
+
+## D6. Provenance beyond ingestion: carrying "why this mattered" into actions
+Evidence provenance is only half the story. When ICE's background scanner (`case_engine/endogenous.py`) spots an
+uncited log, a stuck hypothesis, or an aged contradiction, it turns that signal into a `REVISIT_HYPOTHESIS`
+action (`case_engine/action.py`).
+
+Earlier, that hand-off dropped the candidate's metadata and wrote a generic description
+(`"Integrate previously-unused material"`). You could see *what* action ICE proposed, but not *which*
+signal triggered it or *why* it mattered.
+
+Now `_endogenous_action_kwargs` passes `result_payload={"provenance": {...}}` into `create_action`
+(carrying `candidate_id`, `source`, `item_type`, `origin`, `activated_by`, `urgency`, and
+`internal_activation`) alongside a specific `expected_outcome`, and `execute_action` preserves that
+`"provenance"` block when the action finishes. That keeps the chain intact from raw source → evidence →
+endogenous signal → proposed action → executed outcome.
