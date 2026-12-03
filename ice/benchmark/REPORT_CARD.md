@@ -161,6 +161,7 @@ blocks future prompt/rubric leakage.
 ## 7-Link Investigative Loop (`card_loop.py` on `ice_eval`, 2026-12-03)
 - **Baseline (`2a27c72`, `card_loop_20261203T131946Z.json`):** `3/7` links passed (`link1`, `link3`, `link7`); `link2` (action provenance), `link4` (workspace in autopilot), `link5` (test planner + failure localization), and `link6` (quality reward vs claim spam) failed.
 - **After fixes (`4b365ff`, `card_loop_20261203T133530Z.json`):** `7/7` links passed; `clean_control` and `misleading_control` (unrelated critical RepoIntel finding) both stayed `checked_clean` with `0` gaps.
+- **Min / Default / Max capability sweep (`card_sweep.py` on `ice_eval`, `card_sweep_20261203T142529Z.json`):** `AUTONOMY_LEVEL` `0 -> 1 -> 2 -> 3 -> 10` (`0 -> 7 -> 8 -> 8 -> 8` initial KSes; `max_ungated` unlocked `falsify_leading_hypothesis` = `9` eligible KSes, auto-approved `INSPECT`, `consult_repointel` `reward=0.808`; `min` blocked `consult_repointel` at `voi_min=0.70`; `clean_control_at_max` stayed `checked_clean`).
 
 ## Next, in order
 1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).

@@ -458,8 +458,22 @@ async def _ks_diagnose(s: Snapshot, mem: dict) -> dict:
 
 
 def _falsification_enabled() -> bool:
+    env = os.getenv("ENABLE_FALSIFICATION_LOOP")
+    if env is not None:
+        return env.strip().lower() in ("1", "true", "yes", "on")
     from case_engine.action import ENABLE_FALSIFICATION_LOOP
     return bool(ENABLE_FALSIFICATION_LOOP)
+
+
+def _consult_voi_min() -> float:
+    try:
+        return float(os.getenv("ICE_CONSULT_VOI_MIN", "0.35"))
+    except ValueError:
+        return 0.35
+
+
+def _volume_cap_enabled() -> bool:
+    return os.getenv("ICE_VOLUME_CAP_ENABLED", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 KNOWLEDGE_SOURCES: list[KS] = [
@@ -516,7 +530,7 @@ KNOWLEDGE_SOURCES: list[KS] = [
        _ks_causal),
     KS("consult_repointel", 1, True,
        lambda s, m: f"high-VOI code check (voi={estimate_consult_voi(s, m):.2f})"
-       if s.repo and estimate_consult_voi(s, m) >= 0.35 and m.get("consulted_at_seq", -1) < s.event_seq else None,
+       if s.repo and estimate_consult_voi(s, m) >= _consult_voi_min() and m.get("consulted_at_seq", -1) < s.event_seq else None,
        _ks_consult_repointel),
     KS("self_examine", 1, False,
        lambda s, m: "verify leading hypothesis and code assumptions against external referee"
@@ -615,13 +629,14 @@ def reward(progress_events: float, maturity_gain: int, llm_calls: int, useful_ou
 
 
 def weighted_progress(events: dict[str, int]) -> float:
-    """Weight epistemic resolutions higher than raw extraction volume (capped)."""
+    """Weight epistemic resolutions higher than raw extraction volume (capped when enabled)."""
+    cap_on = _volume_cap_enabled()
     total = 0.0
     for e, n in events.items():
         if e not in PROGRESS_EVENTS:
             continue
         contrib = n * PROGRESS_EVENT_WEIGHTS.get(e, 0.0)
-        cap = _VOLUME_EVENT_CAPS.get(e)
+        cap = _VOLUME_EVENT_CAPS.get(e) if cap_on else None
         if cap is not None:
             contrib = min(contrib, cap)
         total += contrib
