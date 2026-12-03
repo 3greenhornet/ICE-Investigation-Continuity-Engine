@@ -976,11 +976,38 @@ async def find_contradicting_claims(
     # the whole case (up to 2000 claims; tokenizing is cheap) is scored and the most overlapping
     # candidates come first.
     target_tokens = _tokenize_statement(target.statement)
-    scored: list[tuple[float, int, Claim]] = []
+    target_ev = set(getattr(target, "supporting_evidence_ids", None) or [])
+    scored: list[tuple[float, int, Claim, float]] = []
     for i, row in enumerate(rows):
         candidate = _row_to_claim(row)
         overlap = _statement_overlap(target_tokens, _tokenize_statement(candidate.statement))
         if overlap >= _CANDIDATE_MIN_OVERLAP:
-            scored.append((overlap, -i, candidate))
+            cand_ev = set(getattr(candidate, "supporting_evidence_ids", None) or [])
+            cross_bonus = 0.08 if (target_ev and cand_ev and not (target_ev & cand_ev)) else 0.0
+            scored.append((overlap + cross_bonus, -i, candidate, overlap))
     scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    return [c for _, _, c in scored[:_CANDIDATE_LIMIT]]
+    top = scored[:_CANDIDATE_LIMIT]
+
+    import os as _os
+
+    if top and _os.getenv("ICE_NLI_RERANK_CANDIDATES", "1").strip().lower() not in ("0", "false", "no", "off"):
+        try:
+            import asyncio as _asyncio
+            from case_engine.contradiction import nli_prefilter_batch
+
+            rerank_n = min(12, len(top))
+            probs = await _asyncio.to_thread(
+                nli_prefilter_batch,
+                [(target.statement, t[2].statement) for t in top[:rerank_n]],
+            )
+            if probs is not None and len(probs) == rerank_n:
+                reranked = [
+                    (0.65 * probs[idx] + 0.35 * top[idx][0], top[idx][1], top[idx][2], top[idx][3])
+                    for idx in range(rerank_n)
+                ]
+                reranked.sort(key=lambda t: (t[0], t[1]), reverse=True)
+                top = reranked + top[rerank_n:]
+        except Exception:
+            pass
+
+    return [t[2] for t in top]

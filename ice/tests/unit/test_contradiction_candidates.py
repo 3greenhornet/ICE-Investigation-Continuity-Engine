@@ -77,3 +77,74 @@ def test_header_cells_with_digits_are_still_a_header():
 2026-09-23T11:00:00Z,6.1,4.2
 """
     assert _parse_table(no_header) is None
+
+
+async def test_find_contradicting_claims_boosts_cross_evidence_and_nli(monkeypatch):
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from case_engine import claim as claim_mod
+    from case_engine.schemas import Claim
+
+    now = datetime(2026, 12, 3, tzinfo=timezone.utc)
+    target = Claim(
+        claim_id="c_target",
+        case_id="case_1",
+        statement="Webhook signature verification is enabled on checkout endpoint",
+        claim_type="OBSERVATION",
+        scope=None,
+        valid_from=None,
+        valid_until=None,
+        supporting_evidence_ids=["ev_doc"],
+        contradicting_evidence_ids=[],
+        confidence=0.9,
+        status="ACTIVE",
+        created_at=now,
+        updated_at=now,
+    )
+    rows = [
+        {
+            "claim_id": "c_same_src",
+            "case_id": "case_1",
+            "statement": "Webhook signature verification is enabled on checkout endpoint docs",
+            "claim_type": "OBSERVATION",
+            "scope": None,
+            "valid_from": None,
+            "valid_until": None,
+            "supporting_evidence_ids": ["ev_doc"],
+            "contradicting_evidence_ids": [],
+            "confidence": 0.9,
+            "status": "ACTIVE",
+            "created_at": now,
+            "updated_at": now,
+        },
+        {
+            "claim_id": "c_contra",
+            "case_id": "case_1",
+            "statement": "Webhook signature verification is skipped on checkout endpoint",
+            "claim_type": "OBSERVATION",
+            "scope": None,
+            "valid_from": None,
+            "valid_until": None,
+            "supporting_evidence_ids": ["ev_code"],
+            "contradicting_evidence_ids": [],
+            "confidence": 0.9,
+            "status": "ACTIVE",
+            "created_at": now,
+            "updated_at": now,
+        },
+    ]
+
+    conn = AsyncMock()
+    conn.fetch = AsyncMock(return_value=rows)
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+
+    with patch.object(claim_mod, "get_claim", new=AsyncMock(return_value=target)), patch.object(
+        claim_mod, "get_pool", new=AsyncMock(return_value=pool)
+    ), patch("case_engine.contradiction.nli_prefilter_batch", return_value=[0.02, 0.99]):
+        cands = await claim_mod.find_contradicting_claims("c_target")
+
+    assert [c.claim_id for c in cands] == ["c_contra", "c_same_src"]

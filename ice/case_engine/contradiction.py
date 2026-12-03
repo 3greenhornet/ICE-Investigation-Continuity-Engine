@@ -364,29 +364,41 @@ def _get_nli_cross_encoder():
         return None
 
 
-def nli_prefilter_pair(statement_a: str, statement_b: str) -> Optional[float]:
-    """Return local NLI contradiction probability in [0, 1], or None when disabled/unavailable."""
-    if not _nli_prefilter_enabled():
+def _nli_probs_from_logits(model, logits_batch) -> list[float]:
+    id2label = getattr(getattr(getattr(model, "model", None), "config", None), "id2label", None) or {}
+    c_idx = next(
+        (int(k) for k, v in id2label.items() if "contradict" in str(v).lower()),
+        0,
+    )
+    out: list[float] = []
+    for logits in logits_batch:
+        vals = [float(x) for x in logits]
+        mx = max(vals)
+        exps = [math.exp(v - mx) for v in vals]
+        total = sum(exps) or 1.0
+        out.append(exps[c_idx] / total)
+    return out
+
+
+def nli_prefilter_batch(pairs: list[tuple[str, str]]) -> Optional[list[float]]:
+    """Return local NLI contradiction probabilities for a batch of pairs, or None."""
+    if not pairs or not _nli_prefilter_enabled():
         return None
     model = _get_nli_cross_encoder()
     if model is None:
         return None
     try:
-        logits = model.predict([(statement_a, statement_b)])[0]
-        vals = [float(x) for x in logits]
-        mx = max(vals)
-        exps = [math.exp(v - mx) for v in vals]
-        total = sum(exps) or 1.0
-        probs = [e / total for e in exps]
-        id2label = getattr(getattr(getattr(model, "model", None), "config", None), "id2label", None) or {}
-        c_idx = next(
-            (int(k) for k, v in id2label.items() if "contradict" in str(v).lower()),
-            0,
-        )
-        return probs[c_idx]
+        logits_batch = model.predict(pairs)
+        return _nli_probs_from_logits(model, logits_batch)
     except Exception as exc:
-        logger.debug("NLI prefilter inference failed: %s", exc)
+        logger.debug("NLI batch inference failed: %s", exc)
         return None
+
+
+def nli_prefilter_pair(statement_a: str, statement_b: str) -> Optional[float]:
+    """Return local NLI contradiction probability in [0, 1], or None when disabled/unavailable."""
+    res = nli_prefilter_batch([(statement_a, statement_b)])
+    return res[0] if res else None
 
 
 async def detect_contradiction(
