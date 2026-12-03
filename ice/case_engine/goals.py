@@ -1205,13 +1205,27 @@ async def propose_adjacent_goals(
     except Exception as exc:
         logger.info("LLM adjacent-goal synthesis fell back to grounded signals: %s", exc)
 
+    def _contradicts_developer_constraint(stmt: str) -> bool:
+        low = stmt.lower()
+        for g in existing:
+            g_low = (g.get("statement") or "").lower()
+            if not g_low:
+                continue
+            if ("no paid" in g_low or "free only" in g_low or "free-tier" in g_low) and "paid" in low:
+                return True
+            if ("read-only" in g_low or "read only" in g_low) and ("write to " in low or "mutate " in low):
+                return True
+            if ("no llm" in g_low or "without llm" in g_low) and "llm" in low and "without llm" not in low:
+                return True
+        return False
+
     ordered = candidates + llm_refined
     created: list[dict] = []
     edges: list[dict] = []
     for cand in ordered:
         if len(created) >= max_proposals:
             break
-        if _is_duplicate(cand["statement"]):
+        if _is_duplicate(cand["statement"]) or _contradicts_developer_constraint(cand["statement"]):
             continue
         existing_tokens.append(_tokens(cand["statement"]))
         g_row = await create_goal(

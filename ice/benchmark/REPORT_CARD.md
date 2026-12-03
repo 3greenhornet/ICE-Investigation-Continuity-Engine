@@ -158,6 +158,10 @@ blocks future prompt/rubric leakage.
   - **Contradiction precision & recall:** `false_positives_semantic` dropped **`3 -> 1`** (`0` on `case_01`, `case_02`, `case_03`, `case_05`); `planted_found_semantic: 2/5` (`case_04`, `case_05`).
   - **Induction:** `induction_path: "hybrid"` on `5/5`; semantic judge root-cause **rank 1: `4/5`**, **top 3: `5/5`**.
 
+## 7-Link Investigative Loop (`card_loop.py` on `ice_eval`, 2026-12-03)
+- **Baseline (`2a27c72`, `card_loop_20261203T131946Z.json`):** `3/7` links passed (`link1`, `link3`, `link7`); `link2` (action provenance), `link4` (workspace in autopilot), `link5` (test planner + failure localization), and `link6` (quality reward vs claim spam) failed.
+- **After fixes (`4b365ff`, `card_loop_20261203T133530Z.json`):** `7/7` links passed; `clean_control` and `misleading_control` (unrelated critical RepoIntel finding) both stayed `checked_clean` with `0` gaps.
+
 ## Next, in order
 1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).
 2. Pull-mode live validation of Step 1 + Step 2 (`consult_repointel_for_need`, commit freshness, `ice_case_briefing`, `run_self_examination`) on real `dhriti-repo` and `Hari_Core` goals.

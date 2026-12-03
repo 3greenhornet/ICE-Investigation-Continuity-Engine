@@ -147,3 +147,77 @@ def test_link7_zero_llm_budget_blocks_llm_knowledge_sources():
     )
     cands = autopilot._candidates([snap], {"cases": {}, "stats": {}}, autonomy=5, llm_left=0)
     assert all(not c["ks"].uses_llm for c in cands)
+
+
+def test_outcome_ledger_roundtrip_and_summary(monkeypatch, tmp_path):
+    from case_engine.outcome_ledger import read_outcomes, record_outcome, summarize_outcomes
+
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setenv("ICE_OUTCOME_LEDGER", str(ledger))
+    record_outcome("self_exam", "case_1", "code_reality", "helped", delta=1.0, cost=0)
+    record_outcome("self_exam", "case_1", "stale_or_gap", "neutral", delta=0.0, cost=0)
+    record_outcome("autopilot", "case_1", "cycle|debug", "hurt", delta=0.0, cost=1)
+
+    rows = read_outcomes(mechanism="self_exam")
+    assert len(rows) == 2
+    summary = summarize_outcomes()
+    assert summary["self_exam"]["helped"] == 1
+    assert summary["self_exam"]["neutral"] == 1
+    assert summary["self_exam"]["mean_delta"] == 0.5
+    assert summary["autopilot"]["hurt"] == 1
+
+
+def test_consult_voi_gate_and_probe_doubt_and_hierarchy():
+    from case_engine import autopilot
+    from case_engine.self_exam import build_probe_doubt
+    from case_engine.workspace import _attention_score
+
+    base = autopilot.Snapshot(
+        case_id="case_voi",
+        title="RepoIntel: demo",
+        case_type="research",
+        status="active",
+        event_seq=5,
+        last_event_at=datetime.now(timezone.utc),
+        evidence=2,
+        evidence_unextracted=0,
+        claims=3,
+        claims_after_cursor=0,
+        hypotheses=1,
+        contradictions_active=0,
+        gaps_open=0,
+        actions_approved=0,
+        goals=1,
+        goals_unchecked_24h=0,
+        goals_vague=0,
+        maturity_sum=0,
+        causal_edges=0,
+        predictions_open=0,
+        repo="demo",
+    )
+    assert autopilot.estimate_consult_voi(base, {}) == 0.0
+
+    urgent = autopilot.Snapshot(**{**base.__dict__, "contradictions_active": 1, "gaps_open": 1})
+    assert autopilot.estimate_consult_voi(urgent, {}) >= 0.7
+
+    # Repeated consult with no claim/gap change gets penalized.
+    stale_mem = {"consulted_at_seq": 1, "consulted_at_claims": 3, "consulted_at_gaps": 0}
+    low_gap = autopilot.Snapshot(**{**base.__dict__, "gaps_open": 1})
+    low_gap_unchanged = autopilot.Snapshot(**{**base.__dict__, "gaps_open": 0, "goals_unchecked_24h": 1})
+    assert autopilot.estimate_consult_voi(low_gap, {}) == 0.35
+    assert autopilot.estimate_consult_voi(low_gap_unchanged, stale_mem) < 0.35
+
+    d1 = build_probe_doubt("code_reality", leading_statement="Webhook key is expired")
+    d2 = build_probe_doubt("code_reality", leading_statement="Webhook key is expired", recent_doubts=[d1])
+    assert "Webhook key is expired" in d1
+    assert d2.startswith("[re-verify]")
+
+    # Optimization hierarchy: Truth/Coherence item outranks equal-urgency task item when coherence > 0.
+    truth_cand = {"id": "t1", "item_type": "contradiction_revisit", "category": "exploration", "urgency": 0.6, "surfacing_count": 0, "refractory": 1.0}
+    task_cand = {"id": "t2", "item_type": "evidence_review", "category": "action", "urgency": 0.6, "surfacing_count": 0, "refractory": 1.0}
+    pressures = {"coherence": 0.5, "completion": 0.5}
+    s_truth, f_truth = _attention_score(truth_cand, pressures=pressures)
+    s_task, f_task = _attention_score(task_cand, pressures=pressures)
+    assert f_truth["hierarchy"] == 0.08
+    assert f_task["hierarchy"] == 0.0
+    assert s_truth > s_task

@@ -32,6 +32,30 @@ BANDIT_PATH = Path(
 )
 
 
+def build_probe_doubt(
+    angle: str,
+    leading_statement: Optional[str] = None,
+    open_gaps: Optional[list] = None,
+    recent_doubts: Optional[list[str]] = None,
+) -> str:
+    """Formulate a specific, non-repeating doubt grounded in current case state."""
+    target = (leading_statement or "the current leading assumption").strip()[:140]
+    gap_hint = ""
+    if open_gaps:
+        g0 = open_gaps[0]
+        gap_txt = getattr(g0, "needed_evidence", None) or (g0.get("needed_evidence") if isinstance(g0, dict) else "")
+        if gap_txt:
+            gap_hint = f" (open gap: {str(gap_txt)[:80]})"
+    templates = {
+        "assumption_check": f"Does '{target}' actually rest on direct observations rather than model inference?{gap_hint}",
+        "counter_prediction": f"If '{target}' is false, what active contradiction or counter-prediction remains untested?{gap_hint}",
+        "code_reality": f"Does the indexed codebase actually match '{target}', or are there scoped critical findings against it?{gap_hint}",
+        "stale_or_gap": f"Has the codebase moved past the commit where '{target}' was grounded?{gap_hint}",
+    }
+    doubt = templates.get(angle, f"Verify '{target}' against external state.{gap_hint}")
+    if recent_doubts and doubt in recent_doubts:
+        doubt = f"[re-verify] {doubt}"
+    return doubt
 def self_exam_enabled() -> bool:
     return os.getenv("ICE_SELF_EXAM", "1").strip().lower() not in ("0", "false", "no", "off")
 
@@ -238,11 +262,42 @@ async def run_self_examination(
     verdict = await _check_external_referee(case_id, chosen, repo=repo)
     _update_bandit(chosen, bool(verdict.get("confirmed")))
 
+    # Formulate the grounded doubt (avoiding verbatim repeats from outcome ledger).
+    recent_doubts: list[str] = []
+    try:
+        from case_engine.outcome_ledger import read_outcomes, record_outcome
+
+        recent_doubts = [
+            str((r.get("metadata") or {}).get("doubt") or "")
+            for r in read_outcomes(mechanism="self_exam", case_id=case_id, limit=10)
+        ]
+    except Exception:
+        record_outcome = None  # type: ignore[assignment]
+    doubt = build_probe_doubt(
+        chosen,
+        leading_statement=verdict.get("target"),
+        recent_doubts=recent_doubts,
+    )
+    if record_outcome is not None:
+        try:
+            record_outcome(
+                mechanism="self_exam",
+                case_id=case_id,
+                target_key=chosen,
+                outcome="helped" if verdict.get("confirmed") else "neutral",
+                delta=1.0 if verdict.get("confirmed") else 0.0,
+                cost=0,
+                metadata={"referee": verdict.get("referee"), "doubt": doubt},
+            )
+        except Exception:
+            pass
+
     if not verdict.get("confirmed"):
         return {
             "status": "checked_clean",
             "case_id": case_id,
             "angle": chosen,
+            "doubt": doubt,
             "referee": verdict.get("referee"),
             "confirmed_doubt": False,
         }
@@ -261,6 +316,7 @@ async def run_self_examination(
         "status": "doubt_confirmed",
         "case_id": case_id,
         "angle": chosen,
+        "doubt": doubt,
         "referee": verdict["referee"],
         "finding": verdict["finding"],
         "gap_id": gap.gap_id,

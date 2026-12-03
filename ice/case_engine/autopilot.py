@@ -403,8 +403,37 @@ async def _ks_consult_repointel(s: Snapshot, mem: dict) -> dict:
     from case_engine.collaboration import consult_repointel_for_need
     out = await consult_repointel_for_need(s.case_id, repo=s.repo)
     mem["consulted_at_seq"] = s.event_seq
+    mem["consulted_at_claims"] = s.claims
+    mem["consulted_at_gaps"] = s.gaps_open
     return {"status": out.get("status"), "verdict": out.get("verdict"),
             "state_changes": out.get("state_changes")}
+
+
+def estimate_consult_voi(s: Snapshot, mem: dict) -> float:
+    """Estimate Value of Information in [0, 1] for consulting RepoIntel.
+
+    High VOI when active contradictions, open gaps, competing hypotheses, or
+    unchecked goals exist; penalized if nothing in claims/gaps changed since
+    the last consult so repeated consults don't burn LLM calls on stale state.
+    """
+    if not s.repo:
+        return 0.0
+    voi = 0.0
+    if s.contradictions_active > 0:
+        voi += 0.45
+    if s.gaps_open > 0:
+        voi += 0.35
+    if s.goals_unchecked_24h > 0:
+        voi += 0.35
+    if s.hypotheses >= 2:
+        voi += 0.15
+    if (
+        mem.get("consulted_at_claims") == s.claims
+        and mem.get("consulted_at_gaps") == s.gaps_open
+        and mem.get("consulted_at_seq", -1) >= 0
+    ):
+        voi -= 0.30
+    return round(min(1.0, max(0.0, voi)), 3)
 
 
 async def _ks_self_examine(s: Snapshot, mem: dict) -> dict:
@@ -486,8 +515,8 @@ KNOWLEDGE_SOURCES: list[KS] = [
        if s.hypotheses and m.get("causal_at_seq", -1) < s.event_seq and s.event_seq >= 10 else None,
        _ks_causal),
     KS("consult_repointel", 1, True,
-       lambda s, m: "stuck/unchecked goals or open gaps can be checked against RepoIntel"
-       if s.repo and (s.gaps_open > 0 or s.goals_unchecked_24h > 0) and m.get("consulted_at_seq", -1) < s.event_seq else None,
+       lambda s, m: f"high-VOI code check (voi={estimate_consult_voi(s, m):.2f})"
+       if s.repo and estimate_consult_voi(s, m) >= 0.35 and m.get("consulted_at_seq", -1) < s.event_seq else None,
        _ks_consult_repointel),
     KS("self_examine", 1, False,
        lambda s, m: "verify leading hypothesis and code assumptions against external referee"
@@ -720,6 +749,21 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
              "delayed_credit": [{"to": x["to"], "reward": x["reward"]} for x in credited],
              "seconds": round(time.monotonic() - t0, 1)}
     _merge_and_save(s.case_id, mem, key, r, credited, entry)
+    try:
+        from case_engine.outcome_ledger import record_outcome
+
+        outcome_label = "hurt" if error else ("helped" if r >= 0.3 else "neutral")
+        record_outcome(
+            mechanism=ks.name,
+            case_id=s.case_id,
+            target_key=key,
+            outcome=outcome_label,
+            delta=r,
+            cost=llm_calls,
+            metadata={"progress": progress, "maturity_gain": maturity_gain},
+        )
+    except Exception as exc:
+        logger.debug("outcome_ledger record failed: %s", exc)
     logger.info("autopilot: %s on %s (%s) -> reward %.2f", ks.name, s.title, c["why"], r)
     return {"status": "ran", **entry, "alternatives": [
         {"case": x["case"].title, "mechanism": x["ks"].name, "score": round(x["score"], 3)} for x in cands[1:6]]}

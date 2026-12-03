@@ -284,17 +284,27 @@ def _attention_score(
         return round(min(1.0, max(0.0, score)), 4), factors
 
     cat = candidate.get("category") or _category_for(candidate.get("item_type", "thought"))
+    item_type = candidate.get("item_type", "thought")
     if cat in ("exploration", "speculation"):
         pressure_boost = float(pressures.get("coherence", 0.0))
     else:
         pressure_boost = float(pressures.get("completion", 0.0))
-    score = 0.60 * urgency * refractory + 0.25 * novelty + 0.15 * pressure_boost
+    # Optimization hierarchy (Truth -> Coherence -> Task -> Diversity -> Novelty):
+    # truth/coherence checks never lose to pure novelty when coherence pressure > 0.
+    hierarchy = (
+        0.08
+        if item_type in ("contradiction_revisit", "prediction_due", "contrarian_candidate")
+        and float(pressures.get("coherence", 0.0)) > 0.0
+        else 0.0
+    )
+    score = 0.60 * urgency * refractory + 0.25 * novelty + 0.15 * pressure_boost + hierarchy
     factors = {
         "urgency": round(urgency, 3),
         "novelty": round(novelty, 3),
         "surfacing_count": surfacing_count,
         "refractory": round(refractory, 3),
         "pressure": round(pressure_boost, 3),
+        "hierarchy": round(hierarchy, 3),
     }
     return round(min(1.0, max(0.0, score)), 4), factors
 
