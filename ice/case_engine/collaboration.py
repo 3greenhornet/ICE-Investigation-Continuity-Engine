@@ -280,6 +280,17 @@ async def consult_repointel_for_need(
             if not str(c.statement).startswith("[agent_") and "[ICE-RepoIntel insight" not in str(c.statement)
         ][:5]
 
+        prior_outcomes: list[str] = []
+        try:
+            from case_engine.outcome_ledger import read_outcomes
+
+            prior_outcomes = [
+                f"{r.get('mechanism')}:{r.get('outcome')}(d={r.get('delta')})"
+                for r in read_outcomes(case_id=case_id, limit=5)
+            ]
+        except Exception:
+            pass
+
         allowed_paths = {str(p) for p in matched_files if p}
         allowed_paths.update(str(f.get("file_path")) for f in findings if f.get("file_path"))
 
@@ -290,6 +301,7 @@ async def consult_repointel_for_need(
             f"ICE recent claims: {recent_claims or ['(none)']}\n"
             f"ICE prior RepoIntel insights: {prior_insights or ['(none)']}\n"
             f"Agent notes: {note_summary or ['(none)']}\n"
+            f"Recent mechanism outcomes: {prior_outcomes or ['(none)']}\n"
             f"RepoIntel code hits: {hits[:4]}\n"
             f"RepoIntel findings: {findings[:5]}\n"
             f"RepoIntel maturity: {getattr(maturity_assessment, 'suggested_maturity', None)} | "
@@ -378,6 +390,21 @@ async def consult_repointel_for_need(
                 priority=0.8,
             )
             state_changes["gap_id"] = gp.gap_id
+
+    try:
+        from case_engine.outcome_ledger import record_outcome
+
+        record_outcome(
+            mechanism="consult_repointel",
+            case_id=case_id,
+            target_key=need.get("need_type") or "need",
+            outcome="helped" if state_changes else "neutral",
+            delta=1.0 if state_changes else 0.0,
+            cost=1 if interp.get("insight") else 0,
+            metadata={"verdict": interp.get("verdict"), "citations": len(interp.get("citations") or [])},
+        )
+    except Exception:
+        pass
 
     return {
         "status": "consulted",
