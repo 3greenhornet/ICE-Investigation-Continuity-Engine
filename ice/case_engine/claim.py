@@ -981,8 +981,10 @@ async def find_contradicting_claims(
     scored: list[tuple[float, int, Claim, float]] = []
     for i, row in enumerate(rows):
         candidate = _row_to_claim(row)
-        overlap = _statement_overlap(target_tokens, _tokenize_statement(candidate.statement))
-        if overlap >= _CANDIDATE_MIN_OVERLAP:
+        cand_tokens = _tokenize_statement(candidate.statement)
+        overlap = _statement_overlap(target_tokens, cand_tokens)
+        shared_count = len(target_tokens & cand_tokens)
+        if overlap >= _CANDIDATE_MIN_OVERLAP or (shared_count >= 2 and overlap >= 0.07):
             cand_ev = set(getattr(candidate, "supporting_evidence_ids", None) or [])
             cross_bonus = 0.08 if (target_ev and cand_ev and not (target_ev & cand_ev)) else 0.0
             scored.append((overlap + cross_bonus, -i, candidate, overlap))
@@ -996,7 +998,7 @@ async def find_contradicting_claims(
             import asyncio as _asyncio
             from case_engine.contradiction import nli_prefilter_batch
 
-            rerank_n = min(12, len(top))
+            rerank_n = min(16, len(top))
             probs = await _asyncio.to_thread(
                 nli_prefilter_batch,
                 [(target.statement, t[2].statement) for t in top[:rerank_n]],

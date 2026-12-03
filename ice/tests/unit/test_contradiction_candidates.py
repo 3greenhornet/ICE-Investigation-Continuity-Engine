@@ -148,3 +148,88 @@ async def test_find_contradicting_claims_boosts_cross_evidence_and_nli(monkeypat
         cands = await claim_mod.find_contradicting_claims("c_target")
 
     assert [c.claim_id for c in cands] == ["c_contra", "c_same_src"]
+
+
+@pytest.mark.asyncio
+async def test_find_contradicting_claims_retains_low_jaccard_with_shared_anchors():
+    """Long descriptive claims with 2+ shared tokens and overlap in [0.07, 0.15) stay eligible for NLI reranking."""
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from case_engine import claim as claim_mod
+    from case_engine.schemas import Claim
+
+    now = datetime.now(timezone.utc)
+    target = Claim(
+        claim_id="c_long_target",
+        case_id="case_2",
+        statement=(
+            "The deployment checklist assumed every regional gateway node "
+            "automatically reloaded the updated certificate bundle after midnight"
+        ),
+        claim_type="OBSERVATION",
+        scope=None,
+        valid_from=None,
+        valid_until=None,
+        supporting_evidence_ids=["ev_plan"],
+        contradicting_evidence_ids=[],
+        confidence=0.9,
+        status="ACTIVE",
+        created_at=now,
+        updated_at=now,
+    )
+    rows = [
+        {
+            "claim_id": "c_low_jaccard_match",
+            "case_id": "case_2",
+            "statement": (
+                "The updated certificate bundle failed validation across "
+                "ingress-east and ingress-west during morning traffic"
+            ),
+            "claim_type": "OBSERVATION",
+            "scope": None,
+            "valid_from": None,
+            "valid_until": None,
+            "supporting_evidence_ids": ["ev_logs"],
+            "contradicting_evidence_ids": [],
+            "confidence": 0.9,
+            "status": "ACTIVE",
+            "created_at": now,
+            "updated_at": now,
+        },
+        {
+            "claim_id": "c_single_token",
+            "case_id": "case_2",
+            "statement": "Morning metrics showed normal latency across unrelated batch jobs",
+            "claim_type": "OBSERVATION",
+            "scope": None,
+            "valid_from": None,
+            "valid_until": None,
+            "supporting_evidence_ids": ["ev_metrics"],
+            "contradicting_evidence_ids": [],
+            "confidence": 0.9,
+            "status": "ACTIVE",
+            "created_at": now,
+            "updated_at": now,
+        },
+    ]
+
+    t_toks = claim_mod._tokenize_statement(target.statement)
+    m_toks = claim_mod._tokenize_statement(rows[0]["statement"])
+    overlap = claim_mod._statement_overlap(t_toks, m_toks)
+    assert 0.07 <= overlap < claim_mod._CANDIDATE_MIN_OVERLAP
+    assert len(t_toks & m_toks) >= 2
+
+    conn = AsyncMock()
+    conn.fetch = AsyncMock(return_value=rows)
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+
+    with patch.object(claim_mod, "get_claim", new=AsyncMock(return_value=target)), patch.object(
+        claim_mod, "get_pool", new=AsyncMock(return_value=pool)
+    ), patch("case_engine.contradiction.nli_prefilter_batch", return_value=[0.98]):
+        cands = await claim_mod.find_contradicting_claims("c_long_target")
+
+    assert [c.claim_id for c in cands] == ["c_low_jaccard_match"]
