@@ -337,6 +337,9 @@ async def _ks_form_goals(s: Snapshot, mem: dict) -> dict:
 
 async def _ks_check_maturity(s: Snapshot, mem: dict) -> dict:
     from case_engine.goals import latest_maturity, list_goals, sync_maturity_from_code
+    idx_at = _repo_indexed_at(s.repo)
+    if idx_at:
+        mem["maturity_at_index"] = idx_at
     day_ago = datetime.now(timezone.utc) - timedelta(hours=24)
     for g in await list_goals(s.case_id, include_superseded=False):
         if g.get("status") != "active":
@@ -350,6 +353,14 @@ async def _ks_check_maturity(s: Snapshot, mem: dict) -> dict:
             return {"goal": g["goal_id"], "maturity": out.get("maturity"),
                     "progress": out.get("progress_status"), "auto_discovery": out.get("auto_discovery")}
     return {"goal": None}
+
+
+async def _ks_commonsense_probe(s: Snapshot, mem: dict) -> dict:
+    from case_engine.collaboration import commonsense_workflow_probe
+    out = await commonsense_workflow_probe(s.case_id, repo=s.repo, max_questions=2)
+    mem["commonsense_probed_at_seq"] = s.event_seq
+    mem["commonsense_probed_at_index"] = _repo_indexed_at(s.repo) or ""
+    return {"created": out.get("count", 0)}
 
 
 async def _ks_decompose(s: Snapshot, mem: dict) -> dict:
@@ -513,8 +524,13 @@ KNOWLEDGE_SOURCES: list[KS] = [
        _ks_form_goals),
     KS("check_goal_maturity", 1, False,
        lambda s, m: f"{s.goals_unchecked_24h} goals not checked against the code for 24 h"
-       if s.repo and s.goals_unchecked_24h else None,
+       if s.repo and s.goals_unchecked_24h and (_repo_indexed_at(s.repo) or "") != (m.get("maturity_at_index") or "") else None,
        _ks_check_maturity),
+    KS("commonsense_probe", 2, False,
+       lambda s, m: "ask practical 'what happens when...' workflow questions against charter & code"
+       if s.repo and ((_repo_indexed_at(s.repo) or "") > (m.get("commonsense_probed_at_index") or "")
+                      or m.get("commonsense_probed_at_seq", -1) + 8 <= s.event_seq) else None,
+       _ks_commonsense_probe),
     KS("decompose_vague_goal", 2, True,
        lambda s, m: f"{s.goals_vague} goals still vague (clarity 1)"
        if s.goals_vague > len(set(m.get("decomposed", []))) else None,

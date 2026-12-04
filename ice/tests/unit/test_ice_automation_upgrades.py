@@ -1,0 +1,112 @@
+"""Unit tests for auto-case_id, evidence coalescing, commonsense probe, and git-gated maturity."""
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+pytestmark = pytest.mark.unit
+
+
+@pytest.mark.asyncio
+async def test_resolve_case_id_from_repo_path():
+    from case_engine import case as case_mod
+
+    fake_rc = MagicMock()
+    fake_rc.is_available = True
+    fake_rc.list_repositories.return_value = [
+        {"name": "ICE-improved", "root_path": "C:/repo/ICE-improved"},
+    ]
+
+    conn = AsyncMock()
+    conn.fetchrow = AsyncMock(return_value={"case_id": "case_ice_1"})
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+
+    with patch("case_engine.repointel_client.RepoIntelClient", return_value=fake_rc), \
+         patch.object(case_mod, "get_pool", new=AsyncMock(return_value=pool)):
+        cid = await case_mod.resolve_case_id(related_files=["C:/repo/ICE-improved/ice/goals.py"])
+
+    assert cid == "case_ice_1"
+
+
+@pytest.mark.asyncio
+async def test_ingest_evidence_coalesces_exact_duplicate():
+    from case_engine import evidence as ev_mod
+
+    conn = AsyncMock()
+    conn.fetchrow = AsyncMock(side_effect=[
+        {"case_id": "case_1", "lineage_id": "src_1", "source_type": "TOOL",
+         "authority_score": 0.8, "directness_score": 0.8, "freshness_score": 0.8},
+        {"evidence_id": "ev_existing", "metadata": {"seen_count": 1}},
+    ])
+    conn.execute = AsyncMock()
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+
+    fake_ev = SimpleNamespace(evidence_id="ev_existing", metadata={"seen_count": 2})
+    with patch.object(ev_mod, "get_pool", new=AsyncMock(return_value=pool)), \
+         patch.object(ev_mod, "embed", new=AsyncMock(return_value=None)), \
+         patch.object(ev_mod, "_emit_event", new=AsyncMock()) as emit_mock, \
+         patch.object(ev_mod, "get_evidence", new=AsyncMock(return_value=fake_ev)):
+        out = await ev_mod.ingest_evidence("case_1", "Duplicate log line", "src_1", coalesce=True)
+
+    assert out.evidence_id == "ev_existing"
+    assert out.metadata["seen_count"] == 2
+    emit_mock.assert_awaited_once()
+    assert emit_mock.call_args.args[1] == "evidence_coalesced"
+
+
+@pytest.mark.asyncio
+async def test_commonsense_workflow_probe_creates_unique_open_questions():
+    from case_engine import collaboration as col_mod
+
+    fake_case = SimpleNamespace(case_id="case_1", title="RepoIntel: ICE-improved", objective="Improve ICE")
+    created = []
+
+    async def fake_create_goal(**kwargs):
+        created.append(kwargs)
+        return {"goal_id": f"g_{len(created)}", **kwargs}
+
+    llm_out = {
+        "questions": [
+            {"question": "What happens if ingest_evidence is called twice with identical content?",
+             "rationale": "Avoid duplicate evidence rows"},
+            {"question": "Existing goal", "rationale": "Should be deduped"},
+        ]
+    }
+    with patch("case_engine.case.get_case", new=AsyncMock(return_value=fake_case)), \
+         patch("case_engine.goals.list_goals", new=AsyncMock(return_value=[{"statement": "Existing goal", "kind": "goal", "priority": 1}])), \
+         patch("case_engine.goals.create_goal", side_effect=fake_create_goal), \
+         patch.object(col_mod, "_safe_repo_client", return_value=None), \
+         patch("case_engine.llm._call_llm_json", new=AsyncMock(return_value=llm_out)):
+        res = await col_mod.commonsense_workflow_probe("case_1", max_questions=2)
+
+    assert res["count"] == 1
+    assert created[0]["kind"] == "open_question"
+    assert created[0]["origin"] == "ice_proposal"
+
+
+def test_autopilot_has_commonsense_probe_and_index_gated_maturity():
+    from case_engine import autopilot as ap
+
+    names = [ks.name for ks in ap.KNOWLEDGE_SOURCES]
+    assert "commonsense_probe" in names
+    snap = ap.Snapshot(
+        case_id="c1", title="RepoIntel: ICE-improved", case_type="research", status="open",
+        repo="ICE-improved", evidence=3, evidence_unextracted=0,
+        claims=5, claims_after_cursor=0, hypotheses=1, contradictions_active=0, gaps_open=0,
+        predictions_open=0, actions_approved=0, goals=4, goals_vague=0,
+        goals_unchecked_24h=2, maturity_sum=0, causal_edges=0,
+        event_seq=10, last_event_at=datetime.now(timezone.utc),
+    )
+    maturity_ks = next(ks for ks in ap.KNOWLEDGE_SOURCES if ks.name == "check_goal_maturity")
+    with patch.object(ap, "_repo_indexed_at", return_value="2026-12-04T00:00:00Z"):
+        assert maturity_ks.trigger(snap, {"maturity_at_index": "2026-12-04T00:00:00Z"}) is None
+        assert maturity_ks.trigger(snap, {"maturity_at_index": "2026-12-03T00:00:00Z"}) is not None

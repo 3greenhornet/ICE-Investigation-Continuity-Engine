@@ -68,10 +68,24 @@ async def create_case(
 
 
 @_safe
-async def get_case_summary(case_id: str) -> Dict[str, Any]:
-    """Get full summary of a case: counts, leading hypothesis, next recommended action."""
-    from case_engine.case import get_case_summary as _summary
-    return await _summary(case_id)
+async def get_case_summary(case_id: Optional[str] = None, repo: Optional[str] = None) -> Dict[str, Any]:
+    """Get full summary of a case: counts, leading hypothesis, next action, and briefing highlights."""
+    from case_engine.case import get_case_summary as _summary, resolve_case_id
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    out = await _summary(cid)
+    try:
+        from case_engine.collaboration import build_case_briefing
+        b = await build_case_briefing(cid)
+        out["briefing_highlights"] = {
+            "active_goals": (b.get("found") or {}).get("active_goals", [])[:4],
+            "agent_notes": (b.get("found") or {}).get("agent_notes", [])[:3],
+            "open_gaps": (b.get("unsure") or {}).get("open_gaps", [])[:3],
+            "help_requests": (b.get("needs_you") or {}).get("help_requests", [])[:2],
+        }
+    except Exception:
+        pass
+    return out
 
 
 @_safe
@@ -101,8 +115,8 @@ async def list_cases(
 
 @_safe
 async def ice_create_goal(
-    case_id: str,
-    statement: str,
+    case_id: Optional[str] = None,
+    statement: str = "",
     kind: str = "goal",
     clarity_level: int = 1,
     origin: str = "developer_statement",
@@ -112,8 +126,9 @@ async def ice_create_goal(
     tags: Optional[List[str]] = None,
     target_date: Optional[str] = None,
     skip_critique: bool = False,
+    repo: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Record an intent node in the Evolving Project Model.
+    """Record an intent node in the Evolving Project Model (auto-resolves case_id if omitted).
 
     kind: goal, need, actor, scenario, requirement, quality_objective,
           constraint, assumption, decision, alternative, risk,
@@ -125,10 +140,12 @@ async def ice_create_goal(
       4: defined engineering objective
     Optional: priority 1 (highest)..5, success_criteria, tags, target_date (ISO).
     """
+    from case_engine.case import resolve_case_id
     from case_engine.goals import create_goal as _cg, critique_goal as _crit
 
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
     goal = await _cg(
-        case_id=case_id,
+        case_id=cid,
         statement=statement,
         kind=kind,
         clarity_level=clarity_level,
@@ -198,13 +215,17 @@ async def ice_sync_goal_maturity(goal_id: str, repo: Optional[str] = None) -> Di
 
 @_safe
 async def ice_list_goals(
-    case_id: str,
+    case_id: Optional[str] = None,
     kind: Optional[str] = None,
     include_superseded: bool = False,
+    repo: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """List goals, invariants, and milestones for an investigation case."""
+    """List goals, invariants, and milestones for an investigation case (auto-resolves case_id)."""
+    from case_engine.case import resolve_case_id
     from case_engine.goals import list_goals as _lg
-    return await _lg(case_id=case_id, kind=kind, include_superseded=include_superseded)
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await _lg(case_id=cid, kind=kind, include_superseded=include_superseded)
 
 
 @_safe
@@ -248,26 +269,45 @@ async def ice_verify_code_maturity(
 
 @_safe
 async def ingest_evidence(
-    case_id: str,
-    content: str,
+    case_id: Optional[str] = None,
+    content: str = "",
     evidence_type: Optional[str] = None,
     source_type: str = "HUMAN",
     metadata: Optional[Dict[str, Any]] = None,
+    auto_extract: bool = True,
+    repo: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Ingest a piece of evidence (incident report, log snippet, observation, tool output)."""
-    from case_engine.evidence import ingest_evidence as _ingest, _create_source
-    src = await _create_source(case_id, source_type, None, metadata=metadata)
+    """Ingest evidence with source/content coalescing, auto-resolved case_id, and auto-claim extraction."""
+    from case_engine.case import resolve_case_id
+    from case_engine.evidence import ingest_evidence as _ingest, _get_or_create_source
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    src = await _get_or_create_source(cid, source_type, None, metadata=metadata)
     ev = await _ingest(
-        case_id=case_id,
+        case_id=cid,
         content=content,
         source_id=src.source_id,
         evidence_type=evidence_type,
         metadata=metadata,
+        coalesce=True,
     )
+    claims_extracted = 0
+    coalesced = int((ev.metadata or {}).get("seen_count") or 1) > 1
+    if auto_extract and not coalesced:
+        try:
+            from case_engine.claim import extract_claims as _extract
+            extracted = await _extract(ev.evidence_id)
+            claims_extracted = len(extracted or [])
+        except Exception:
+            pass
     return {
+        "case_id": cid,
         "evidence_id": ev.evidence_id,
         "evidence_type": ev.evidence_type,
         "quality_score": ev.quality_score,
+        "coalesced": coalesced,
+        "seen_count": int((ev.metadata or {}).get("seen_count") or 1),
+        "claims_extracted": claims_extracted,
     }
 
 
@@ -1202,24 +1242,41 @@ async def ice_case_briefing(case_id: str) -> Dict[str, Any]:
 
 @_safe
 async def ice_record_agent_note(
-    case_id: str,
-    kind: str,
-    summary: str,
+    case_id: Optional[str] = None,
+    kind: str = "decision",
+    summary: str = "",
     rationale: str = "",
     related_files: Optional[List[str]] = None,
     author: str = "agent",
+    repo: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Record an agent decision, dead end, or help request into ICE for future sessions."""
+    """Record an agent decision, dead end, or help request into ICE (auto-resolves case_id if omitted)."""
+    from case_engine.case import resolve_case_id
     from case_engine.collaboration import record_agent_note
 
+    cid = await resolve_case_id(case_id=case_id, repo=repo, related_files=related_files)
     return await record_agent_note(
-        case_id=case_id,
+        case_id=cid,
         kind=kind,
         summary=summary,
         rationale=rationale,
         related_files=related_files,
         author=author,
     )
+
+
+@_safe
+async def ice_commonsense_probe(
+    case_id: Optional[str] = None,
+    repo: Optional[str] = None,
+    max_questions: int = 2,
+) -> Dict[str, Any]:
+    """Surface practical 'what happens when...' workflow gaps from charter + RepoIntel code signals."""
+    from case_engine.case import resolve_case_id
+    from case_engine.collaboration import commonsense_workflow_probe
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await commonsense_workflow_probe(case_id=cid, repo=repo, max_questions=max_questions)
 
 
 @_safe
@@ -1337,6 +1394,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
     "ice_case_briefing": {"fn": ice_case_briefing, "desc": "Get shared 3-section digest (found / unsure / needs_you) for humans and session-start agents"},
     "ice_record_agent_note": {"fn": ice_record_agent_note, "desc": "Record an agent decision, dead end, or help request into ICE across sessions"},
     "ice_self_examine": {"fn": ice_self_examine, "desc": "Run external-referee self-examination on leading hypothesis and code claims"},
+    "ice_commonsense_probe": {"fn": ice_commonsense_probe, "desc": "Ask practical 'what happens when...' workflow questions from charter + RepoIntel"},
 
     # 13. Code Understanding, Architecture Diagrams & Socratic Guidance Tools
     "ice_guide_probe": {"fn": ice_guide_probe, "desc": "Bracket developer understanding edge (floor/ceiling) and diagnose cognitive modes (sound reasoning, misconceptions, blind copy-paste)"},

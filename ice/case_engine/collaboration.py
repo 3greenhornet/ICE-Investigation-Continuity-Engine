@@ -554,3 +554,91 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         "unsure": unsure,
         "needs_you": needs_you,
     }
+
+
+async def commonsense_workflow_probe(
+    case_id: str,
+    repo: Optional[str] = None,
+    max_questions: int = 2,
+) -> dict[str, Any]:
+    """Ask practical 'what happens when...' workflow/operational questions from project context.
+
+    Combines pinned Project Charter / priority=1 goals, RepoIntel architecture/findings/gaps,
+    and recent agent notes to surface commonsense gaps as `open_question` (`ice_proposal`) nodes.
+    """
+    from case_engine.case import get_case
+    from case_engine.goals import create_goal, list_goals
+    from case_engine.llm import _call_llm_json
+    from case_engine.exceptions import LLMUnavailableError
+
+    case_obj = await get_case(case_id)
+    if not repo and getattr(case_obj, "title", "").startswith("RepoIntel: "):
+        repo = case_obj.title.split("RepoIntel: ", 1)[1].strip()
+
+    existing_goals = await list_goals(case_id, include_superseded=False)
+    existing_norm = {
+        re.sub(r"\s+", " ", (g.get("statement") or "").strip().lower())
+        for g in existing_goals
+    }
+    charter_lines = [
+        f"- [{g.get('kind')}] {g.get('statement', '')[:160]}"
+        for g in existing_goals
+        if (g.get("priority") or 3) <= 2 or g.get("kind") in ("constraint", "decision", "goal")
+    ][:8]
+
+    repo_summary = ""
+    client = _safe_repo_client(repo=repo)
+    if client:
+        try:
+            findings = await client.find_findings(repo or client.repo, severity="critical")
+            gaps = await client.list_gaps(repo or client.repo) if hasattr(client, "list_gaps") else []
+            f_txt = "; ".join(str(f.get("message") or "")[:80] for f in (findings or [])[:4])
+            g_txt = "; ".join(str(g.get("message") or "")[:80] for g in (gaps or [])[:4])
+            repo_summary = f"Critical findings: {f_txt or 'none'}. Gaps: {g_txt or 'none'}."
+        except Exception:
+            pass
+
+    prompt = (
+        "You are a practical, skeptical engineer reviewing this project from a real user's perspective.\n"
+        f"Project case: {getattr(case_obj, 'title', case_id)} — {getattr(case_obj, 'objective', '')[:220]}\n"
+        "Charter & active goals:\n" + ("\n".join(charter_lines) or "(none)") + "\n"
+        + (f"Codebase signals: {repo_summary}\n" if repo_summary else "")
+        + "Ask up to 3 concrete, commonsense 'what happens when...' questions that reveal missing "
+        "automation, duplicate/coalescing bugs, manual ID friction, silent failures, crash/reboot "
+        "issues, or risky blind spots (NOT generic SaaS boilerplate).\n"
+        'Return JSON ONLY: {"questions": [{"question": "...", "rationale": "..."}]}'
+    )
+
+    created: list[dict[str, Any]] = []
+    try:
+        data = await _call_llm_json(
+            prompt,
+            case_id=case_id,
+            operation="commonsense_workflow_probe",
+            temperature=0.2,
+        )
+        for item in (data or {}).get("questions") or []:
+            if len(created) >= max_questions:
+                break
+            q = str(item.get("question") or "").strip()
+            if not q:
+                continue
+            q_norm = re.sub(r"\s+", " ", q.lower())
+            if q_norm in existing_norm:
+                continue
+            existing_norm.add(q_norm)
+            g = await create_goal(
+                case_id=case_id,
+                statement=q[:300],
+                kind="open_question",
+                clarity_level=2,
+                origin="ice_proposal",
+                rationale=str(item.get("rationale") or "commonsense workflow probe")[:280],
+            )
+            created.append(g)
+    except LLMUnavailableError:
+        pass
+    except Exception as exc:
+        logger.debug("commonsense_workflow_probe skipped: %s", exc)
+
+    return {"case_id": case_id, "repo": repo, "created": created, "count": len(created)}

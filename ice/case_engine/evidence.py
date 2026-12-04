@@ -434,6 +434,41 @@ async def _detect_duplicate_cluster(
 # §3.9 Ingestion (public boundary)
 # ---------------------------------------------------------------------------
 
+async def _get_or_create_source(
+    case_id: str,
+    source_type: SourceType,
+    source_uri: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> Source:
+    """Coalesce auto-created sources by (case_id, source_type, external_ref) instead of duplicating."""
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("Cannot resolve source: no DB pool")
+
+    meta = dict(metadata or {})
+    ext_ref = str(
+        meta.get("external_ref")
+        or meta.get("tool")
+        or source_uri
+        or f"auto:{source_type}"
+    )[:200]
+    meta.setdefault("external_ref", ext_ref)
+
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT * FROM sources
+            WHERE case_id = $1 AND source_type = $2
+              AND metadata->>'external_ref' = $3
+            ORDER BY created_at DESC LIMIT 1
+            """,
+            case_id, source_type, ext_ref,
+        )
+    if row is not None:
+        return _row_to_source(row)
+    return await _create_source(case_id, source_type, source_uri, metadata=meta)
+
+
 async def ingest_evidence(
     case_id: str,
     content: str,
@@ -444,6 +479,7 @@ async def ingest_evidence(
     valid_until: Optional[datetime] = None,
     quality_score: Optional[float] = None,
     metadata: Optional[dict] = None,
+    coalesce: bool = False,
 ) -> Evidence:
     """Ingest one piece of evidence.
 
@@ -504,6 +540,47 @@ async def ingest_evidence(
 
     # Classify
     resolved_type: EvidenceType = evidence_type or classify_evidence_type(content)
+    norm = re.sub(r"\s+", " ", (content or "").strip().lower())
+    content_sha256 = hashlib.sha256(norm.encode("utf-8")).hexdigest()
+    merged_meta = dict(metadata or {})
+    merged_meta.setdefault("content_sha256", content_sha256)
+
+    if coalesce:
+        existing_ev = None
+        async with pool.acquire() as conn:
+            existing_ev = await conn.fetchrow(
+                """
+                SELECT evidence_id, metadata FROM evidence
+                WHERE case_id = $1 AND status = 'ACTIVE'
+                  AND (
+                      metadata->>'content_sha256' = $2
+                      OR regexp_replace(lower(content), '[[:space:]]+', ' ', 'g') = $3
+                  )
+                ORDER BY recorded_at DESC LIMIT 1
+                """,
+                case_id, content_sha256, norm,
+            )
+            if existing_ev is not None:
+                old_meta = (
+                    json.loads(existing_ev["metadata"])
+                    if isinstance(existing_ev["metadata"], str)
+                    else dict(existing_ev["metadata"] or {})
+                )
+                old_meta.update({k: v for k, v in merged_meta.items() if k != "seen_count"})
+                old_meta["seen_count"] = int(old_meta.get("seen_count") or 1) + 1
+                old_meta["last_seen_at"] = datetime.now(timezone.utc).isoformat()
+                await conn.execute(
+                    "UPDATE evidence SET metadata = $1::jsonb, observed_at = COALESCE($2, observed_at) "
+                    "WHERE evidence_id = $3",
+                    json.dumps(old_meta), observed_at, existing_ev["evidence_id"],
+                )
+        if existing_ev is not None:
+            await _emit_event(
+                case_id,
+                "evidence_coalesced",
+                {"evidence_id": existing_ev["evidence_id"], "seen_count": old_meta["seen_count"]},
+            )
+            return await get_evidence(existing_ev["evidence_id"])
 
     # Embed (best effort; NULL on failure)
     embedding: Optional[list[float]] = None
@@ -601,7 +678,7 @@ async def ingest_evidence(
             valid_until,
             source_row["lineage_id"] or source_id,
             cluster_id,
-            json.dumps(metadata or {}),
+            json.dumps(merged_meta),
             final_quality,
         )
 

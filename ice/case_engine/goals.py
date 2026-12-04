@@ -228,6 +228,27 @@ async def create_goal(
 
     async with pool.acquire() as conn:
         async with conn.transaction():
+            if not supersedes:
+                norm_stmt = re.sub(r"\s+", " ", statement.strip().lower())
+                existing_rows = await conn.fetch(
+                    "SELECT goal_id, statement, metadata FROM project_goals "
+                    "WHERE case_id = $1 AND kind = $2 AND status IN ('exploring', 'active')",
+                    case_id, kind,
+                )
+                for ex in existing_rows:
+                    if re.sub(r"\s+", " ", (ex["statement"] or "").strip().lower()) == norm_stmt:
+                        ex_meta = (
+                            json.loads(ex["metadata"])
+                            if isinstance(ex["metadata"], str)
+                            else dict(ex["metadata"] or {})
+                        )
+                        ex_meta["seen_count"] = int(ex_meta.get("seen_count") or 1) + 1
+                        await conn.execute(
+                            "UPDATE project_goals SET updated_at = $1, metadata = $2::jsonb WHERE goal_id = $3",
+                            now, json.dumps(ex_meta), ex["goal_id"],
+                        )
+                        return await get_goal(ex["goal_id"])
+
             version = 1
             if supersedes:
                 old = await conn.fetchrow(

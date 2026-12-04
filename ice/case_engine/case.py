@@ -439,3 +439,72 @@ async def get_case_summary(case_id: str) -> dict:
         "leading_hypothesis": dict(leading_row) if leading_row else None,
         "next_action": next_action_dict,
     }
+
+
+async def resolve_case_id(
+    case_id: Optional[str] = None,
+    repo: Optional[str] = None,
+    related_files: Optional[list[str]] = None,
+) -> str:
+    """Resolve an active case_id automatically from repo/paths/cwd when omitted."""
+    if case_id and str(case_id).strip():
+        return str(case_id).strip()
+
+    import os
+    from pathlib import Path
+
+    env_default = os.getenv("ICE_DEFAULT_CASE_ID", "").strip()
+    inferred_repo = (repo or "").strip() or None
+
+    if not inferred_repo:
+        try:
+            from case_engine.repointel_client import RepoIntelClient
+            rc = RepoIntelClient()
+            if rc.is_available:
+                repos = rc.list_repositories()
+                candidates = [str(f).replace("\\", "/").lower() for f in (related_files or [])]
+                cwd_norm = str(Path.cwd()).replace("\\", "/").lower()
+                for r in repos:
+                    rname = str(r.get("name") or "")
+                    rpath = str(r.get("root_path") or "").replace("\\", "/").lower().rstrip("/")
+                    if not rname:
+                        continue
+                    if any(
+                        c.startswith(rpath + "/") or c == rpath or c.startswith(rname.lower() + "/")
+                        for c in candidates if rpath
+                    ):
+                        inferred_repo = rname
+                        break
+                    if rpath and (cwd_norm == rpath or cwd_norm.startswith(rpath + "/")):
+                        inferred_repo = rname
+                        break
+        except Exception:
+            pass
+
+    pool = await get_pool()
+    if pool is None:
+        if env_default:
+            return env_default
+        raise DatabaseUnavailableError("Cannot resolve case_id: no DB pool")
+
+    async with pool.acquire() as conn:
+        if inferred_repo:
+            row = await conn.fetchrow(
+                "SELECT case_id FROM cases WHERE status = 'open' AND title = $1 "
+                "ORDER BY updated_at DESC LIMIT 1",
+                f"RepoIntel: {inferred_repo}",
+            )
+            if row:
+                return row["case_id"]
+        if env_default:
+            return env_default
+        open_repo_cases = await conn.fetch(
+            "SELECT case_id FROM cases WHERE status = 'open' AND title LIKE 'RepoIntel: %' "
+            "ORDER BY updated_at DESC LIMIT 2"
+        )
+        if len(open_repo_cases) == 1:
+            return open_repo_cases[0]["case_id"]
+
+    raise ValueError(
+        "case_id is required (could not uniquely infer an open RepoIntel case from repo/paths/cwd)."
+    )
