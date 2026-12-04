@@ -110,3 +110,40 @@ def test_autopilot_has_commonsense_probe_and_index_gated_maturity():
     with patch.object(ap, "_repo_indexed_at", return_value="2026-12-04T00:00:00Z"):
         assert maturity_ks.trigger(snap, {"maturity_at_index": "2026-12-04T00:00:00Z"}) is None
         assert maturity_ks.trigger(snap, {"maturity_at_index": "2026-12-03T00:00:00Z"}) is not None
+
+
+@pytest.mark.asyncio
+async def test_commonsense_probe_skips_already_handled_and_trims_cleanly():
+    from case_engine import collaboration as col_mod
+
+    trimmed = col_mod._clean_trim("First sentence. Second sentence is much longer than limit", 24)
+    assert trimmed == "First sentence."
+
+    fake_case = SimpleNamespace(case_id="case_1", title="RepoIntel: ICE-improved", objective="Improve ICE")
+    fake_rc = MagicMock()
+    fake_rc.find_findings = AsyncMock(return_value=[])
+    fake_rc.list_gaps = AsyncMock(return_value=[])
+    fake_rc.search_code = MagicMock(return_value=[
+        {"file_path": "ice/case_engine/evidence.py", "line_start": 450, "snippet": "if coalesce: ..."}
+    ])
+
+    created = []
+
+    async def fake_create_goal(**kwargs):
+        created.append(kwargs)
+        return {"goal_id": "g_1", **kwargs}
+
+    llm_side_effect = [
+        {"questions": [{"question": "Does ingest_evidence coalesce duplicates?", "rationale": "Avoid dupes"}]},
+        {"status": "already_handled", "citation": "evidence.py:450", "note": "Coalescing is already implemented."},
+    ]
+    with patch("case_engine.case.get_case", new=AsyncMock(return_value=fake_case)), \
+         patch("case_engine.goals.list_goals", new=AsyncMock(return_value=[])), \
+         patch("case_engine.goals.create_goal", side_effect=fake_create_goal), \
+         patch.object(col_mod, "_safe_repo_client", return_value=fake_rc), \
+         patch("case_engine.llm._call_llm_json", new=AsyncMock(side_effect=llm_side_effect)):
+        res = await col_mod.commonsense_workflow_probe("case_1", max_questions=2)
+
+    assert res["count"] == 0
+    assert res["skipped_already_handled"] == 1
+    assert created == []

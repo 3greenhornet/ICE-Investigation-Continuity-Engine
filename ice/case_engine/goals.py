@@ -660,6 +660,24 @@ async def set_goal_status(
                 conn=conn,
             )
 
+    if current["origin"] in ("ice_proposal", "ice_inference") and new_status in ("active", "satisfied", "abandoned"):
+        try:
+            from case_engine.outcome_ledger import record_outcome
+            mech = str((current.get("metadata") or {}).get("source") or (
+                "critique_goal" if current.get("kind") in ("risk", "alternative") else "form_goals"
+            ))
+            helped = new_status in ("active", "satisfied")
+            record_outcome(
+                mechanism=mech,
+                case_id=current["case_id"],
+                target_key=goal_id,
+                outcome="helped" if helped else "hurt",
+                delta=1.0 if helped else -1.0,
+                metadata={"kind": current.get("kind"), "statement": (current.get("statement") or "")[:140]},
+            )
+        except Exception:
+            pass
+
     return await get_goal(goal_id)
 
 

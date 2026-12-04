@@ -9,6 +9,7 @@ Implements the vertical slice connecting ICE and RepoIntel:
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import re
 from typing import Any, Optional
@@ -556,6 +557,22 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     }
 
 
+def _clean_trim(text: str, limit: int) -> str:
+    """Trim text cleanly at a sentence or word boundary without cutting mid-word."""
+    s = re.sub(r"\s+", " ", (text or "").strip())
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    for sep in (". ", "? ", "! "):
+        idx = cut.rfind(sep)
+        if idx >= limit // 2:
+            return cut[: idx + 1].strip()
+    sp = cut.rfind(" ")
+    if sp >= limit // 2:
+        return cut[:sp].rstrip(" ,;:-") + "..."
+    return cut.rstrip()
+
+
 async def commonsense_workflow_probe(
     case_id: str,
     repo: Optional[str] = None,
@@ -563,8 +580,9 @@ async def commonsense_workflow_probe(
 ) -> dict[str, Any]:
     """Ask practical 'what happens when...' workflow/operational questions from project context.
 
-    Combines pinned Project Charter / priority=1 goals, RepoIntel architecture/findings/gaps,
-    and recent agent notes to surface commonsense gaps as `open_question` (`ice_proposal`) nodes.
+    Uses developer-authored Charter goals (filtering out proposal noise), reads past
+    dismissed (`hurt`) outcomes from outcome_ledger, and verifies candidate questions against
+    RepoIntel code snippets before surfacing them as `open_question` (`ice_proposal`) nodes.
     """
     from case_engine.case import get_case
     from case_engine.goals import create_goal, list_goals
@@ -580,11 +598,29 @@ async def commonsense_workflow_probe(
         re.sub(r"\s+", " ", (g.get("statement") or "").strip().lower())
         for g in existing_goals
     }
+    charter_goals = [
+        g for g in existing_goals
+        if g.get("origin") in ("developer_statement", "developer_confirmed")
+        and ((g.get("priority") or 3) <= 2 or g.get("kind") in ("constraint", "decision", "goal"))
+    ] or [
+        g for g in existing_goals
+        if (g.get("priority") or 3) <= 2 or g.get("kind") in ("constraint", "decision", "goal")
+    ]
     charter_lines = [
         f"- [{g.get('kind')}] {g.get('statement', '')[:160]}"
-        for g in existing_goals
-        if (g.get("priority") or 3) <= 2 or g.get("kind") in ("constraint", "decision", "goal")
-    ][:8]
+        for g in charter_goals[:8]
+    ]
+
+    dismissed_lines: list[str] = []
+    try:
+        from case_engine.outcome_ledger import read_outcomes
+        for row in read_outcomes(mechanism="commonsense_probe", case_id=case_id, limit=20):
+            if row.get("outcome") == "hurt":
+                st = str((row.get("metadata") or {}).get("statement") or "")
+                if st:
+                    dismissed_lines.append(st[:100])
+    except Exception:
+        pass
 
     repo_summary = ""
     client = _safe_repo_client(repo=repo)
@@ -601,15 +637,17 @@ async def commonsense_workflow_probe(
     prompt = (
         "You are a practical, skeptical engineer reviewing this project from a real user's perspective.\n"
         f"Project case: {getattr(case_obj, 'title', case_id)} — {getattr(case_obj, 'objective', '')[:220]}\n"
-        "Charter & active goals:\n" + ("\n".join(charter_lines) or "(none)") + "\n"
+        "Charter & developer goals:\n" + ("\n".join(charter_lines) or "(none)") + "\n"
         + (f"Codebase signals: {repo_summary}\n" if repo_summary else "")
-        + "Ask up to 3 concrete, commonsense 'what happens when...' questions that reveal missing "
-        "automation, duplicate/coalescing bugs, manual ID friction, silent failures, crash/reboot "
-        "issues, or risky blind spots (NOT generic SaaS boilerplate).\n"
-        'Return JSON ONLY: {"questions": [{"question": "...", "rationale": "..."}]}'
+        + (f"Avoid repeating dismissed angles: {'; '.join(dismissed_lines[:4])}\n" if dismissed_lines else "")
+        + "Ask up to 3 concise (<= 220 chars each), commonsense 'what happens when...' questions that "
+        "reveal missing automation, duplicate/coalescing bugs, manual ID friction, silent failures, "
+        "crash/reboot issues, or risky blind spots (NOT generic SaaS boilerplate).\n"
+        'Return JSON ONLY: {"questions": [{"question": "...", "rationale": "... (<= 200 chars)"}]}'
     )
 
     created: list[dict[str, Any]] = []
+    skipped_already_handled = 0
     try:
         data = await _call_llm_json(
             prompt,
@@ -620,20 +658,54 @@ async def commonsense_workflow_probe(
         for item in (data or {}).get("questions") or []:
             if len(created) >= max_questions:
                 break
-            q = str(item.get("question") or "").strip()
+            q = _clean_trim(str(item.get("question") or ""), 240)
             if not q:
                 continue
             q_norm = re.sub(r"\s+", " ", q.lower())
             if q_norm in existing_norm:
                 continue
+
+            rat = _clean_trim(str(item.get("rationale") or "commonsense workflow probe"), 220)
+            # 2-step Answer-Before-You-Ask via RepoIntel code search
+            if client and hasattr(client, "search_code"):
+                try:
+                    hits = client.search_code(q[:120], top_k=2)
+                    if inspect.isawaitable(hits):
+                        hits = await hits
+                    snippets = [
+                        f"{h.get('file_path', '?')}:{h.get('line_start', '?')} — {str(h.get('snippet') or h.get('content') or '')[:180]}"
+                        for h in (hits or [])[:2]
+                    ]
+                    if snippets:
+                        ver = await _call_llm_json(
+                            f"Question: {q}\nCode snippets:\n" + "\n".join(snippets)
+                            + '\nIs this already handled in the code or a confirmed gap? Return JSON ONLY: '
+                            '{"status": "already_handled"|"confirmed_gap"|"needs_user", "citation": "file:line", "note": "<=160 chars"}',
+                            case_id=case_id,
+                            operation="commonsense_verify_code",
+                            temperature=0.1,
+                        )
+                        if isinstance(ver, dict):
+                            st = str(ver.get("status") or "").lower()
+                            if st == "already_handled":
+                                skipped_already_handled += 1
+                                continue
+                            if st == "confirmed_gap" and ver.get("citation"):
+                                cit = str(ver["citation"])[:60]
+                                note = _clean_trim(str(ver.get("note") or rat), 160)
+                                rat = _clean_trim(f"[verified in {cit}] {note}", 220)
+                except Exception:
+                    pass
+
             existing_norm.add(q_norm)
             g = await create_goal(
                 case_id=case_id,
-                statement=q[:300],
+                statement=q,
                 kind="open_question",
                 clarity_level=2,
                 origin="ice_proposal",
-                rationale=str(item.get("rationale") or "commonsense workflow probe")[:280],
+                rationale=rat,
+                metadata={"source": "commonsense_probe"},
             )
             created.append(g)
     except LLMUnavailableError:
@@ -641,4 +713,10 @@ async def commonsense_workflow_probe(
     except Exception as exc:
         logger.debug("commonsense_workflow_probe skipped: %s", exc)
 
-    return {"case_id": case_id, "repo": repo, "created": created, "count": len(created)}
+    return {
+        "case_id": case_id,
+        "repo": repo,
+        "created": created,
+        "count": len(created),
+        "skipped_already_handled": skipped_already_handled,
+    }
