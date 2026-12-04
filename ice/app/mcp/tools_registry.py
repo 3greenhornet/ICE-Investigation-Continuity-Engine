@@ -111,6 +111,7 @@ async def ice_create_goal(
     success_criteria: Optional[str] = None,
     tags: Optional[List[str]] = None,
     target_date: Optional[str] = None,
+    skip_critique: bool = False,
 ) -> Dict[str, Any]:
     """Record an intent node in the Evolving Project Model.
 
@@ -124,8 +125,9 @@ async def ice_create_goal(
       4: defined engineering objective
     Optional: priority 1 (highest)..5, success_criteria, tags, target_date (ISO).
     """
-    from case_engine.goals import create_goal as _cg
-    return await _cg(
+    from case_engine.goals import create_goal as _cg, critique_goal as _crit
+
+    goal = await _cg(
         case_id=case_id,
         statement=statement,
         kind=kind,
@@ -137,6 +139,32 @@ async def ice_create_goal(
         tags=tags,
         target_date=target_date,
     )
+    if (
+        not skip_critique
+        and origin != "ice_proposal"
+        and kind not in ("risk", "alternative", "open_question", "constraint")
+    ):
+        try:
+            crit = await _crit(goal["goal_id"])
+            goal["critique"] = crit.get("critique")
+            if crit.get("downgraded_to_exploring"):
+                goal["status"] = "exploring"
+            if crit.get("alternative_node"):
+                goal["suggested_alternative"] = crit["alternative_node"]
+        except Exception:
+            pass
+    return goal
+
+
+@_safe
+async def ice_critique_goal(
+    goal_id: str,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Critique a goal against constraints/evidence/RepoIntel and propose safer alternatives if risky."""
+    from case_engine.goals import critique_goal as _crit
+
+    return await _crit(goal_id=goal_id, repo=repo)
 
 
 @_safe
@@ -1219,6 +1247,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
 
     # 2. Goals & Project Model
     "ice_create_goal": {"fn": ice_create_goal, "desc": "Record a goal, subgoal, invariant, or constraint with clarity level 1-4"},
+    "ice_critique_goal": {"fn": ice_critique_goal, "desc": "Critique a goal for risks/conflicts and propose safer/smarter alternatives"},
     "ice_list_goals": {"fn": ice_list_goals, "desc": "List goals, invariants, and milestones for a case"},
     "ice_revise_goal": {"fn": ice_revise_goal, "desc": "New version of a goal with changed statement/clarity/priority/tags (old one superseded)"},
     "ice_sync_goal_maturity": {"fn": ice_sync_goal_maturity, "desc": "Evidence-backed goal maturity from RepoIntel's code graph for a given repository"},

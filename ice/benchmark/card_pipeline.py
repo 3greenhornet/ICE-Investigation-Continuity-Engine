@@ -151,18 +151,36 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
         out["fact_b_present"] = any(statement_matches(c.statement, gold["claim_b"]) for c in claims)
         out["root_cause_present"] = any(statement_matches(c.statement, hr["root_cause"]) for c in claims)
 
-        # -- contradictions, scanned the way the autopilot does it
+        # -- contradictions, scanned the way the autopilot does it (NLI-prioritized to avoid 429 burst drops)
         t = datetime.now(timezone.utc)
         seen: set[frozenset] = set()
+        candidate_pairs: list[tuple[str, str]] = []
+        by_id = {c.claim_id: c.statement for c in claims}
         for c in claims:
             for other in (await find_contradicting_claims(c.claim_id))[:3]:
                 key = frozenset((c.claim_id, other.claim_id))
                 if key in seen:
                     continue
                 seen.add(key)
-                await detect_contradiction(c.claim_id, other.claim_id)
+                candidate_pairs.append((c.claim_id, other.claim_id))
+        if candidate_pairs:
+            from case_engine.contradiction import nli_prefilter_batch
+            nli_scores = await asyncio.to_thread(
+                nli_prefilter_batch,
+                [(by_id[a], by_id[b]) for a, b in candidate_pairs],
+            )
+            ranked_pairs = sorted(
+                zip(nli_scores, candidate_pairs),
+                key=lambda x: x[0] if x[0] is not None else -1.0,
+                reverse=True,
+            )
+            for idx, (score, (a_id, b_id)) in enumerate(ranked_pairs[:24]):
+                if score is not None and score < 0.10:
+                    continue
+                if idx > 0:
+                    await asyncio.sleep(0.15)
+                await detect_contradiction(a_id, b_id)
         found = await get_active_contradictions(cid)
-        by_id = {c.claim_id: c.statement for c in claims}
         pairs = [{"claim_a": by_id.get(x.claim_a, ""), "claim_b": by_id.get(x.claim_b, "")} for x in found]
         out["pairs_checked"] = len(seen)
         out["contradictions_detected"] = len(found)

@@ -952,16 +952,31 @@ _DECOMPOSITION_TEMPLATES = {
 }
 
 
-async def decompose_goal(goal_id: str, decided_by: str = "ice") -> dict:
+async def decompose_goal(
+    goal_id: str, decided_by: str = "ice", force: bool = False
+) -> dict:
     """Propose a decomposition of one goal (GORE-lite, deterministic).
 
     Deterministic path: derive candidate sub-questions from the goal's
     kind and statement — participants, capabilities, invariants, risks,
     evidence conditions — and register them as open_question nodes with
-    origin='ice_proposal' (NEVER auto-accepted). The LLM path can later
-    replace the phrasing; the CONTRACT (proposals, not decisions) stays.
+    origin='ice_proposal' (NEVER auto-accepted). Refuses to decompose a
+    goal flagged 'risky' or 'conflicts' by critique_goal unless force=True.
     """
     goal = await get_goal(goal_id)
+    critique = (goal.get("metadata") or {}).get("critique") or {}
+    if not force and critique.get("verdict") in ("risky", "conflicts"):
+        return {
+            "goal_id": goal_id,
+            "blocked": True,
+            "critique": critique,
+            "proposed_open_questions": [],
+            "edges": [],
+            "note": (
+                f"Blocked decomposition: goal critique verdict is '{critique.get('verdict')}'. "
+                "Resolve risks/conflicts, adopt an alternative, or pass force=True."
+            ),
+        }
     pool = await get_pool()
     if pool is None:
         raise DatabaseUnavailableError("no DB pool")
@@ -1209,27 +1224,14 @@ async def propose_adjacent_goals(
     except Exception as exc:
         logger.info("LLM adjacent-goal synthesis fell back to grounded signals: %s", exc)
 
-    def _contradicts_developer_constraint(stmt: str) -> bool:
-        low = stmt.lower()
-        for g in existing:
-            g_low = (g.get("statement") or "").lower()
-            if not g_low:
-                continue
-            if ("no paid" in g_low or "free only" in g_low or "free-tier" in g_low) and "paid" in low:
-                return True
-            if ("read-only" in g_low or "read only" in g_low) and ("write to " in low or "mutate " in low):
-                return True
-            if ("no llm" in g_low or "without llm" in g_low) and "llm" in low and "without llm" not in low:
-                return True
-        return False
-
     ordered = candidates + llm_refined
     created: list[dict] = []
     edges: list[dict] = []
     for cand in ordered:
         if len(created) >= max_proposals:
             break
-        if _is_duplicate(cand["statement"]) or _contradicts_developer_constraint(cand["statement"]):
+        det = _check_goal_deterministic_risks(cand["statement"], existing)
+        if _is_duplicate(cand["statement"]) or det["conflicts"]:
             continue
         existing_tokens.append(_tokens(cand["statement"]))
         g_row = await create_goal(
@@ -1411,4 +1413,234 @@ async def reconcile_goals(case_id: str) -> dict:
                 "status change)."
             ),
         },
+    }
+
+
+_RISKY_GOAL_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(disable|remove|skip|bypass)\s+(auth|authentication|login|ssl|tls|verification|validation|tests?|checks?)\b", re.I),
+     "Weakening authentication, verification, or safety checks introduces security/regression risk."),
+    (re.compile(r"\b(drop\s+table|truncate|rm\s+-rf|delete\s+all|wipe\s+(?:db|database|prod|production))\b", re.I),
+     "Destructive data/environment operation without backup or rollback guard."),
+    (re.compile(r"\b(hardcode|commit|embed)\s+(?:the\s+)?(api[_ ]?key|secret|password|token|credential)\b", re.I),
+     "Hardcoding credentials risks secret leakage."),
+    (re.compile(r"\b(ignore|suppress|swallow)\s+(?:all\s+)?(errors?|exceptions?|warnings?|failures?)\b", re.I),
+     "Swallowing errors hides root causes and breaks observability."),
+)
+
+
+def _check_goal_deterministic_risks(statement: str, existing_goals: list[dict]) -> dict:
+    """Check a goal statement against existing constraints and high-risk operational patterns."""
+    low = (statement or "").lower()
+    conflicts: list[str] = []
+    risks: list[str] = []
+
+    for g in existing_goals or []:
+        g_low = (g.get("statement") or "").lower()
+        if not g_low:
+            continue
+        if ("no paid" in g_low or "free only" in g_low or "free-tier" in g_low) and "paid" in low:
+            conflicts.append(f"Conflicts with free-tier constraint ({g.get('goal_id', 'constraint')}): {g.get('statement', '')[:120]}")
+        if ("read-only" in g_low or "read only" in g_low) and ("write to " in low or "mutate " in low):
+            conflicts.append(f"Conflicts with read-only constraint ({g.get('goal_id', 'constraint')}): {g.get('statement', '')[:120]}")
+        if ("no llm" in g_low or "without llm" in g_low) and "llm" in low and "without llm" not in low:
+            conflicts.append(f"Conflicts with no-LLM constraint ({g.get('goal_id', 'constraint')}): {g.get('statement', '')[:120]}")
+        if ("never leak" in g_low or "no leakage" in g_low) and ("leak" in low or "benchmark answer" in low and "prompt" in low):
+            conflicts.append(f"Conflicts with benchmark anti-leakage constraint ({g.get('goal_id', 'constraint')}): {g.get('statement', '')[:120]}")
+
+    for pat, msg in _RISKY_GOAL_PATTERNS:
+        if pat.search(statement or ""):
+            risks.append(msg)
+
+    return {"conflicts": conflicts, "risks": risks}
+
+
+async def critique_goal(
+    goal_id: str,
+    repo: Optional[str] = None,
+    auto_downgrade: bool = True,
+) -> dict:
+    """Critique a goal against constraints, case evidence, and RepoIntel impact.
+
+    Flags risky or conflicting goals, creates linked `risk` (`conflicts_with`) and
+    `alternative` (`refines`) proposal nodes, and optionally downgrades unconfirmed
+    `active` goals to `exploring` so autopilot/decompose_goal won't blindly pursue them.
+    """
+    goal = await get_goal(goal_id)
+    case_id = goal["case_id"]
+    existing = [
+        g for g in await list_goals(case_id, include_superseded=False)
+        if g["goal_id"] != goal_id
+    ]
+    det = _check_goal_deterministic_risks(goal["statement"], existing)
+
+    constraints_txt = "\n".join(
+        f"- [{g['kind']}] {g['statement'][:180]}"
+        for g in existing
+        if g["kind"] in ("constraint", "decision", "requirement", "risk")
+    )[:1200] or "(none recorded)"
+
+    repo_ctx = ""
+    try:
+        from case_engine.case import get_case
+        case_obj = await get_case(case_id)
+        if not repo and getattr(case_obj, "title", "").startswith("RepoIntel: "):
+            repo = case_obj.title.split("RepoIntel: ", 1)[1].strip()
+        if repo:
+            from case_engine.collaboration import RepoIntelClient
+            rc = RepoIntelClient()
+            findings = await rc.find_findings(repo, severity="critical")
+            if findings:
+                repo_ctx = "; ".join(str(f.get("message") or "")[:90] for f in findings[:4])
+    except Exception:
+        pass
+
+    verdict = "conflicts" if det["conflicts"] else ("risky" if det["risks"] else "sound")
+    summary = (
+        "; ".join(det["conflicts"] + det["risks"])
+        if (det["conflicts"] or det["risks"])
+        else "No constraint conflicts or obvious operational risks detected."
+    )
+    risks = list(det["risks"])
+    conflicts = list(det["conflicts"])
+    improved_alternative: Optional[str] = None
+    alternative_rationale: Optional[str] = None
+
+    try:
+        from case_engine.llm import _call_llm_json
+        from case_engine.exceptions import LLMUnavailableError
+
+        prompt = (
+            "You are a senior engineering reviewer guarding project integrity.\n"
+            f"Proposed {goal['kind']}: {goal['statement']}\n"
+            f"Active constraints & decisions:\n{constraints_txt}\n"
+            + (f"RepoIntel critical findings: {repo_ctx}\n" if repo_ctx else "")
+            + (f"Deterministic flags already triggered: {summary}\n" if (conflicts or risks) else "")
+            + "Return JSON ONLY with keys:\n"
+            '  "verdict": "sound" | "needs_refinement" | "risky" | "conflicts",\n'
+            '  "summary": "1-2 concise sentences",\n'
+            '  "risks": ["concrete downside or regression risk"],\n'
+            '  "conflicts": ["violated constraint or decision"],\n'
+            '  "improved_alternative": "safer, smarter, more effective goal statement (or null if sound)",\n'
+            '  "alternative_rationale": "why the alternative preserves intent without the downside (or null)"'
+        )
+        try:
+            data = await _call_llm_json(
+                prompt,
+                case_id=case_id,
+                operation="critique_goal",
+                temperature=0.1,
+            )
+            if isinstance(data, dict):
+                llm_verdict = str(data.get("verdict") or "sound").strip().lower()
+                if llm_verdict in ("sound", "needs_refinement", "risky", "conflicts"):
+                    # Deterministic flags cannot be downgraded to "sound" by the LLM.
+                    if det["conflicts"]:
+                        verdict = "conflicts"
+                    elif det["risks"] and llm_verdict in ("sound", "needs_refinement"):
+                        verdict = "risky"
+                    else:
+                        verdict = llm_verdict
+                for r in data.get("risks") or []:
+                    if str(r).strip() and str(r).strip() not in risks:
+                        risks.append(str(r).strip()[:240])
+                for c in data.get("conflicts") or []:
+                    if str(c).strip() and str(c).strip() not in conflicts:
+                        conflicts.append(str(c).strip()[:240])
+                if data.get("summary"):
+                    summary = str(data["summary"]).strip()[:350]
+                alt = str(data.get("improved_alternative") or "").strip()
+                if alt and alt.lower() not in ("null", "none", goal["statement"].strip().lower()):
+                    improved_alternative = alt[:300]
+                    alternative_rationale = str(data.get("alternative_rationale") or summary).strip()[:300]
+        except LLMUnavailableError:
+            pass
+    except Exception as exc:
+        logger.debug("critique_goal LLM pass skipped: %s", exc)
+
+    critique_record = {
+        "verdict": verdict,
+        "summary": summary,
+        "risks": risks[:5],
+        "conflicts": conflicts[:5],
+        "improved_alternative": improved_alternative,
+        "reviewed_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+    risk_node = None
+    alt_node = None
+    downgraded = False
+
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("no DB pool")
+
+    new_meta = dict(goal.get("metadata") or {})
+    new_meta["critique"] = critique_record
+    async with pool.acquire() as conn:
+        if auto_downgrade and verdict in ("risky", "conflicts") and goal["status"] == "active" and goal["origin"] != "developer_confirmed":
+            await conn.execute(
+                "UPDATE project_goals SET status = 'exploring', metadata = $1::jsonb, updated_at = $2 WHERE goal_id = $3",
+                json.dumps(new_meta), datetime.now(timezone.utc), goal_id,
+            )
+            downgraded = True
+        else:
+            await conn.execute(
+                "UPDATE project_goals SET metadata = $1::jsonb, updated_at = $2 WHERE goal_id = $3",
+                json.dumps(new_meta), datetime.now(timezone.utc), goal_id,
+            )
+
+    if verdict in ("risky", "conflicts") and (risks or conflicts):
+        risk_stmt = f"Risk/Conflict for {goal_id}: {('; '.join(conflicts + risks))[:240]}"
+        risk_node = await create_goal(
+            case_id=case_id,
+            statement=risk_stmt,
+            kind="risk",
+            clarity_level=2,
+            origin="ice_proposal",
+            rationale=summary,
+        )
+        await connect_goals(
+            from_goal=risk_node["goal_id"],
+            to_goal=goal_id,
+            relation="conflicts_with",
+            provenance="ice_proposal",
+            note=f"critique verdict={verdict}",
+        )
+
+    if improved_alternative and verdict != "sound":
+        alt_node = await create_goal(
+            case_id=case_id,
+            statement=improved_alternative,
+            kind="alternative",
+            clarity_level=max(2, int(goal.get("clarity_level") or 2)),
+            origin="ice_proposal",
+            rationale=alternative_rationale or summary,
+        )
+        await connect_goals(
+            from_goal=alt_node["goal_id"],
+            to_goal=goal_id,
+            relation="refines",
+            provenance="ice_proposal",
+            note="critique_goal safer/smarter alternative",
+        )
+
+    await _emit_event(
+        case_id,
+        "goal_critiqued",
+        {
+            "goal_id": goal_id,
+            "verdict": verdict,
+            "downgraded": downgraded,
+            "risk_goal_id": risk_node["goal_id"] if risk_node else None,
+            "alternative_goal_id": alt_node["goal_id"] if alt_node else None,
+        },
+    )
+
+    return {
+        "goal_id": goal_id,
+        "verdict": verdict,
+        "downgraded_to_exploring": downgraded,
+        "critique": critique_record,
+        "risk_node": risk_node,
+        "alternative_node": alt_node,
     }
