@@ -219,6 +219,11 @@ def _row_to_evidence(row: asyncpg.Record) -> Evidence:
     )
 
 
+_SOURCE_COLUMNS = (
+    "source_id, case_id, source_type, source_uri, source_hash, parent_source_id, lineage_id, duplicate_cluster_id, authority_score, directness_score, freshness_score, independence_score, metadata, created_at"
+)
+
+
 def _row_to_source(row: asyncpg.Record) -> Source:
     """Map an asyncpg row to Source. Explicit column mapping."""
     return Source(
@@ -335,7 +340,7 @@ async def _create_source(
 
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT * FROM sources WHERE source_id = $1", source_id
+            f"SELECT {_SOURCE_COLUMNS} FROM sources WHERE source_id = $1", source_id
         )
     return _row_to_source(row)
 
@@ -456,8 +461,8 @@ async def _get_or_create_source(
 
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            """
-            SELECT * FROM sources
+            f"""
+            SELECT {_SOURCE_COLUMNS} FROM sources
             WHERE case_id = $1 AND source_type = $2
               AND metadata->>'external_ref' = $3
             ORDER BY created_at DESC LIMIT 1

@@ -78,6 +78,38 @@ Return ONLY a JSON object:
 '''
 
 
+async def _case_context(case_id: str) -> tuple[str, str]:
+    """(case_context, available_sources) for the falsification prompts (v2).
+
+    Grounds the candidates in what the project is and what the executors can
+    actually search, so a local tool doesn't get production-monitoring checks.
+    """
+    try:
+        from case_engine.case import get_case
+        case = await get_case(case_id)
+    except Exception as exc:  # degrade to an honest "unknown", never invent
+        logger.debug("falsification: case lookup failed for %s: %s", case_id, exc)
+        case = None
+    title = (getattr(case, "title", "") or "").strip()
+    objective = (getattr(case, "objective", "") or "").strip()
+    case_type = getattr(case, "case_type", "") or "unknown"
+    context = f"{title or case_id} ({case_type} case). Objective: {objective[:400] or 'not stated'}"
+    if title.startswith("RepoIntel: "):
+        repo = title[len("RepoIntel: "):]
+        sources = (
+            f"the source code, tests, docs, config and git history of the repository '{repo}' "
+            "(searched through RepoIntel); this case's stored evidence; public web pages. "
+            "No production monitoring, traffic, user data or experiments exist unless the "
+            "repository itself contains them."
+        )
+    else:
+        sources = (
+            "this case's stored evidence (documents, logs and data already ingested); public web "
+            "pages; asking the user. Nothing else is connected."
+        )
+    return context, sources
+
+
 async def generate_falsification_candidates(
     hypothesis_id: str,
     max_candidates: int = 5,
@@ -99,12 +131,15 @@ async def generate_falsification_candidates(
     supporting_summary = "\n".join(
         f"- {e.content[:200]}" for e in supporting[:5]
     ) or "(no supporting evidence yet)"
+    case_context, available_sources = await _case_context(hypothesis.case_id)
 
     # Hari ICE improvements pass: prompt centralisation — templates moved to
     # case_engine.prompts (text preserved verbatim), CRITIC role for filter.
     from case_engine.prompts import render as render_prompt
     _pid, _pver, prompt = render_prompt(
         "falsification_generation",
+        case_context=case_context,
+        available_sources=available_sources,
         hypothesis_statement=hypothesis.statement,
         confidence=current.confidence,
         supporting_summary=supporting_summary,
@@ -157,6 +192,7 @@ async def filter_falsification_candidates(
         return []
 
     hypothesis = await get_hypothesis(hypothesis_id)
+    case_context, available_sources = await _case_context(hypothesis.case_id)
     candidates_str = "\n".join(
         f"- {c.get('description', '')} (source: {c.get('source_type', '')})"
         for c in candidates
@@ -165,6 +201,8 @@ async def filter_falsification_candidates(
     from case_engine.prompts import render as render_prompt
     _pid, _pver, prompt = render_prompt(
         "falsification_filter",
+        case_context=case_context,
+        available_sources=available_sources,
         hypothesis_statement=hypothesis.statement,
         candidates=candidates_str,
     )

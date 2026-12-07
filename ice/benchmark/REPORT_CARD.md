@@ -163,6 +163,24 @@ blocks future prompt/rubric leakage.
 - **After fixes (`4b365ff`, `card_loop_20261203T133530Z.json`):** `7/7` links passed; `clean_control` and `misleading_control` (unrelated critical RepoIntel finding) both stayed `checked_clean` with `0` gaps.
 - **Min / Default / Max capability sweep (`card_sweep.py` on `ice_eval`, `card_sweep_20261203T142529Z.json`):** `AUTONOMY_LEVEL` `0 -> 1 -> 2 -> 3 -> 10` (`0 -> 7 -> 8 -> 8 -> 8` initial KSes; `max_ungated` unlocked `falsify_leading_hypothesis` = `9` eligible KSes, auto-approved `INSPECT`, `consult_repointel` `reward=0.808`; `min` blocked `consult_repointel` at `voi_min=0.70`; `clean_control_at_max` stayed `checked_clean`).
 
+## Contradictions re-measured without the top-24 cap (2026-12-04, Claude, `card_pipeline_20261204T095138.json`)
+The 12-04 "NLI pacing" run capped checks at the top 24 NLI pairs, which the autopilot never does. On
+case_03 the planted pair ranked 26/85 at NLI 0.98, so that run found 0 contradictions. Cap removed;
+all 5 cases, extracted arm, Cohere judge:
+- planted found **3/5** (was 2/5 on 12-03);
+- false positives (semantic) **16** (was 1 on 12-03);
+- contradiction LLM calls **68.2/case** (was 15.8).
+
+The 12-03 → 12-04 candidate widening (`shared_count >= 2 and overlap >= 0.07`, NLI rerank top 16)
+bought recall with precision and cost. Reading the false positives, there are three kinds:
+1. **Unlabelled series in one CSV** (case_02: leaking instance vs control at the same timestamps).
+   Fixed after this run in `claim._extract_claims_from_table` (series scope); not yet re-measured.
+2. **Prose without a time vs a timestamped row** ("hit rate stayed near 95% after the rollback" vs a
+   14:30 row). Open.
+3. **Real tensions that are not the one planted pair** (case_04 "job is stable" vs "job aborted";
+   case_05 "healthy on new port" vs "probe unhealthy"). The metric counts these as false positives
+   because each case has a single gold pair. The judge rubric needs a "real but not planted" class.
+
 ## Next, in order
 1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).
 2. Pull-mode live validation of Step 1 + Step 2 (`consult_repointel_for_need`, commit freshness, `ice_case_briefing`, `run_self_examination`) on real `dhriti-repo` and `Hari_Core` goals.

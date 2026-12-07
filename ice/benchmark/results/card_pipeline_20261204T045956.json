@@ -1,0 +1,75 @@
+{
+ "layer": 2,
+ "at": "2026-12-04T04:59:56.922865+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 1,
+   "claims_mean": 40.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 1,
+   "planted_contradiction_found": 0,
+   "planted_found_semantic": 0,
+   "false_positives_semantic": 0,
+   "induction_top1_semantic": 1,
+   "induction_top3_semantic": 1,
+   "contradictions_detected_mean": 0.0,
+   "pairs_checked_mean": 85.0,
+   "induction_top1": 1,
+   "induction_top3": 1,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 3.0,
+    "contradiction_llm_calls": 9.0,
+    "induction_llm_calls": 20.0
+   },
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 866,
+ "rows": [
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 40,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 85,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "contradiction_llm_calls": 9,
+   "detected_examples": [],
+   "induction_llm_calls": 20,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "induction_path": "hybrid",
+   "hypotheses": 9,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "Backend-2 and backend-5 still use the old RSA certificate because local override files pin the certificate path, causing signature verification failures for tokens signed with the new ECDSA key.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "The token\u2011validation library on backend-2 and backend-5 was compiled against an older OpenSSL version that cannot verify ECDSA signatures, leading to intermittent failures."
+   ]
+  }
+ ]
+}

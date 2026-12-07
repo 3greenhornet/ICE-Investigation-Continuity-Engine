@@ -89,8 +89,11 @@ Return ONLY a JSON object:
     ),
     # --- falsification generation (moved from falsification.py) ------------
     "falsification_generation": (
-        "v1",
+        "v2",
         """You are designing a falsification test for a hypothesis.
+
+CASE CONTEXT: {case_context}
+SOURCES THAT CAN ACTUALLY BE SEARCHED NOW: {available_sources}
 
 HYPOTHESIS: {hypothesis_statement}
 CURRENT CONFIDENCE: {confidence}
@@ -105,16 +108,22 @@ For each factor:
 - Explain why finding it would falsify the hypothesis
 
 Rules:
-- Be specific. Not "evidence that contradicts" but "a latency spike in region B where no deployment occurred"
+- Be specific. Not "evidence that contradicts" but "a call site that passes the value without the documented check"
 - Do NOT generate vague factors like "any contrary evidence"
 - Each factor should be independently testable
+- Each factor MUST be findable in the sources listed above. Do not ask for monitoring dashboards,
+  production traffic, experiments, load tests or user studies unless those sources are listed
+- Fit the factor to what the project is (see CASE CONTEXT); do not assume a deployed service
 
 Return ONLY a JSON object:
 {{"candidates": [{{"description": "...", "source_type": "...", "why_falsifies": "..."}}]}}""",
     ),
     "falsification_filter": (
-        "v1",
+        "v2",
         """You are filtering falsification factors for practical relevance.
+
+CASE CONTEXT: {case_context}
+SOURCES THAT CAN ACTUALLY BE SEARCHED NOW: {available_sources}
 
 HYPOTHESIS: {hypothesis_statement}
 
@@ -123,7 +132,8 @@ CANDIDATE FALSIFICATION FACTORS:
 
 For each factor, rate:
 - relevance: 0-1, how directly it would test the hypothesis
-- feasibility: 0-1, how easily this evidence could be obtained
+- feasibility: 0-1, how easily this evidence could be obtained FROM THE SOURCES LISTED ABOVE
+  (0 if it needs a source that is not listed, e.g. production monitoring for a local tool)
 - strength: 0-1, how much it would weaken the hypothesis if found
 
 Reject factors with relevance < 0.5 or feasibility < 0.3.
@@ -317,7 +327,27 @@ _CE_RULES_V2 = """5. Preserve exact counts, percentages, timestamps, and opposin
 6. Whenever the evidence names a specific host, node, service, endpoint, region, or cert/tier, put it in scope (e.g. {{"service": "backend-2"}} or {{"tier": "auth"}}).
 7. If the evidence"""
 _CE_V3 = _PROMPTS["claim_extraction"][1]
+_FG_V2 = _PROMPTS["falsification_generation"][1]
+_FF_V2 = _PROMPTS["falsification_filter"][1]
+_CTX_LINES = (
+    "CASE CONTEXT: {case_context}\n"
+    "SOURCES THAT CAN ACTUALLY BE SEARCHED NOW: {available_sources}\n\n"
+)
 _SUPERSEDED: dict[str, dict[str, str]] = {
+    # v1 had no case context, so it proposed production-service checks (monitoring, A/B tests,
+    # load tests) for a local desktop app; those ran as searches and counted as progress.
+    "falsification_generation": {
+        "v1": _FG_V2.replace(_CTX_LINES, "")
+                    .replace('"a call site that passes the value without the documented check"',
+                             '"a latency spike in region B where no deployment occurred"')
+                    .split("\n- Each factor MUST be findable")[0]
+              + _FG_V2.split("assume a deployed service")[1],
+    },
+    "falsification_filter": {
+        "v1": _FF_V2.replace(_CTX_LINES, "").replace(
+            " FROM THE SOURCES LISTED ABOVE\n  (0 if it needs a source that is not listed, "
+            "e.g. production monitoring for a local tool)", ""),
+    },
     "claim_extraction": {
         "v1": _CE_V3.replace(_CE_RULES_V3, "5. If the evidence")
                     .replace("split them into self-contained claims.", "split them.")

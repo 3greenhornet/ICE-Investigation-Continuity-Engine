@@ -1,0 +1,82 @@
+{
+ "layer": 2,
+ "at": "2026-12-03T19:54:03.235376+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 1,
+   "claims_mean": 39.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 1,
+   "planted_contradiction_found": 0,
+   "planted_found_semantic": 0,
+   "false_positives_semantic": 1,
+   "induction_top1_semantic": 1,
+   "induction_top3_semantic": 1,
+   "contradictions_detected_mean": 1.0,
+   "pairs_checked_mean": 83.0,
+   "induction_top1": 1,
+   "induction_top3": 1,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 3.0,
+    "contradiction_llm_calls": 52.0,
+    "induction_llm_calls": 22.0
+   },
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 523,
+ "rows": [
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 39,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 83,
+   "contradictions_detected": 1,
+   "planted_found": false,
+   "contradiction_llm_calls": 52,
+   "detected_examples": [
+    {
+     "claim_a": "Starting at approximately 09:05 on the day of the certificate rotation, roughly 5% of login attempts fail with \"token validation error: signature verification failed\".",
+     "claim_b": "At 2026-10-02T09:20:00+00:00 for cert_presented = ECDSA: login_attempts = 4795, auth_failures = 9"
+    }
+   ],
+   "induction_llm_calls": 22,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 1,
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "Two specific backend nodes (backend-2 and backend-5) failed to update their local configuration overrides, causing them to retain the old RSA certificate and fail to validate tokens signed by the new ECDSA certificate.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "The new ECDSA certificate has a subtle cryptographic flaw or is incompatible with the validation library version running on the stale nodes, causing verification to fail only under specific token payload conditions."
+   ]
+  }
+ ]
+}

@@ -174,9 +174,12 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
                 key=lambda x: x[0] if x[0] is not None else -1.0,
                 reverse=True,
             )
-            for idx, (score, (a_id, b_id)) in enumerate(ranked_pairs[:24]):
-                if score is not None and score < 0.10:
-                    continue
+            # No top-N cap: the autopilot (_ks_check_contradictions) sends every candidate pair to
+            # detect_contradiction, which applies its own NLI gate. A [:24] cap here (2026-12-04)
+            # cut the planted case_03 pair (NLI 0.98, rank 26 of 85; the small NLI model scores
+            # many unrelated pairs ~1.0), so the card measured the cap, not ICE. Ordering + pacing
+            # stay: they only change the order and rate of calls.
+            for idx, (score, (a_id, b_id)) in enumerate(ranked_pairs):
                 if idx > 0:
                     await asyncio.sleep(0.15)
                 await detect_contradiction(a_id, b_id)

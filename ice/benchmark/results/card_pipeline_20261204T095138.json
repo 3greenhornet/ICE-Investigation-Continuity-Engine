@@ -1,0 +1,298 @@
+{
+ "layer": 2,
+ "at": "2026-12-04T09:51:38.297679+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 5,
+   "claims_mean": 46.2,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 5,
+   "planted_contradiction_found": 3,
+   "planted_found_semantic": 3,
+   "false_positives_semantic": 16,
+   "induction_top1_semantic": 3,
+   "induction_top3_semantic": 3,
+   "contradictions_detected_mean": 5.6,
+   "pairs_checked_mean": 97.6,
+   "induction_top1": 2,
+   "induction_top3": 4,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 3.6,
+    "contradiction_llm_calls": 68.2,
+    "induction_llm_calls": 20.4
+   },
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 6258,
+ "rows": [
+  {
+   "case": "case_01_latency",
+   "arm": "extracted",
+   "claims": 60,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 137,
+   "contradictions_detected": 4,
+   "planted_found": true,
+   "contradiction_llm_calls": 100,
+   "detected_examples": [
+    {
+     "claim_a": "The cache hit rate stayed near 95% after the rollback.",
+     "claim_b": "At 2026-09-20T14:30:00+00:00: p95_ms = 890, cache_hit_rate = 0.40, db_connections_active = 20"
+    },
+    {
+     "claim_a": "Latency recovered to 240ms at 16:30 UTC.",
+     "claim_b": "The p95 checkout latency increased from 240ms to 890ms between 14:00 and 16:30 UTC on 2026-09-20."
+    },
+    {
+     "claim_a": "The cache hit rate stayed near 95% after the rollback.",
+     "claim_b": "At 2026-09-20T15:00:00+00:00: p95_ms = 895, cache_hit_rate = 0.44, db_connections_active = 20"
+    },
+    {
+     "claim_a": "The cache hit rate stayed near 95% after the rollback.",
+     "claim_b": "At 2026-09-20T14:10:00+00:00: p95_ms = 610, cache_hit_rate = 0.71, db_connections_active = 20"
+    }
+   ],
+   "induction_llm_calls": 20,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 3,
+   "induction_path": "hybrid",
+   "hypotheses": 9,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The reduction of the database connection pool limit from 100 to 20 caused immediate resource exhaustion, forcing requests to queue and significantly increasing latency.",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, saturation; case focus: checkout identify increase latency)",
+    "The 'new maximum' DB connections mentioned in Claim 12 refers to a hidden, pre-existing system-level limit (e.g., OS file descriptor limit or DB server max_connections) that was previously masked by the higher application pool size, and v42 exposed this bottleneck."
+   ]
+  },
+  {
+   "case": "case_02_memory_leak",
+   "arm": "extracted",
+   "claims": 45,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 96,
+   "contradictions_detected": 4,
+   "planted_found": false,
+   "contradiction_llm_calls": 72,
+   "detected_examples": [
+    {
+     "claim_a": "At 2026-09-23T15:00:00+00:00: rss_gb = 14.0, request_rate_rps = 850, cache_entries_thousands = 3050, gc_pause_ms_p99 = 4.4",
+     "claim_b": "At 2026-09-23T15:00:00+00:00: rss_gb = 2.1, request_rate_rps = 118, cache_entries_thousands = 0, gc_pause_ms_p99 = 4.0"
+    },
+    {
+     "claim_a": "At 2026-09-23T09:00:00+00:00: rss_gb = 2.1, request_rate_rps = 850, cache_entries_thousands = 60, gc_pause_ms_p99 = 4.1",
+     "claim_b": "At 2026-09-23T09:00:00+00:00: rss_gb = 2.0, request_rate_rps = 120, cache_entries_thousands = 0, gc_pause_ms_p99 = 3.9"
+    },
+    {
+     "claim_a": "The RSS growth rate tracks cache_entries in the metrics almost exactly.",
+     "claim_b": "At 2026-09-23T09:00:00+00:00: rss_gb = 2.0, request_rate_rps = 120, cache_entries_thousands = 0, gc_pause_ms_p99 = 3.9"
+    },
+    {
+     "claim_a": "The retained ResponseCacheEntry objects are simply reachable.",
+     "claim_b": "ResponseCacheEntry objects are never collected by garbage collection."
+    }
+   ],
+   "induction_llm_calls": 23,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 2,
+   "induction_path": "hybrid",
+   "hypotheses": 12,
+   "primary_rank": 2,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "A concurrency race in the cache\u2019s eviction routine prevents eviction under high contention, causing entries to accumulate indefinitely.",
+    "A retention bug in the newly added response caching layer causes each request to be cached forever, continuously growing RSS.",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: memory, leak, oom; case focus: identify cluster release growth)"
+   ]
+  },
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 41,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 89,
+   "contradictions_detected": 2,
+   "planted_found": false,
+   "contradiction_llm_calls": 55,
+   "detected_examples": [
+    {
+     "claim_a": "The rotation plan assumed all backend services pick up certificates via the shared config service and restart automatically.",
+     "claim_b": "The shared config update did not take effect because the override files pin the cert path directly."
+    },
+    {
+     "claim_a": "The token validation failures cluster on requests served by two specific backend nodes.",
+     "claim_b": "The load balancer distributes token validation across all six backends."
+    }
+   ],
+   "induction_llm_calls": 22,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 0,
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "Two backend nodes failed to update their local certificate configuration due to pinned override files, causing signature verification failures for tokens validated on those specific nodes.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "The token signing service is intermittently signing tokens with the old RSA key due to a cached key reference, causing those specific tokens to fail validation on any node, regardless of the node's certificate stack."
+   ]
+  },
+  {
+   "case": "case_04_data_inconsistency",
+   "arm": "extracted",
+   "claims": 36,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 79,
+   "contradictions_detected": 8,
+   "planted_found": true,
+   "contradiction_llm_calls": 66,
+   "detected_examples": [
+    {
+     "claim_a": "The reconciliation job has run without modification for six months.",
+     "claim_b": "The job aborted on its first statement and wrote no reconciliation results."
+    },
+    {
+     "claim_a": "The reconciliation job is stable.",
+     "claim_b": "The job aborted on its first statement and wrote no reconciliation results."
+    },
+    {
+     "claim_a": "Migration 004 renamed user_status to account_state and ran a backfill.",
+     "claim_b": "The reconciliation job's SQL still references user_status."
+    },
+    {
+     "claim_a": "Migration 004 was applied as part of release r88 at 2026-10-04T12:00:03Z.",
+     "claim_b": "The 10:00 documentation predates the migration."
+    }
+   ],
+   "induction_llm_calls": 21,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 4,
+   "induction_path": "hybrid",
+   "hypotheses": 10,
+   "primary_rank": 2,
+   "primary_rank_semantic": 4,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The NULL account_state values are not caused by the job failure but by an application ORM caching stale column mappings, which continues to write NULLs to the new column for a subset of traffic.",
+    "The 'stable' claim in the documentation is false; the reconciliation job has been intermittently failing or silently skipping rows due to a pre-existing capacity limit or resource exhaustion that was triggered by the increased data volume from the 1.2 million row backfill.",
+    "The reconciliation job's SQL was intentionally left referencing 'user_status' because it was designed to be compatible with both schema v2 and v3, but the migration tooling's 'reference scan' incorrectly assumed that a rename implies a hard break, failing to flag the job for manual review despite the job being in a separate repo."
+   ]
+  },
+  {
+   "case": "case_05_deploy_loop",
+   "arm": "extracted",
+   "claims": 49,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 87,
+   "contradictions_detected": 10,
+   "planted_found": true,
+   "contradiction_llm_calls": 48,
+   "detected_examples": [
+    {
+     "claim_a": "The service is healthy on the new port",
+     "claim_b": "/api/health on port 9090 returned 200 OK within 5ms during the 'unhealthy' window"
+    },
+    {
+     "claim_a": "In each cycle, the service deploys successfully.",
+     "claim_b": "In each cycle, the pipeline re-deploys 15 minutes after the auto-rollback."
+    },
+    {
+     "claim_a": "The probe gets a connection timeout because nothing listens on port 8080.",
+     "claim_b": "The probe's unhealthy status is a false negative because the service is healthy on the new port the whole time."
+    },
+    {
+     "claim_a": "The probe reports the target unhealthy after 3 out of 3 failed probes.",
+     "claim_b": "/api/health on port 9090 returned 200 OK within 5ms during the 'unhealthy' window"
+    }
+   ],
+   "induction_llm_calls": 16,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 7,
+   "induction_path": "deterministic",
+   "hypotheses": 5,
+   "primary_rank": null,
+   "primary_rank_semantic": null,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config, configuration; case focus: identify interact redeploy trigger)",
+    "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: identify interact redeploy trigger)",
+    "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: timeout, connection, memory; case focus: identify interact redeploy trigger)"
+   ]
+  }
+ ]
+}

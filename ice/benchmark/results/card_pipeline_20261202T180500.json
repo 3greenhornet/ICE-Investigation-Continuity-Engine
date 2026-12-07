@@ -1,0 +1,90 @@
+{
+ "layer": 2,
+ "at": "2026-12-02T18:05:00.582639+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 1,
+   "claims_mean": 38.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 1,
+   "planted_contradiction_found": 1,
+   "planted_found_semantic": 0,
+   "false_positives_semantic": 2,
+   "induction_top1_semantic": 0,
+   "induction_top3_semantic": 0,
+   "contradictions_detected_mean": 3.0,
+   "pairs_checked_mean": 64.0,
+   "induction_top1": 0,
+   "induction_top3": 0,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 4.0,
+    "contradiction_llm_calls": 64.0,
+    "induction_llm_calls": 16.0
+   },
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 3243,
+ "rows": [
+  {
+   "case": "case_04_data_inconsistency",
+   "arm": "extracted",
+   "claims": 38,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 64,
+   "contradictions_detected": 3,
+   "planted_found": true,
+   "contradiction_llm_calls": 64,
+   "detected_examples": [
+    {
+     "claim_a": "The job aborted on its first statement and wrote no reconciliation results.",
+     "claim_b": "The reconciliation job is stable."
+    },
+    {
+     "claim_a": "Migration 004 executed an ALTER TABLE statement to rename the column user_status to account_state in the accounts table.",
+     "claim_b": "The reconciliation job's SQL reads the `user_status` column from the `accounts` table."
+    },
+    {
+     "claim_a": "Migration 004 executed an UPDATE statement to set account_state to 'active' for all rows in the accounts table where account_state was NULL.",
+     "claim_b": "Dashboards show 12,120 account rows with NULL `account_state`."
+    }
+   ],
+   "induction_llm_calls": 16,
+   "planted_found_semantic": false,
+   "false_positives_semantic": 2,
+   "induction_path": "deterministic",
+   "hypotheses": 5,
+   "primary_rank": null,
+   "primary_rank_semantic": null,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: reconcili identify account failure)",
+    "An external or downstream dependency degraded and propagated the failure (observed signals: downstream; case focus: reconcili identify account failure)",
+    "The reported anomaly is (partly) a measurement or aggregation artifact, not a real system fault (observed signals: dashboard; case focus: reconcili identify account failure)"
+   ]
+  }
+ ]
+}

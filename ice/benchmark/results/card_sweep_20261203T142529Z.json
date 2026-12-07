@@ -1,0 +1,237 @@
+{
+  "timestamp": "2026-12-03T14:25:29.616927+00:00",
+  "database_url_tail": "ice_eval",
+  "autonomy_dial_sweep": {
+    "0": {
+      "eligible_count": 0,
+      "eligible_ks": []
+    },
+    "1": {
+      "eligible_count": 7,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "investigation_cycle",
+        "self_examine"
+      ]
+    },
+    "2": {
+      "eligible_count": 8,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "form_goals",
+        "investigation_cycle",
+        "self_examine"
+      ]
+    },
+    "3": {
+      "eligible_count": 8,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "form_goals",
+        "investigation_cycle",
+        "self_examine"
+      ]
+    },
+    "10": {
+      "eligible_count": 8,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "form_goals",
+        "investigation_cycle",
+        "self_examine"
+      ]
+    }
+  },
+  "arms": {
+    "min": {
+      "arm": "min",
+      "config": {
+        "autonomy": 1,
+        "falsification": false,
+        "voi_min": 0.7,
+        "volume_cap": true
+      },
+      "case_id": "case_d7c90292429f",
+      "eligible_ks_count": 6,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "diagnose",
+        "extract_claims",
+        "investigation_cycle",
+        "self_examine"
+      ],
+      "steps": [
+        {
+          "status": "ran",
+          "mechanism": "check_contradictions",
+          "reward": 0.0,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "investigation_cycle",
+          "reward": 0.865,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "diagnose",
+          "reward": 0.0,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "causal_links_from_timeline",
+          "reward": 0.0,
+          "error": null
+        }
+      ],
+      "actions_total": 3,
+      "actions_by_status": {
+        "proposed": 3
+      },
+      "actions_by_type": {
+        "COMPARE": 2,
+        "RUN_TEST": 1
+      },
+      "workspace_items": 8,
+      "gaps_created": 0,
+      "spam_20_claims_progress": 0.75,
+      "epistemic_1_pred_progress": 2.5
+    },
+    "default": {
+      "arm": "default",
+      "config": {
+        "autonomy": 3,
+        "falsification": false,
+        "voi_min": 0.35,
+        "volume_cap": true
+      },
+      "case_id": "case_a22690f07ab0",
+      "eligible_ks_count": 8,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "form_goals",
+        "investigation_cycle",
+        "self_examine"
+      ],
+      "steps": [
+        {
+          "status": "ran",
+          "mechanism": "check_contradictions",
+          "reward": 0.0,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "diagnose",
+          "reward": 0.0,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "self_examine",
+          "reward": 0.33,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "extract_claims",
+          "reward": 0.106,
+          "error": null
+        }
+      ],
+      "actions_total": 0,
+      "actions_by_status": {},
+      "actions_by_type": {},
+      "workspace_items": 0,
+      "gaps_created": 1,
+      "spam_20_claims_progress": 0.75,
+      "epistemic_1_pred_progress": 2.5
+    },
+    "max_ungated": {
+      "arm": "max_ungated",
+      "config": {
+        "autonomy": 10,
+        "falsification": true,
+        "voi_min": 0.0,
+        "volume_cap": false
+      },
+      "case_id": "case_ca79b0779713",
+      "eligible_ks_count": 9,
+      "eligible_ks": [
+        "check_contradictions",
+        "check_predictions",
+        "consult_repointel",
+        "diagnose",
+        "extract_claims",
+        "falsify_leading_hypothesis",
+        "form_goals",
+        "investigation_cycle",
+        "self_examine"
+      ],
+      "steps": [
+        {
+          "status": "ran",
+          "mechanism": "form_goals",
+          "reward": 0.451,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "check_goal_maturity",
+          "reward": 0.221,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "consult_repointel",
+          "reward": 0.808,
+          "error": null
+        },
+        {
+          "status": "ran",
+          "mechanism": "check_contradictions",
+          "reward": 0.0,
+          "error": null
+        }
+      ],
+      "actions_total": 1,
+      "actions_by_status": {
+        "approved": 1
+      },
+      "actions_by_type": {
+        "INSPECT": 1
+      },
+      "workspace_items": 0,
+      "gaps_created": 1,
+      "spam_20_claims_progress": 3.0,
+      "epistemic_1_pred_progress": 2.5
+    }
+  },
+  "clean_control_at_max": {
+    "status": "checked_clean",
+    "confirmed_doubt": false
+  }
+}

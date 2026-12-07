@@ -171,17 +171,23 @@ def _redirect_noisy_stdout_to_stderr() -> None:
     if sys.stdout is not sys.stderr:
         _PROTOCOL_STDOUT = sys.stdout
         sys.stdout = sys.stderr
-    try:
-        import litellm
-
-        litellm.suppress_debug_info = True
-        for logger_name in ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy"):
-            lg = logging.getLogger(logger_name)
-            for h in lg.handlers:
-                if isinstance(h, logging.StreamHandler):
-                    h.setStream(sys.stderr)
-    except Exception:
-        pass
+    # Re-point any logging handler that captured the real stdout before the swap.
+    # Do NOT import litellm here: a cold import takes 14-18 s on this machine and
+    # made MCP clients time out at initialize (30 s). Handlers created later see
+    # sys.stdout == stderr already; litellm is only configured if already loaded.
+    loggers = [logging.getLogger()] + [
+        lg for lg in logging.Logger.manager.loggerDict.values() if isinstance(lg, logging.Logger)
+    ]
+    for lg in loggers:
+        for h in lg.handlers:
+            if isinstance(h, logging.StreamHandler) and getattr(h, "stream", None) is _PROTOCOL_STDOUT:
+                h.setStream(sys.stderr)
+    litellm = sys.modules.get("litellm")
+    if litellm is not None:
+        try:
+            litellm.suppress_debug_info = True
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.debug("could not quiet litellm: %s", exc)
 
 
 async def run_server():

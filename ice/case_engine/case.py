@@ -446,44 +446,43 @@ async def resolve_case_id(
     repo: Optional[str] = None,
     related_files: Optional[list[str]] = None,
 ) -> str:
-    """Resolve an active case_id automatically from repo/paths/cwd when omitted."""
+    """Resolve the case for a call that omitted ``case_id``, never by guessing.
+
+    Order: explicit ``case_id`` → the open case "RepoIntel: <repo>" for ``repo`` or
+    for the repo whose root path contains ``related_files`` (longest root wins) →
+    ``ICE_DEFAULT_CASE_ID`` only when no repo is known at all. A known repo with no
+    open case raises instead of falling back, so evidence about one project can
+    never land in another project's case. The server's own cwd is not used: for
+    an MCP server it is ICE's folder, not the caller's project.
+    """
     if case_id and str(case_id).strip():
         return str(case_id).strip()
 
     import os
-    from pathlib import Path
 
     env_default = os.getenv("ICE_DEFAULT_CASE_ID", "").strip()
     inferred_repo = (repo or "").strip() or None
 
-    if not inferred_repo:
+    if not inferred_repo and related_files:
         try:
             from case_engine.repointel_client import RepoIntelClient
             rc = RepoIntelClient()
             if rc.is_available:
-                repos = rc.list_repositories()
-                candidates = [str(f).replace("\\", "/").lower() for f in (related_files or [])]
-                cwd_norm = str(Path.cwd()).replace("\\", "/").lower()
-                for r in repos:
+                files = [str(f).replace("\\", "/").lower() for f in related_files]
+                best_len = -1
+                for r in rc.list_repositories():
                     rname = str(r.get("name") or "")
                     rpath = str(r.get("root_path") or "").replace("\\", "/").lower().rstrip("/")
-                    if not rname:
+                    if not rname or not rpath:
                         continue
-                    if any(
-                        c.startswith(rpath + "/") or c == rpath or c.startswith(rname.lower() + "/")
-                        for c in candidates if rpath
-                    ):
-                        inferred_repo = rname
-                        break
-                    if rpath and (cwd_norm == rpath or cwd_norm.startswith(rpath + "/")):
-                        inferred_repo = rname
-                        break
-        except Exception:
-            pass
+                    if any(f == rpath or f.startswith(rpath + "/") for f in files) and len(rpath) > best_len:
+                        inferred_repo, best_len = rname, len(rpath)
+        except Exception as exc:
+            logger.debug("resolve_case_id: repo inference from paths failed: %s", exc)
 
     pool = await get_pool()
     if pool is None:
-        if env_default:
+        if env_default and not inferred_repo:
             return env_default
         raise DatabaseUnavailableError("Cannot resolve case_id: no DB pool")
 
@@ -496,15 +495,19 @@ async def resolve_case_id(
             )
             if row:
                 return row["case_id"]
+            raise ValueError(
+                f"No open ICE case for repo '{inferred_repo}'. Pass case_id, or create the case "
+                f"'RepoIntel: {inferred_repo}' (adding a goal on the RepoIntel ICE page does this)."
+            )
         if env_default:
             return env_default
-        open_repo_cases = await conn.fetch(
-            "SELECT case_id FROM cases WHERE status = 'open' AND title LIKE 'RepoIntel: %' "
-            "ORDER BY updated_at DESC LIMIT 2"
+        open_cases = await conn.fetch(
+            "SELECT case_id, title FROM cases WHERE status = 'open' "
+            "ORDER BY updated_at DESC LIMIT 5"
         )
-        if len(open_repo_cases) == 1:
-            return open_repo_cases[0]["case_id"]
 
+    listing = ", ".join(f"{r['case_id']} ({r['title']})" for r in open_cases) or "none"
     raise ValueError(
-        "case_id is required (could not uniquely infer an open RepoIntel case from repo/paths/cwd)."
+        "case_id is required: pass case_id, repo, or related_files inside an indexed repo. "
+        f"Recent open cases: {listing}."
     )

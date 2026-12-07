@@ -33,6 +33,51 @@ async def test_resolve_case_id_from_repo_path():
     assert cid == "case_ice_1"
 
 
+def _fake_pool(conn):
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+    return pool
+
+
+@pytest.mark.asyncio
+async def test_resolve_case_id_known_repo_without_case_never_falls_back(monkeypatch):
+    """Evidence about repo X must not land in the default (another project's) case."""
+    from case_engine import case as case_mod
+
+    monkeypatch.setenv("ICE_DEFAULT_CASE_ID", "case_ice_default")
+    conn = AsyncMock()
+    conn.fetchrow = AsyncMock(return_value=None)
+    with patch.object(case_mod, "get_pool", new=AsyncMock(return_value=_fake_pool(conn))):
+        with pytest.raises(ValueError, match="dhriti"):
+            await case_mod.resolve_case_id(repo="dhriti")
+
+
+@pytest.mark.asyncio
+async def test_resolve_case_id_longest_root_wins_and_ignores_cwd(monkeypatch):
+    from case_engine import case as case_mod
+
+    monkeypatch.delenv("ICE_DEFAULT_CASE_ID", raising=False)
+    fake_rc = MagicMock()
+    fake_rc.is_available = True
+    fake_rc.list_repositories.return_value = [
+        {"name": "outer", "root_path": "C:/w"},
+        {"name": "inner", "root_path": "C:/w/inner"},
+    ]
+    conn = AsyncMock()
+    conn.fetchrow = AsyncMock(side_effect=lambda q, title: {"case_id": f"case_for_{title}"})
+    conn.fetch = AsyncMock(return_value=[{"case_id": "case_a", "title": "RepoIntel: only"}])
+    with patch("case_engine.repointel_client.RepoIntelClient", return_value=fake_rc), \
+         patch.object(case_mod, "get_pool", new=AsyncMock(return_value=_fake_pool(conn))):
+        cid = await case_mod.resolve_case_id(related_files=["C:\\w\\inner\\x.py"])
+        assert cid == "case_for_RepoIntel: inner"
+        # No hints at all: the single open case is NOT guessed; the error lists it.
+        with pytest.raises(ValueError, match="case_a"):
+            await case_mod.resolve_case_id()
+
+
 @pytest.mark.asyncio
 async def test_ingest_evidence_coalesces_exact_duplicate():
     from case_engine import evidence as ev_mod

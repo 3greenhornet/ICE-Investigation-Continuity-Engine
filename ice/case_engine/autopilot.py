@@ -763,7 +763,10 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
     for aid, n_ev in ((detail or {}).get("evidence_by_action") or {}).items():
         src = origins.pop(aid, None)
         if src and src != key:
-            rc = reward(n_ev, 0, 0)
+            # Same weights and volume cap as direct progress: raw evidence count is volume, not
+            # quality. Uncapped, 6 search hits earned 0.998 and made falsification win 175 runs
+            # on generic, inapplicable checks (live, 2026-12-04).
+            rc = reward(weighted_progress({"evidence_ingested": n_ev}), 0, 0)
             credited.append({"to": src, "source_key": src, "reward": round(rc, 3)})
     if len(origins) > 500:
         mem["action_origin"] = dict(list(origins.items())[-500:])

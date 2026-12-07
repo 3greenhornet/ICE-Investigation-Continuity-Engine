@@ -1,5 +1,6 @@
 """Report card 2026-12-02: the contradiction prefilter must pair opposite claims."""
 import pytest
+from unittest.mock import AsyncMock
 
 from case_engine.claim import _CANDIDATE_MIN_OVERLAP, _statement_overlap, _tokenize_statement
 
@@ -233,3 +234,49 @@ async def test_find_contradicting_claims_retains_low_jaccard_with_shared_anchors
         cands = await claim_mod.find_contradicting_claims("c_long_target")
 
     assert [c.claim_id for c in cands] == ["c_low_jaccard_match"]
+
+
+@pytest.mark.asyncio
+async def test_table_rows_with_repeated_timestamps_get_separate_series_scopes(monkeypatch):
+    """A CSV with two unlabelled series at the same instants must not compare series 1 with 2."""
+    from types import SimpleNamespace
+
+    from case_engine import claim as claim_mod
+
+    csv_text = (
+        "timestamp,rss_gb,request_rate_rps\n"
+        "2026-09-23T09:00:00Z,2.1,850\n"
+        "2026-09-23T15:00:00Z,14.0,850\n"
+        "2026-09-23T09:00:00Z,2.0,120\n"
+        "2026-09-23T15:00:00Z,2.1,118\n"
+    )
+    made = []
+
+    async def fake_create_claim(**kw):
+        made.append(kw)
+        return SimpleNamespace(claim_id=f"c{len(made)}", **kw)
+
+    class _Conn:
+        async def execute(self, *a, **k):
+            return None
+
+    class _Acq:
+        async def __aenter__(self):
+            return _Conn()
+
+        async def __aexit__(self, *a):
+            return None
+
+    monkeypatch.setattr(claim_mod, "create_claim", fake_create_claim)
+    monkeypatch.setattr(claim_mod, "get_pool", AsyncMock(return_value=SimpleNamespace(acquire=lambda: _Acq())))
+    ev = SimpleNamespace(case_id="case_t", evidence_id="ev_t")
+    await claim_mod._extract_claims_from_table(ev, claim_mod._parse_table(csv_text))
+    series = [m["scope"]["series"] for m in made]
+    assert series == ["unlabelled_1", "unlabelled_1", "unlabelled_2", "unlabelled_2"]
+
+    from case_engine.contradiction import check_scope_compatibility
+
+    a = SimpleNamespace(scope=made[1]["scope"])  # 15:00 series 1 (14.0 GB)
+    b = SimpleNamespace(scope=made[3]["scope"])  # 15:00 series 2 (2.1 GB)
+    ok, _ = await check_scope_compatibility(a, b)
+    assert ok is False

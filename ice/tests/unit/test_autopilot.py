@@ -200,9 +200,10 @@ async def test_planning_mechanisms_get_delayed_credit_when_their_actions_pay_off
           "journal": []}
     ap._save(st)
     out = await ap.step(["case_x"])
-    assert out["delayed_credit"] == [{"to": "falsify_leading_hypothesis|research", "reward": round(ap.reward(2, 0, 0), 3)}]
+    assert out["delayed_credit"] == [{"to": "falsify_leading_hypothesis|research", "reward": round(ap.reward(ap.weighted_progress({"evidence_ingested": 2}), 0, 0), 3)}]
     a, b = ap._load()["stats"]["falsify_leading_hypothesis|research"]
-    assert a > 1.8
+    # Credited, but capped like direct evidence volume (2 hits no longer count as a near-full win).
+    assert 1.2 < a < 1.8
 
 
 def test_predictions_are_checked_when_new_claims_arrive():

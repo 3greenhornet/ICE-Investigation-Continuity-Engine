@@ -1,0 +1,71 @@
+{
+  "timestamp": "2026-12-03T13:31:59.091641+00:00",
+  "database_url_tail": "ice_eval",
+  "cases": {
+    "planted": "case_c01ae3ef45e8",
+    "clean_control": "case_3a0c0bedc5ad",
+    "misleading_control": "case_477506f88679"
+  },
+  "links": {
+    "link1_endogenous_and_self_exam": {
+      "planted_candidates": 3,
+      "planted_item_types": [
+        "contradiction_revisit",
+        "evidence_review",
+        "hypothesis_revisit"
+      ],
+      "planted_uncited_detected": true,
+      "clean_control_status": "checked_clean",
+      "clean_control_gaps": 0,
+      "misleading_control_status": "checked_clean",
+      "misleading_control_gaps": 0,
+      "passed": true
+    },
+    "link2_action_provenance": {
+      "total_actions": 1,
+      "revisit_actions": 1,
+      "revisit_with_provenance": 1,
+      "passed": true
+    },
+    "link3_cycle_surfaces_actions": {
+      "action_types": [
+        "COMPARE"
+      ],
+      "recommended": null,
+      "passed": true
+    },
+    "link4_workspace_in_autopilot": {
+      "workspace_items_before": 0,
+      "workspace_items_after": 8,
+      "ks_cycle_keys": [
+        "discriminating_tests",
+        "new_actions",
+        "recommended",
+        "workspace_selected"
+      ],
+      "passed": true
+    },
+    "link5_planner_and_localization": {
+      "e1_clean_first_failure": null,
+      "e1_planted_first_failure": "V1_execution_without_approval",
+      "autopilot_has_diagnose_ks": true,
+      "run_test_planned": true,
+      "passed": true
+    },
+    "link6_quality_reward": {
+      "spam_20_claims_progress": 0.45,
+      "epistemic_1_pred_progress": 2.5,
+      "spam_reward": 0.1393,
+      "epistemic_reward": 0.6886,
+      "passed": true
+    },
+    "link7_stress_resilience": {
+      "zero_budget_llm_candidates": [],
+      "passed": true
+    }
+  },
+  "summary": {
+    "links_passed": 7,
+    "links_total": 7
+  }
+}

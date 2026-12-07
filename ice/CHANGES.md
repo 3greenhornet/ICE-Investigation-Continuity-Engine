@@ -10,6 +10,60 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Review and repair of the 2026-12-03/04 loop work (2026-12-04, Claude)
+
+The 17 commits `4b365ff`…`aca3730` (7-link loop, outcome ledger, VOI consult gate, goal critique,
+coalescing, auto case_id) had no entry here. That loop work is: provenance on endogenous actions,
+the workspace inside the autopilot, `plan_discriminating_tests` / `localize_first_failure` in the
+cycle, the epistemic reward, `outcome_ledger.jsonl`, and the VOI gate on `consult_repointel`.
+Reviewed; problems found and fixed:
+
+- **MCP server timed out at initialize.**
+  - Cause: `_redirect_noisy_stdout_to_stderr` imported `litellm` (14–18 s cold here), so the first
+    reply took about 20 s and clients gave up at 30 s.
+  - Fix: litellm is now only configured if something else already loaded it, and any handler
+    bound to the real stdout is re-pointed to stderr.
+  - Result: startup 20 s → 1 s; `test_stdio_server_isolates_noisy_stdout_and_litellm` passes again.
+- **`case.resolve_case_id` guessed.**
+  - It fell back to the server's own cwd, which is always ICE's folder for MCP.
+  - With a known repo and no case, it fell back to `ICE_DEFAULT_CASE_ID`, which is another project's
+    case.
+  - With no hints, it fell back to "the only open RepoIntel case".
+  - Now: an explicit id, the repo's own case (longest root path wins for `related_files`), or the
+    default only when no repo is known. Anything else raises, with the recent open cases listed.
+  - Tests in `test_ice_automation_upgrades.py`.
+- **Unregistered event types.** `evidence_coalesced` (payload `{evidence_id, seen_count}`) and
+  `goal_critiqued` (payload `{goal_id, verdict, downgraded, …}`) are now in `EVENT_TYPES`.
+  `test_event_types_registered.py` scans every literal `_emit_event` type so this can't recur.
+- **`SELECT * FROM sources`** (2 places) replaced by `_SOURCE_COLUMNS`. Checked against `ice_eval`
+  and `ice_cognitive`.
+- **Falsification ignored the case** (prompts `falsification_generation` / `falsification_filter`
+  v1 → v2, v1 archived in `_SUPERSEDED`).
+  - Live on `case_842deb1aa91d` (Dhriti, a local desktop app), it proposed Datadog/CloudWatch
+    checks, A/B shadow deployments and 2× load tests. These ran as searches, and the 6 hits each
+    were credited as progress.
+  - v2 receives `case_context` (title, type, objective) and `available_sources` (for "RepoIntel: X"
+    cases: the repo's code/tests/docs/git, case evidence, the web; nothing else).
+  - Feasibility is 0 when a check needs an unlisted source.
+  - Test: `test_falsification_context.py`.
+- **Delayed credit was uncapped volume.** `reward(n_evidence)` gave 0.998 for 6 search hits, so
+  `falsify_leading_hypothesis` ran 175 times with a mean reward of 0.80. It now uses the same
+  weights and volume cap as direct progress: `weighted_progress({"evidence_ingested": n})`.
+- **`benchmark/card_pipeline.py` capped contradiction checks at the top 24 NLI pairs,** which the
+  autopilot does not do.
+  - The planted case_03 pair had NLI 0.98 but ranked 26 of 85, because the small NLI model
+    saturates near 1.0 on many unrelated pairs.
+  - The reported "52 → 9 calls, false positives 1 → 0" therefore came with 0 contradictions
+    detected and the planted pair missed.
+  - The cap is removed; ordering and pacing are kept. Re-measured (`card_pipeline_20261204T095138.json`):
+    planted 3/5, false positives 16, 68.2 calls/case (see `REPORT_CARD.md`).
+- **CSV tables with unlabelled series.** Rows that share a timestamp and categorical columns get
+  `scope.series = unlabelled_<n>`, so the scope gate keeps the series apart (case_02 control rows).
+  Test: `test_contradiction_candidates.py`. Not yet re-measured.
+- **`scripts/session_briefing.py`** (workspace) now runs in a child process with a hard limit
+  `ICE_BRIEFING_TIMEOUT` (40 s). It took more than 90 s on a busy machine and would have hung the
+  SessionStart hook.
+
 ## Tables, predictions, measured model order (2026-12-02, later)
 
 CSV evidence is parsed into one MEASUREMENT claim per row (scope = categorical columns, valid time =

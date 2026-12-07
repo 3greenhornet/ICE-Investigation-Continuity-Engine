@@ -1,0 +1,69 @@
+{
+ "layer": 2,
+ "at": "2026-12-03T18:52:07.584913+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 1,
+   "claims_mean": 31.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 1,
+   "planted_contradiction_found": 0,
+   "planted_found_semantic": 0,
+   "false_positives_semantic": 0,
+   "induction_top1_semantic": 0,
+   "induction_top3_semantic": 1,
+   "contradictions_detected_mean": 0.0,
+   "pairs_checked_mean": 47.0,
+   "induction_top1": 0,
+   "induction_top3": 0,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 3.0,
+    "contradiction_llm_calls": 9.0,
+    "induction_llm_calls": 22.0
+   },
+   "detector_models": [
+    "cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 351,
+ "rows": [
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 31,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 47,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "contradiction_llm_calls": 9,
+   "detected_examples": [],
+   "induction_llm_calls": 22,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "induction_path": "hybrid",
+   "hypotheses": 11,
+   "primary_rank": 8,
+   "primary_rank_semantic": 2,
+   "detector_models": [
+    "cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The token validation failures are caused by a configuration error in the local config override files of backend-2 and backend-5.",
+    "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+    "The token validation failures are caused by a resource exhaustion in the backend nodes."
+   ]
+  }
+ ]
+}

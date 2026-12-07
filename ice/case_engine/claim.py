@@ -443,8 +443,25 @@ def _parse_table(content: str) -> Optional[dict]:
 async def _extract_claims_from_table(evidence, table: dict) -> list[Claim]:
     header = table["header"]
     created: list[Claim] = []
+    # Two rows with the same timestamp and the same categorical columns cannot be one series at one
+    # instant: the table holds unlabelled series (e.g. a leaking instance and a control, case_02).
+    # Label every row with its occurrence number so the scope gate keeps series apart; without it
+    # the judge compared rss 14.0 GB with the control's 2.1 GB at 15:00 and called it a conflict.
+    def _key(r: list[str]) -> tuple:
+        t = r[table["time_col"]].strip() if table["time_col"] is not None else None
+        return (t, tuple(r[i].strip() for i in table["dims"]))
+
+    occurrence: dict[tuple, int] = {}
+    series_of: list[int] = []
     for row in table["rows"]:
+        k = _key(row)
+        occurrence[k] = occurrence.get(k, 0) + 1
+        series_of.append(occurrence[k])
+    unlabelled_series = table["time_col"] is not None and max(occurrence.values(), default=1) > 1
+    for idx, row in enumerate(table["rows"]):
         scope = {header[i]: row[i].strip() for i in table["dims"] if row[i].strip()} or None
+        if unlabelled_series:
+            scope = {**(scope or {}), "series": f"unlabelled_{series_of[idx]}"}
         ts = _parse_ts(row[table["time_col"]]) if table["time_col"] is not None else None
         values = ", ".join(f"{header[i]} = {row[i].strip()}" for i in table["measures"] if row[i].strip())
         where = (" for " + ", ".join(f"{k} = {v}" for k, v in scope.items())) if scope else ""

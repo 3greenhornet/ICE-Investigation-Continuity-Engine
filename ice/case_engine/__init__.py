@@ -68,6 +68,7 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "evidence_ingested",
     "evidence_superseded",
     "evidence_status_changed",
+    "evidence_coalesced",  # exact re-ingest merged into existing evidence (seen_count++), 2026-12-04
     # claim plane
     "claim_extracted",
     "claim_status_changed",
@@ -116,6 +117,7 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "goal_edge_added",
     "goal_maturity_assessed",
     "goal_decomposition_proposed",
+    "goal_critiqued",  # critique_goal verdict / downgrade / alternatives, 2026-12-04
     # research plane (STORM-lite perspective-guided question discovery)
     "research_questions_generated",
     # pedagogy plane (LearnHarness cognitive scaffolding, probe, teach, practice)
