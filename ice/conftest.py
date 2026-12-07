@@ -88,6 +88,7 @@ _ICE_MIGRATIONS_IDEMPOTENT = [
     "db/migrations/021_project_goals.sql",
     "db/migrations/022_goal_attributes.sql",
     "db/migrations/023_lab_propose_action.sql",
+    "db/migrations/024_agent_provenance.sql",
 ]
 _schema_ready = False
 

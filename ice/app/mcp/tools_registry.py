@@ -119,7 +119,7 @@ async def ice_create_goal(
     statement: str = "",
     kind: str = "goal",
     clarity_level: int = 1,
-    origin: str = "developer_statement",
+    origin: Optional[str] = None,
     supersedes: Optional[str] = None,
     priority: Optional[int] = None,
     success_criteria: Optional[str] = None,
@@ -127,6 +127,8 @@ async def ice_create_goal(
     target_date: Optional[str] = None,
     skip_critique: bool = False,
     repo: Optional[str] = None,
+    creator: str = "user",
+    info_source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Record an intent node in the Evolving Project Model (auto-resolves case_id if omitted).
 
@@ -139,12 +141,20 @@ async def ice_create_goal(
       3: partially specified project
       4: defined engineering objective
     Optional: priority 1 (highest)..5, success_criteria, tags, target_date (ISO).
+    Agent provenance (ECOSYSTEM_VISION §5.3 gap 4): agents calling this
+    tool pass creator=<their identity> (e.g. 'claude'); the goal is then
+    recorded as origin='agent_proposal' — never as a developer statement.
+    Critique is enforced inside create_goal() for every path (§5.3 gap 3);
+    skip_critique remains as an explicit bypass for the caller.
     """
     from case_engine.case import resolve_case_id
-    from case_engine.goals import create_goal as _cg, critique_goal as _crit
+    from case_engine.goals import create_goal as _cg
 
     cid = await resolve_case_id(case_id=case_id, repo=repo)
-    goal = await _cg(
+    # Single validation boundary: create_goal applies critique_policy()
+    # (mandatory for machine proposals, advisory for developer goals,
+    # exempt for questions/critique artifacts) and records provenance.
+    return await _cg(
         case_id=cid,
         statement=statement,
         kind=kind,
@@ -155,22 +165,10 @@ async def ice_create_goal(
         success_criteria=success_criteria,
         tags=tags,
         target_date=target_date,
+        creator=creator,
+        info_source=info_source,
+        critique="skip" if skip_critique else "auto",
     )
-    if (
-        not skip_critique
-        and origin != "ice_proposal"
-        and kind not in ("risk", "alternative", "open_question", "constraint")
-    ):
-        try:
-            crit = await _crit(goal["goal_id"])
-            goal["critique"] = crit.get("critique")
-            if crit.get("downgraded_to_exploring"):
-                goal["status"] = "exploring"
-            if crit.get("alternative_node"):
-                goal["suggested_alternative"] = crit["alternative_node"]
-        except Exception:
-            pass
-    return goal
 
 
 @_safe
