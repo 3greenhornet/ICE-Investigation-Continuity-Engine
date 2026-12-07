@@ -277,16 +277,20 @@ async def record_llm_call(
             tokens_in = _estimate_tokens(prompt_text)
         if tokens_out is None:
             tokens_out = _estimate_tokens(response_text or "")
+        from case_engine.model_registry import canonicalize
+
+        canonical = canonicalize(model)
         async with pool.acquire() as conn:
             await conn.execute(
                 """
                 INSERT INTO llm_ledger (
                     ledger_id, case_id, operation, role, prompt_id,
                     prompt_version, model, request_hash, response_hash,
-                    tokens_in, tokens_out, latency_ms, success, error
+                    tokens_in, tokens_out, latency_ms, success, error,
+                    canonical_model, model_registered
                 ) VALUES (
                     $1, $2, $3, $4, $5, $6, $7, $8, $9,
-                    $10, $11, $12, $13, $14
+                    $10, $11, $12, $13, $14, $15, $16
                 )
                 """,
                 f"led_{uuid.uuid4().hex[:12]}",
@@ -303,6 +307,8 @@ async def record_llm_call(
                 float(latency_ms),
                 bool(success),
                 error,
+                canonical.name,
+                canonical.registered,
             )
     except Exception as exc:  # never break the caller
         logger.debug("llm_ledger write failed: %s", exc)

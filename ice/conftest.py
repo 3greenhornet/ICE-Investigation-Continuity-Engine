@@ -92,6 +92,8 @@ _ICE_MIGRATIONS_IDEMPOTENT = [
     "db/migrations/026_agent_provenance.sql",
     "db/migrations/027_case_questions.sql",
     "db/migrations/028_centralisation.sql",
+    "db/migrations/029_event_hash_chain.sql",
+    "db/migrations/030_llm_registry_columns.sql",
 ]
 _schema_ready = False
 
@@ -262,6 +264,10 @@ async def db_pool(request):
         init=register_vector,
     )
     db.connection._pool = pool
+    try:
+        db.connection._pool_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        db.connection._pool_loop = None
 
     async with pool.acquire() as conn:
         await conn.execute("CREATE EXTENSION IF NOT EXISTS vector;")
@@ -288,6 +294,7 @@ async def db_pool(request):
     yield pool
 
     db.connection._pool = None
+    db.connection._pool_loop = None
     await pool.close()
 
 

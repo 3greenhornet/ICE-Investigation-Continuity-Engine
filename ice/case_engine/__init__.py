@@ -209,25 +209,48 @@ async def _emit_event(
         # (seen live: an abandoned and a retried maturity sync on one case).
         # Transaction-scoped, so it is released at commit/rollback.
         await connection.execute("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", case_id)
-        next_seq = await connection.fetchval(
-            "SELECT COALESCE(MAX(event_seq), 0) + 1 FROM case_events "
-            "WHERE case_id = $1",
+        prev = await connection.fetchrow(
+            """
+            SELECT event_seq, hash FROM case_events
+            WHERE case_id = $1
+            ORDER BY event_seq DESC LIMIT 1
+            """,
             case_id,
         )
+        next_seq = (prev["event_seq"] + 1) if prev else 1
+        prev_hash = prev["hash"] if prev else None
+        event_id = str(uuid.uuid4())
+        payload_json = json.dumps(
+            payload, sort_keys=True, separators=(",", ":"), default=str
+        )
+        import hashlib as _hashlib
+
+        digest = _hashlib.sha256(
+            "|".join([
+                prev_hash or "",
+                case_id,
+                event_type,
+                str(next_seq),
+                payload_json,
+            ]).encode("utf-8")
+        ).hexdigest()
         await connection.execute(
             """
             INSERT INTO case_events (
                 event_id, case_id, event_type, event_seq,
-                conversation_turn, wall_clock_time, payload
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+                conversation_turn, wall_clock_time, payload,
+                prev_hash, hash
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9)
             """,
-            str(uuid.uuid4()),
+            event_id,
             case_id,
             event_type,
             next_seq,
             conversation_turn,
             datetime.now(timezone.utc),
-            json.dumps(payload, default=str),
+            payload_json,
+            prev_hash,
+            digest,
         )
 
     if conn is not None:

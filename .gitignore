@@ -18,8 +18,9 @@ __pycache__/
 *.db
 *.db-shm
 *.db-wal
-ice/data/
-data/
+ice/data/*
+!ice/data/models.json
+research-library/data/
 
 .DS_Store
 Thumbs.db

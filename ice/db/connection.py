@@ -1,4 +1,5 @@
 # hari/db/connection.py
+import asyncio
 import logging
 import os
 import asyncpg
@@ -6,6 +7,7 @@ from typing import Optional
 from pgvector.asyncpg import register_vector
 
 _pool: Optional[asyncpg.Pool] = None
+_pool_loop: Optional["asyncio.AbstractEventLoop"] = None
 
 # logging instead of emoji print(): print() of non-cp1252 characters raises
 # UnicodeEncodeError on Windows when stdout is a pipe/file, which aborted
@@ -84,9 +86,27 @@ async def init_db():
 
 
 async def get_pool() -> Optional[asyncpg.Pool]:
-    global _pool
+    global _pool, _pool_loop
+    try:
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+    if (
+        _pool is not None
+        and _pool_loop is not None
+        and current_loop is not None
+        and _pool_loop is not current_loop
+    ):
+        logger.warning(
+            "Discarding DB pool bound to a different event loop "
+            "(pool loop %s, current %s); recreating on the current loop",
+            id(_pool_loop), id(current_loop),
+        )
+        _pool = None
+        _pool_loop = None
     if _pool is None:
         await init_db()
+        _pool_loop = current_loop
     return _pool
 
 

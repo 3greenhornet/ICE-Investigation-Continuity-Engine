@@ -92,6 +92,7 @@ async def test_consult_repointel_creates_cited_insight_and_changes_next_step(mon
         return SimpleNamespace(action_id="act_new")
 
     monkeypatch.setattr("case_engine.evidence._create_source", fake_source)
+    monkeypatch.setattr("case_engine.evidence._get_or_create_source", fake_source)
     monkeypatch.setattr("case_engine.evidence.ingest_evidence", fake_ingest)
     monkeypatch.setattr("case_engine.claim.create_claim", fake_claim)
     monkeypatch.setattr("case_engine.information_gap.create_gap", fake_gap)
@@ -142,6 +143,7 @@ async def test_record_agent_note_and_briefing_and_routes(monkeypatch):
         return SimpleNamespace(gap_id="gap_help")
 
     monkeypatch.setattr("case_engine.evidence._create_source", fake_source)
+    monkeypatch.setattr("case_engine.evidence._get_or_create_source", fake_source)
     monkeypatch.setattr("case_engine.evidence.ingest_evidence", fake_ingest)
     monkeypatch.setattr("case_engine.claim.create_claim", fake_claim)
     monkeypatch.setattr("case_engine.information_gap.create_gap", fake_gap)

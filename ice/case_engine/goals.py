@@ -1888,6 +1888,40 @@ async def critique_goal(
     ]
     det = _check_goal_deterministic_risks(goal["statement"], existing)
 
+    try:
+        from case_engine.common_sense import cross_case_conflicts
+
+        pool_x = await get_pool()
+        if pool_x is not None:
+            async with pool_x.acquire() as conn_x:
+                other_rows = await conn_x.fetch(
+                    """
+                    SELECT g.statement, g.kind, g.status, g.case_id
+                    FROM project_goals g
+                    JOIN cases c ON c.case_id = g.case_id
+                    WHERE g.case_id <> $1
+                      AND c.status = 'open'
+                      AND c.title NOT LIKE 'card2:%'
+                      AND c.title NOT LIKE 'Card:%'
+                      AND c.title NOT LIKE 'E1:%'
+                      AND c.title NOT LIKE 'RepoIntel: smoke-%'
+                      AND c.case_id NOT LIKE 'card_%'
+                      AND g.kind IN ('constraint', 'decision', 'requirement')
+                      AND g.status NOT IN ('superseded', 'abandoned', 'satisfied')
+                    ORDER BY g.created_at DESC
+                    LIMIT 200
+                    """,
+                    case_id,
+                )
+            xconf = cross_case_conflicts(
+                goal["statement"],
+                [dict(r) for r in other_rows],
+            )
+            if xconf:
+                det["conflicts"].extend(xconf)
+    except Exception:
+        pass
+
     constraints_txt = "\n".join(
         f"- [{g['kind']}] {g['statement'][:180]}"
         for g in existing
@@ -2058,6 +2092,16 @@ async def critique_goal(
         },
     )
 
+    verification_question_id = None
+    try:
+        from case_engine.common_sense import raise_goal_critique_questions
+
+        raised = await raise_goal_critique_questions(goal, case_id)
+        if raised:
+            verification_question_id = raised[0]
+    except Exception:
+        pass
+
     return {
         "goal_id": goal_id,
         "verdict": verdict,
@@ -2065,6 +2109,7 @@ async def critique_goal(
         "critique": critique_record,
         "risk_node": risk_node,
         "alternative_node": alt_node,
+        "verification_question_id": verification_question_id,
     }
 
 

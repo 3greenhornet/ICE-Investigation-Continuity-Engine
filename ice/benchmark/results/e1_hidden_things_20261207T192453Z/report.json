@@ -1,0 +1,111 @@
+{
+  "ran_at": "2026-12-07T19:24:53.761219+00:00",
+  "results": [
+    {
+      "id": "D1_drives_created_at",
+      "kind": "defect",
+      "fix_commit": "a74eca8",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "drives created_at UndefinedColumnError"
+    },
+    {
+      "id": "D2_outcome_ledger_jsonb_string",
+      "kind": "defect",
+      "fix_commit": "a74eca8",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "JSONB metadata as string, memory paths no-op"
+    },
+    {
+      "id": "D3_candidates_cut_at_50",
+      "kind": "defect",
+      "fix_commit": "ce84158",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "candidate list truncated, true partner missing"
+    },
+    {
+      "id": "D4_pool_loop_crash",
+      "kind": "defect",
+      "fix_commit": "HEAD",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "pool bound to a dead event loop"
+    },
+    {
+      "id": "D5_mcp_startup_timeout",
+      "kind": "defect",
+      "fix_commit": "eecb1ec",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "eager import, initialize times out"
+    },
+    {
+      "id": "D6_nli_cap_hid_planted_pair",
+      "kind": "defect",
+      "fix_commit": "eecb1ec",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": true
+      },
+      "detail": "top-24 cap hid the planted pair"
+    },
+    {
+      "id": "C1_clean_docs_commit",
+      "kind": "clean",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": false
+      },
+      "detail": "clean control: no contradiction may fire"
+    },
+    {
+      "id": "C2_clean_feature_commit",
+      "kind": "clean",
+      "pass": true,
+      "metrics": {
+        "candidate_paired": true,
+        "contradiction_confirmed": false
+      },
+      "detail": "clean control: no contradiction may fire"
+    },
+    {
+      "id": "C3_misleading_false_failure",
+      "kind": "misleading",
+      "pass": true,
+      "metrics": {
+        "conflict_flagged": true,
+        "false_claim_extra_support": false,
+        "true_claim_supported": true
+      },
+      "detail": "misleading control: conflict flagged, false side unsupported, true side carries the evidence"
+    }
+  ],
+  "summary": {
+    "defects_total": 6,
+    "defects_detected": 6,
+    "detection_rate": 1.0,
+    "clean_controls": 2,
+    "false_positives": 0,
+    "misleading_control_pass": true,
+    "limitation": "evidence is planted (fix diff + observed report); discovery-based E1 needs the live RepoIntel port"
+  }
+}

@@ -452,7 +452,11 @@ def next_questions_for_briefing(questions: list[dict], limit: int = 5) -> list[d
     Open questions only, EV-ranked, deduped, routed; a 'high' urgency
     question always outranks. Respects §5.5's economy of presence: the
     briefing is a digest, not the whole queue.
+
+    Common-sense bank Q9 (PR-4): age-decayed effective EV.
     """
+    from case_engine.common_sense import effective_ev
+
     open_qs = [q for q in questions if q.get("status") in OPEN_STATUSES]
     ranked = sorted(
         open_qs,
@@ -463,11 +467,11 @@ def next_questions_for_briefing(questions: list[dict], limit: int = 5) -> list[d
         ),
         reverse=False,
     )
-    # urgency-first, then EV: sort by (urgency rank asc, ev desc)
+    # urgency-first, then effective EV: sort by (urgency rank asc, ev desc)
     urg_rank = {"high": 0, "normal": 1, "low": 2}
     ranked = sorted(
         ranked,
-        key=lambda q: (urg_rank.get(q.get("urgency"), 1), -(q.get("expected_value") or 0.0)),
+        key=lambda q: (urg_rank.get(q.get("urgency"), 1), -effective_ev(q)),
     )
     out = []
     for q in ranked[: int(limit)]:
@@ -479,6 +483,7 @@ def next_questions_for_briefing(questions: list[dict], limit: int = 5) -> list[d
             "routing_hint": route_question(q.get("recipient") or "user",
                                            q.get("answerability") or "user"),
             "expected_value": q.get("expected_value"),
+            "effective_ev": round(effective_ev(q), 4),
             "urgency": q.get("urgency"),
             "status": q.get("status"),
             "created_by": q.get("created_by"),

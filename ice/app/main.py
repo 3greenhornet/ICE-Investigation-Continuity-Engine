@@ -74,6 +74,26 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+import secrets as _secrets
+import starlette.requests as _starlette_requests
+import starlette.responses as _starlette_responses
+
+
+@app.middleware("http")
+async def _require_api_token(request: _starlette_requests.Request, call_next):
+    api_token = os.getenv("ICE_API_TOKEN", "").strip()
+    if api_token and request.url.path.startswith("/api/"):
+        is_health = request.url.path.rstrip("/").endswith("/health")
+        auth = request.headers.get("authorization") or ""
+        expected = f"Bearer {api_token}"
+        token_ok = _secrets.compare_digest(auth, expected)
+        if not (token_ok or is_health):
+            return _starlette_responses.JSONResponse(
+                {"detail": "unauthenticated: provide 'Authorization: Bearer <token>'"},
+                status_code=401,
+            )
+    return await call_next(request)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8501").split(","),

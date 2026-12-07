@@ -801,6 +801,17 @@ async def _step_traced(case_ids, focus, autonomy, explore, run_trace) -> dict:
     if others:
         run_trace.note("Also considered: " + "; ".join(f"{_plain(x['ks'].name)} on “{x['case'].title}”" for x in others))
     s, ks, mem = c["case"], c["ks"], state["cases"][c["case"].case_id]
+    try:
+        if LLM_BUDGET_PER_DAY > 0 and llm_left is not None:
+            used_frac = 1.0 - (llm_left / float(LLM_BUDGET_PER_DAY))
+            if used_frac >= 0.8:
+                from case_engine.common_sense import raise_budget_tradeoff_question
+
+                await raise_budget_tradeoff_question(
+                    s.case_id, used_frac, next_step=ks.name
+                )
+    except Exception:
+        pass
     t0, started = time.monotonic(), datetime.now(timezone.utc)
     _LIVE["running"] = {"at": started.isoformat(timespec="seconds"), "case": s.case_id, "title": s.title,
                         "mechanism": ks.name, "why": c["why"]}

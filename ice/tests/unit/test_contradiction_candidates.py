@@ -269,6 +269,11 @@ async def test_table_rows_with_repeated_timestamps_get_separate_series_scopes(mo
 
     monkeypatch.setattr(claim_mod, "create_claim", fake_create_claim)
     monkeypatch.setattr(claim_mod, "get_pool", AsyncMock(return_value=SimpleNamespace(acquire=lambda: _Acq())))
+
+    async def _no_emit(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(claim_mod, "_emit_event", _no_emit)
     ev = SimpleNamespace(case_id="case_t", evidence_id="ev_t")
     await claim_mod._extract_claims_from_table(ev, claim_mod._parse_table(csv_text))
     series = [m["scope"]["series"] for m in made]

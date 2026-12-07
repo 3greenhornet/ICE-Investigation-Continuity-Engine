@@ -549,6 +549,11 @@ async def ingest_evidence(
     content_sha256 = hashlib.sha256(norm.encode("utf-8")).hexdigest()
     merged_meta = dict(metadata or {})
     merged_meta.setdefault("content_sha256", content_sha256)
+    from case_engine.injection_filter import classify_injection_risk
+    injection = classify_injection_risk(content or "")
+    if injection.risk != "none":
+        merged_meta["injection_risk"] = injection.risk
+        merged_meta["injection_findings"] = [f["class"] for f in injection.findings]
 
     if coalesce:
         existing_ev = None
@@ -735,6 +740,31 @@ async def get_active_evidence(case_id: str, limit: int = 1000) -> list[Evidence]
             """,
             case_id,
             limit,
+        )
+    return [_row_to_evidence(row) for row in rows]
+
+
+async def get_evidence_as_of(
+    case_id: str,
+    as_of: datetime,
+    limit: int = 1000,
+) -> list[Evidence]:
+    """Bitemporal read (PR-5): return active evidence whose validity interval covers as_of."""
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("Cannot list evidence: no DB pool")
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT * FROM evidence
+            WHERE case_id = $1
+              AND status = 'ACTIVE'
+              AND (valid_from IS NULL OR valid_from <= $2)
+              AND (valid_until IS NULL OR valid_until > $2)
+            ORDER BY recorded_at DESC
+            LIMIT $3
+            """,
+            case_id, as_of, limit,
         )
     return [_row_to_evidence(row) for row in rows]
 

@@ -22,6 +22,7 @@ ANGLES: tuple[str, ...] = (
     "counter_prediction",
     "code_reality",
     "stale_or_gap",
+    "outcome_flatline",
 )
 
 BANDIT_PATH = Path(
@@ -51,6 +52,11 @@ def build_probe_doubt(
         "counter_prediction": f"If '{target}' is false, what active contradiction or counter-prediction remains untested?{gap_hint}",
         "code_reality": f"Does the indexed codebase actually match '{target}', or are there scoped critical findings against it?{gap_hint}",
         "stale_or_gap": f"Has the codebase moved past the commit where '{target}' was grounded?{gap_hint}",
+        "outcome_flatline": (
+            "Which mechanism has run most often lately with every measured "
+            "outcome 'neutral' — and is it doing anything? (measure, then "
+            "keep or remove)"
+        ),
     }
     doubt = templates.get(angle, f"Verify '{target}' against external state.{gap_hint}")
     if recent_doubts and doubt in recent_doubts:

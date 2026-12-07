@@ -225,6 +225,48 @@ async def create_action(
             "autonomy_level": AUTONOMY_LEVEL,
         })
 
+    # Common-sense bank Q1 (PR-4): an IRREVERSIBLE / EXTERNAL_SIDE_EFFECT
+    # proposal must ASK who authorises the change class and what the
+    # rollback is — a silent approval-class flag is not a question.
+    try:
+        from case_engine.common_sense import raise_authorisation_question
+
+        await raise_authorisation_question(case_id, {
+            "action_id": action_id,
+            "action_type": action_type,
+            "target": target,
+            "approval_class": approval_class,
+            "status": status,
+        })
+    except Exception:
+        pass
+
+    # Common-sense bank Q7 (PR-4): a LAB_PROPOSE action whose text touches
+    # the schema must ask which existing readers break.
+    if action_type == "LAB_PROPOSE":
+        try:
+            from case_engine.common_sense import schema_change_critique
+
+            q7 = schema_change_critique(
+                f"{target or ''}\n{expected_outcome or ''}"
+            )
+            if q7:
+                from case_engine.questions import create_question
+
+                await create_question(
+                    case_id=case_id,
+                    question=q7["question"],
+                    reason=q7["reason"],
+                    recipient=q7["recipient"],
+                    answerability=q7["answerability"],
+                    urgency=q7["urgency"],
+                    expected_value=q7["expected_value"],
+                    trigger=q7["trigger"],
+                    created_by="ice",
+                )
+        except Exception:
+            pass
+
     return await get_action(action_id)
 
 

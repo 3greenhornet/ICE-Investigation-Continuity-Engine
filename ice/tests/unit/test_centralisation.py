@@ -365,3 +365,62 @@ def test_close_readiness_shape():
             "active_contradictions", "open_predictions", "active_threads"}
     blocking_keys = {"pending_actions", "open_gaps", "open_questions", "active_contradictions"}
     assert blocking_keys < keys  # predictions/threads age out, never block
+
+
+# ---------------------------------------------------------------------------
+# 2026-12-08 regression: asyncpg JSONB metadata rows must decode to dicts
+# ---------------------------------------------------------------------------
+
+def test_decode_metadata_handles_raw_jsonb_strings():
+    """asyncpg returns JSONB as a raw string when no codec is registered;
+    _decode_metadata must yield dicts cleanly so downstream .get() calls
+    never raise AttributeError."""
+    from case_engine.outcome_ledger import _decode_metadata
+
+    assert _decode_metadata('{"question": "What problem is the project solving?"}') == {
+        "question": "What problem is the project solving?"
+    }
+    assert _decode_metadata({"a": 1}) == {"a": 1}
+    assert _decode_metadata("") == {}
+    assert _decode_metadata("not json") == {}
+    assert _decode_metadata(None) == {}
+    assert _decode_metadata("42") == {}
+
+
+@pytest.mark.asyncio
+async def test_read_outcomes_pg_decodes_jsonb_string_and_ts(monkeypatch):
+    """read_outcomes_pg must convert asyncpg datetime ts and raw JSONB string metadata."""
+    from datetime import datetime, timezone
+    from unittest.mock import AsyncMock
+
+    from case_engine import outcome_ledger
+    import db.connection as db_conn
+
+    ts = datetime(2026, 12, 8, 12, 0, 0, tzinfo=timezone.utc)
+    fake_pool = AsyncMock()
+    fake_pool.fetch = AsyncMock(return_value=[
+        {
+            "ledger_id": "ol_1",
+            "ts": ts,
+            "mechanism": "question_queue",
+            "case_id": "case_x",
+            "target_key": "q1",
+            "outcome": "hurt",
+            "delta": -1.0,
+            "cost": 0.0,
+            "judged_by": "human",
+            "need": None,
+            "source": None,
+            "source_version": None,
+            "result_ref": None,
+            "insight_ref": None,
+            "action_ref": None,
+            "metadata": '{"question": "What problem?"}',
+        }
+    ])
+    monkeypatch.setattr(db_conn, "get_pool", AsyncMock(return_value=fake_pool))
+    rows = await outcome_ledger.read_outcomes_pg(mechanism="question_queue", case_id="case_x")
+    assert len(rows) == 1
+    assert isinstance(rows[0]["metadata"], dict)
+    assert rows[0]["metadata"]["question"] == "What problem?"
+    assert rows[0]["ts"] == "2026-12-08T12:00:00+00:00"

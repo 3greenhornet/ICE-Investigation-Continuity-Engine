@@ -243,7 +243,37 @@ async def consult_repointel_for_need(
                 logger.debug("maturity check skipped during consultation: %s", exc)
         return rid, freshness, hits, matched_files, findings, maturity_assessment
 
-    rid, freshness, hits, matched_files, findings, maturity_assessment = await asyncio.to_thread(_read_repointel)
+    try:
+        rid, freshness, hits, matched_files, findings, maturity_assessment = await asyncio.to_thread(_read_repointel)
+    except Exception as exc:
+        logger.warning(
+            "RepoIntel unreachable mid-consult for case %s: %s",
+            case_id, str(exc)[:160],
+        )
+        try:
+            from case_engine.request_queue import enqueue_request
+
+            await enqueue_request(
+                kind="help_wanted",
+                title=f"Retry RepoIntel consult: {need.get('statement', '')[:120]}",
+                detail=(
+                    "RepoIntel became unreachable mid-consult "
+                    f"({type(exc).__name__}: {str(exc)[:140]}). The ask "
+                    "failed honestly; retry when the service is back."
+                ),
+                case_id=case_id,
+                urgency="normal",
+                requested_by="ice",
+            )
+        except Exception:
+            logger.debug("request-queue record of failed consult skipped", exc_info=True)
+        return {
+            "status": "repointel_unreachable",
+            "verdict": "insufficient_code_evidence",
+            "case_id": case_id,
+            "need": need,
+            "reason": f"RepoIntel unreachable mid-consult: {type(exc).__name__}",
+        }
 
     raw_summary = (
         f"[RepoIntel consultation] need={need['need_type']} | target={need['statement'][:200]}\n"
@@ -587,6 +617,33 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
 
         queued = await list_questions(case_id, limit=50)
         open_questions = next_questions_for_briefing(queued, limit=5)
+        try:
+            from case_engine.common_sense import briefing_common_sense_questions
+
+            def _norm_q(t: str) -> str:
+                return re.sub(r"\s+", " ", (t or "").strip().lower())
+
+            already = {_norm_q(q.get("question")) for q in open_questions}
+            for extra in await briefing_common_sense_questions(case_id):
+                if _norm_q(extra["question"]) in already:
+                    continue
+                already.add(_norm_q(extra["question"]))
+                open_questions.append({
+                    "question_id": None,
+                    "question": extra["question"][:240],
+                    "why": extra["reason"][:200],
+                    "recipient": extra["recipient"],
+                    "routing_hint": "ask an agent to investigate the code",
+                    "expected_value": extra.get("expected_value"),
+                    "urgency": extra.get("urgency"),
+                    "status": "raised_by_briefing",
+                    "created_by": "ice",
+                    "asked_at": None,
+                    "common_sense_kind": extra.get("kind"),
+                })
+            open_questions = open_questions[:5]
+        except Exception:
+            pass
     except Exception:
         queued = []
     queued_norm = {

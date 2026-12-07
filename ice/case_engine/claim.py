@@ -545,10 +545,11 @@ async def extract_claims(evidence_id: str) -> list[Claim]:
     # lives in case_engine.prompts (id "claim_extraction", v1, text
     # preserved verbatim); every LLM call records the prompt id/version in
     # the llm_ledger and runs on the EXTRACTOR role chain when configured.
+    from case_engine.injection_filter import sanitize_for_prompt
     from case_engine.prompts import render as render_prompt
     _pid, _pver, prompt = render_prompt(
         "claim_extraction",
-        evidence_content=evidence.content,
+        evidence_content=sanitize_for_prompt(evidence.content),
         evidence_type=evidence.evidence_type,
         case_objective=case_objective,
     )

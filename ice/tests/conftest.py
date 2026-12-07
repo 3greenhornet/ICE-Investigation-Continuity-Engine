@@ -120,3 +120,23 @@ def _install_optional_dependency_stubs() -> None:
 
 
 _install_optional_dependency_stubs()
+
+import pytest as _pytest
+
+from db import connection as _db_connection
+
+
+@_pytest.fixture(autouse=True)
+def _drop_stale_ambient_db_pool():
+    if _db_connection._pool is not None:
+        _db_connection._pool = None
+        _db_connection._pool_loop = None
+    yield
+    if _db_connection._pool is not None:
+        pool = _db_connection._pool
+        _db_connection._pool = None
+        _db_connection._pool_loop = None
+        try:
+            pool.terminate()
+        except Exception:
+            pass

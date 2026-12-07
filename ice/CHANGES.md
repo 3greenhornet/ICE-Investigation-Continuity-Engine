@@ -9,6 +9,17 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## PR-0..PR-5 Hardening, Common-Sense Bank, Stress & Measurement Cards Synthesis (2026-12-08)
+
+Synthesised and integrated PR-0 through PR-5 from `C:\claude.env\ICE-FINAL-REPO` on top of `cae7a0a` without regressing `knowledge_cards`, coalesced sources/evidence, `outcome_ledger` decoding/dedupe, or benchmark isolation:
+
+- **DB Pool & Conformance Guards (`PR-0`)**: Added `_pool_loop` guard in `db/connection.py` + `ice/conftest.py` so changed/closed asyncio event loops rebuild cleanly; ported `tests/unit/_schema_guard.py`, `test_schema_conformance_guards.py`, `test_drives_schema_conformance.py` (patched SQL `--` comment stripping), `test_orphan_module_decisions.py`, and PG JSONB decoding regression in `test_centralisation.py`.
+- **Hardening & Tamper-Evidence (`PR-5`)**: Applied migrations `029_event_hash_chain.sql` and `030_llm_registry_columns.sql` to `ice_cognitive` & `ice_eval`; wired optional `ICE_API_TOKEN` middleware (`app/main.py`), SHA-256 `prev_hash`/`hash` chaining (`case_engine/__init__.py`), deterministic prompt-injection scanner & `get_evidence_as_of` (`injection_filter.py`, `evidence.py`, `claim.py`), `canonical_model`/`model_registered` tracking (`model_registry.py`, `llm.py`, `ice/data/models.json` unignored in `.gitignore` and populated with workspace free-tier + local models), and `retention.py` + `scripts/verify_event_chains.py` (`131/131` valid on `ice_eval`, `20/20` on `ice_cognitive`).
+- **Common-Sense Question Bank & Chaos Resilience (`PR-4`, `PR-2`)**: Added `case_engine/common_sense.py` (Q1–Q9) and wired Q1/Q7 (`action.py`), Q2/Q3 (`goals.py` with synthetic/benchmark cross-case exclusion), Q4/Q6 (`collaboration.py` + 72h `DRIFT_MIN_GAP_HOURS` floor in `common_sense.py`), Q5 (`self_exam.py`), Q8 (`autopilot.py`), Q9 (`questions.py`), plus ST2 `enqueue_request` fallback on mid-consult RepoIntel failure. Ported ST1–ST8 stress suite (`ice/pytest.ini` `stress` marker; patched `proc.kill()` in `test_st3_st7_db_death.py` for Windows).
+- **Measurement & Referee Harnesses (`PR-1`, `PR-3`)**: Ported `benchmark/unknown_cards.py`, `benchmark/e0_head_to_head.py`, `benchmark/e1_hidden_things.py` (mapped `D1`/`D2` to `a74eca8` with diff fallback), `scripts/dogfood_pr3.py`, `test_measurement_cards.py`, `test_direct_module_coverage.py`, and `test_seven_links_quality.py`, adding `_guard_eval_db` so benchmark/dogfood scripts refuse `ice_cognitive` unless `--allow-live` is passed. Fixed `tests/unit/test_collaboration.py` to mock `_get_or_create_source`.
+
+---
+
 ## Merge review of the centralisation pass (2026-12-07, merged into main)
 
 The centralisation pass below (8890a60, 6912a2f) was built in a separate

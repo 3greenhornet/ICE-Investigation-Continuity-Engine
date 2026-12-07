@@ -309,6 +309,14 @@ async def test_reconcile_semantic_layer_catches_vocabulary_drift(db_pool):
     cannot reach it."""
     from case_engine.goals import reconcile_goals
 
+    try:
+        from engine.memory import embed_local_sync
+        _have_embedder = bool(embed_local_sync(["ping"]))
+    except Exception:
+        _have_embedder = False
+    if not _have_embedder:
+        pytest.skip("local bge embedder unavailable — semantic layer is keyword-only by design")
+
     case = await _new_case()
     g = await create_goal(
         case.case_id,
@@ -343,6 +351,14 @@ async def test_reconcile_semantic_layer_does_not_overlink_unrelated(db_pool):
     latency goal, on either coverage path (measured cosine 0.549 <
     0.55)."""
     from case_engine.goals import reconcile_goals
+
+    try:
+        from engine.memory import embed_local_sync
+        _have_embedder = bool(embed_local_sync(["ping"]))
+    except Exception:
+        _have_embedder = False
+    if not _have_embedder:
+        pytest.skip("local bge embedder unavailable — semantic layer is keyword-only by design")
 
     case = await _new_case()
     g = await create_goal(
