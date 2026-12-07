@@ -122,3 +122,39 @@ def test_creation_critique_llm_gate_defaults_to_proposals(monkeypatch):
     monkeypatch.delenv("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", raising=False)
     assert creation_critique_uses_llm("mandatory") is True
     assert creation_critique_uses_llm("advisory") is False
+
+
+@_pytest.mark.unit
+@_pytest.mark.parametrize(
+    "actor,verdict,level,allowed",
+    [
+        ("user", "risky", 0, True),        # the user may always decide
+        ("claude", "sound", 0, True),      # trusted agent, any dial
+        ("claude", "risky", 10, False),    # never past a flagged critique
+        ("claude", None, 10, False),
+        ("ice", "sound", 2, False),
+        ("ice", "sound", 3, True),
+        ("autopilot", "sound", 3, True),
+        ("copilot", "sound", 4, False),
+        ("copilot", "sound", 5, True),
+        ("ice", "needs_refinement", 10, False),
+    ],
+)
+def test_activation_policy(monkeypatch, actor, verdict, level, allowed):
+    from case_engine.goals import activation_policy
+
+    monkeypatch.delenv("ICE_TRUSTED_AGENTS", raising=False)
+    monkeypatch.delenv("ICE_SELF_ACTIVATE_LEVEL", raising=False)
+    monkeypatch.delenv("ICE_AGENT_ACTIVATE_LEVEL", raising=False)
+    ok, basis = activation_policy(actor, verdict, autonomy_level=level)
+    assert ok is allowed and basis
+
+
+@_pytest.mark.unit
+def test_trusted_agents_configurable(monkeypatch):
+    from case_engine.goals import activation_policy
+
+    monkeypatch.setenv("ICE_TRUSTED_AGENTS", "claude, antigravity")
+    assert activation_policy("antigravity", "sound", autonomy_level=0)[0] is True
+    monkeypatch.setenv("ICE_TRUSTED_AGENTS", "")
+    assert activation_policy("claude", "sound", autonomy_level=0)[0] is False

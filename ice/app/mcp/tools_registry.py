@@ -113,6 +113,14 @@ async def list_cases(
 # 2. GOALS & EVOLVING PROJECT MODEL (ICE Superpower)
 # ======================================================================
 
+def _mcp_agent() -> str:
+    """Identity recorded for writes made through this MCP server."""
+    # Every MCP caller is an agent; ICE_MCP_AGENT names it (the workspace
+    # .mcp.json sets 'claude'). Never defaults to 'user': an agent must not
+    # pose as the developer (agent provenance, 2026-12-07).
+    return (os.getenv("ICE_MCP_AGENT", "agent") or "agent").strip().lower()
+
+
 @_safe
 async def ice_create_goal(
     case_id: Optional[str] = None,
@@ -127,7 +135,7 @@ async def ice_create_goal(
     target_date: Optional[str] = None,
     skip_critique: bool = False,
     repo: Optional[str] = None,
-    creator: str = "agent",
+    creator: Optional[str] = None,
     info_source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Record an intent node in the Evolving Project Model (auto-resolves case_id if omitted).
@@ -168,9 +176,32 @@ async def ice_create_goal(
         success_criteria=success_criteria,
         tags=tags,
         target_date=target_date,
-        creator=creator,
+        creator=creator or _mcp_agent(),
         info_source=info_source,
         critique="skip" if skip_critique else "auto",
+    )
+
+
+@_safe
+async def ice_set_goal_status(
+    goal_id: str,
+    status: str,
+    note: str = "",
+    decided_by: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Change a goal's status (exploring / active / satisfied / abandoned).
+
+    Recorded as decided by this MCP caller (ICE_MCP_AGENT, e.g. 'claude'),
+    never as the user. Activating a machine-proposed goal follows
+    case_engine.goals.activation_policy: trusted agents (ICE_TRUSTED_AGENTS)
+    may activate goals whose critique is 'sound'; other agents need a higher
+    autonomy dial; risky/conflicting goals always wait for the user. The
+    refusal message says why.
+    """
+    from case_engine.goals import set_goal_status
+
+    return await set_goal_status(
+        goal_id, status, decided_by=decided_by or _mcp_agent(), note=note,
     )
 
 
@@ -1258,7 +1289,7 @@ async def ice_raise_question(
     consequence: Optional[str] = None,
     evidence: Optional[List[Dict[str, Any]]] = None,
     repo: Optional[str] = None,
-    created_by: str = "agent",
+    created_by: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Raise a question in the case's delivery queue (agents pass created_by='<their identity>').
 
@@ -1284,7 +1315,7 @@ async def ice_raise_question(
         answerability=answerability,
         expected_value=expected_value,
         urgency=urgency,
-        created_by=created_by,
+        created_by=created_by or _mcp_agent(),
     )
 
 
@@ -1312,7 +1343,7 @@ async def ice_list_open_questions(
 async def ice_answer_question(
     question_id: str,
     answer: str,
-    answered_by: str = "agent",
+    answered_by: Optional[str] = None,
     evidence_id: Optional[str] = None,
     answer_evidence: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
@@ -1322,7 +1353,7 @@ async def ice_answer_question(
     return await answer_question(
         question_id,
         answer=answer,
-        answered_by=answered_by,
+        answered_by=answered_by or _mcp_agent(),
         answer_evidence=answer_evidence,
         evidence_id=evidence_id,
     )
@@ -1334,7 +1365,7 @@ async def ice_resolve_question(
     resolution: str = "resolved",
     outcome: Optional[str] = None,
     outcome_note: str = "",
-    decided_by: str = "user",
+    decided_by: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Close a question (resolved/deferred/dismissed); outcome (helped/neutral/hurt) feeds shared learning."""
     from case_engine.questions import resolve_question
@@ -1344,7 +1375,7 @@ async def ice_resolve_question(
         resolution=resolution,
         outcome=outcome,
         outcome_note=outcome_note,
-        decided_by=decided_by,
+        decided_by=decided_by or _mcp_agent(),
     )
 
 
@@ -1432,6 +1463,7 @@ TOOLS: Dict[str, Dict[str, Any]] = {
 
     # 2. Goals & Project Model
     "ice_create_goal": {"fn": ice_create_goal, "desc": "Record a goal, subgoal, invariant, or constraint with clarity level 1-4"},
+    "ice_set_goal_status": {"fn": ice_set_goal_status, "desc": "Set a goal's status (active/satisfied/abandoned/exploring), attributed to the calling agent"},
     "ice_critique_goal": {"fn": ice_critique_goal, "desc": "Critique a goal for risks/conflicts and propose safer/smarter alternatives"},
     "ice_list_goals": {"fn": ice_list_goals, "desc": "List goals, invariants, and milestones for a case"},
     "ice_revise_goal": {"fn": ice_revise_goal, "desc": "New version of a goal with changed statement/clarity/priority/tags (old one superseded)"},

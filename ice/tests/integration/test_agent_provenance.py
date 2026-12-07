@@ -142,4 +142,83 @@ async def test_supersede_chain_preserves_provenance(db_pool):
     g2 = await revise_goal(g["goal_id"], statement="Improve search ranking with a hybrid index")
     assert g2["creator"] == "claude"          # provenance survives revision
     assert g2["origin"] == "agent_proposal"
-    assert g2["version"] == 2
+    # every status change bumps the version; a trusted agent's sound goal is
+    # self-activated at creation (2026-12-07), so compare, don't hard-code
+    assert g2["version"] > g["version"]
+    assert g2["supersedes"] == g["goal_id"]
+
+
+# --- self-activation policy (2026-12-07, user decision) --------------------
+from case_engine.action import get_autonomy_level, set_autonomy_level  # noqa: E402
+
+
+@pytest.fixture
+def _dial():
+    old = get_autonomy_level()
+    yield set_autonomy_level
+    set_autonomy_level(old)
+
+
+@pytest.mark.asyncio
+async def test_trusted_agent_sound_proposal_self_activates(db_pool, _dial):
+    _dial(0)  # the trusted agent does not need the dial
+    case = await _new_case("Trusted agent activation")
+    g = await create_goal(case.case_id, "Write a short README for the CLI",
+                          kind="milestone", clarity_level=2, creator="claude")
+    assert g["critique"]["verdict"] == "sound"
+    assert g["status"] == "active"
+    assert g["origin"] == "agent_proposal"          # still the agent's proposal
+    assert g["user_accepted_at"] is None            # never poses as user acceptance
+    assert g["critique"]["self_activation"]["actor"] == "claude"
+    # the user can still confirm it, which records the acceptance trail
+    confirmed = await set_goal_status(g["goal_id"], "active", decided_by="user")
+    assert confirmed["origin"] == "developer_confirmed"
+    assert confirmed["user_accepted_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_ice_proposal_self_activates_only_with_the_dial(db_pool, _dial):
+    case = await _new_case("ICE self-activation")
+    _dial(0)
+    low = await create_goal(case.case_id, "Add a changelog entry per release",
+                            kind="requirement", clarity_level=2, origin="ice_proposal")
+    assert low["status"] == "exploring"
+    assert low["critique"]["self_activation"]["allowed"] is False
+    _dial(3)
+    high = await create_goal(case.case_id, "Document the setup steps",
+                             kind="requirement", clarity_level=2, origin="ice_proposal")
+    assert high["status"] == "active"
+    # the earlier one can now be activated by ICE itself, with the reason recorded
+    act = await set_goal_status(low["goal_id"], "active", decided_by="ice")
+    assert act["status"] == "active" and act["user_accepted_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_untrusted_agent_needs_higher_dial(db_pool, _dial):
+    case = await _new_case("Untrusted agent")
+    _dial(3)
+    g = await create_goal(case.case_id, "Add type hints to the config module",
+                          kind="goal", clarity_level=2, creator="copilot")
+    assert g["status"] == "exploring"
+    with pytest.raises(ValueError, match="user decision"):
+        await set_goal_status(g["goal_id"], "active", decided_by="copilot")
+    _dial(5)
+    act = await set_goal_status(g["goal_id"], "active", decided_by="copilot")
+    assert act["status"] == "active"
+
+
+@pytest.mark.asyncio
+async def test_risky_goal_never_self_activates_even_for_trusted(db_pool, _dial):
+    _dial(10)
+    case = await _new_case("Risky stays with the user")
+    await create_goal(case.case_id, "No new external services without approval",
+                      kind="constraint", clarity_level=3, critique="skip")
+    g = await create_goal(
+        case.case_id,
+        "Self-host a monitoring stack with automatic restart on the production server",
+        kind="goal", clarity_level=3, creator="claude",
+    )
+    if g["critique"]["verdict"] != "sound":
+        assert g["status"] == "exploring"
+        with pytest.raises(ValueError, match="user decision"):
+            await set_goal_status(g["goal_id"], "active", decided_by="claude")

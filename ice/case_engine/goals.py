@@ -424,6 +424,27 @@ async def create_goal(
                 "risk_goal_id": (crit.get("risk_node") or {}).get("goal_id"),
                 "alternative_goal_id": (crit.get("alternative_node") or {}).get("goal_id"),
             }
+            # Self-activation at creation (see activation_policy): a sound
+            # machine proposal by a permitted actor becomes active now
+            # instead of waiting for a user click. Vague goals (clarity 1)
+            # stay exploring — they are not commitments yet.
+            if (
+                policy == "mandatory"
+                and result.get("status") == "exploring"
+                and clarity_level > 1
+            ):
+                actor = _activation_actor(creator, origin)
+                allowed, basis = activation_policy(actor, crit.get("verdict"))
+                result["critique"]["self_activation"] = {
+                    "actor": actor, "allowed": allowed, "basis": basis,
+                }
+                if allowed:
+                    activated = await set_goal_status(
+                        goal_id, "active", decided_by=actor,
+                        note="self-activated at creation",
+                    )
+                    activated["critique"] = result["critique"]
+                    result = activated
         except Exception as exc:  # critique must never block creation
             logger.debug("boundary critique skipped: %s", exc)
             result["critique"] = {"policy": policy, "verdict": None,
@@ -737,6 +758,88 @@ async def list_goals(
     return [_row_to_goal(r) for r in rows]
 
 
+# ---------------------------------------------------------------------------
+# Self-activation policy (2026-12-07, user decision: "make that active-target
+# permission for you or me"). Who may turn a machine-proposed goal into an
+# active commitment without a user click:
+#   user                 always (and only the user stamps user_accepted_at /
+#                        promotes origin to developer_confirmed)
+#   trusted agents       ICE_TRUSTED_AGENTS (default "claude") — the agent
+#                        the user works with daily; at any dial level
+#   ICE itself           ("ice", "autopilot") when AUTONOMY_LEVEL >=
+#                        ICE_SELF_ACTIVATE_LEVEL (default 3 = the launcher's)
+#   any other agent      when AUTONOMY_LEVEL >= ICE_AGENT_ACTIVATE_LEVEL (5)
+# In every case the goal must have passed the critique as "sound": a risky,
+# conflicting or needs-refinement goal always waits for the user. Every
+# self-activation is recorded (decided_by + activation_basis in the
+# goal_status_changed event), never stamps user acceptance, and does not
+# count as a "helped" outcome for the proposing mechanism.
+# Identity is the name the caller gives (no authentication in ICE): the
+# trust list is a convenience for honest agents, not a security boundary.
+# ---------------------------------------------------------------------------
+
+_ICE_ACTORS = ("ice", "autopilot", "ice_autopilot")
+
+
+def _int_env(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        return default
+
+
+def _trusted_agents() -> set[str]:
+    raw = os.getenv("ICE_TRUSTED_AGENTS", "claude")
+    return {a.strip().lower() for a in raw.split(",") if a.strip()}
+
+
+def activation_policy(actor: str, verdict: Optional[str],
+                      autonomy_level: Optional[int] = None) -> tuple[bool, str]:
+    """(allowed, basis) for ``actor`` activating a machine-proposed goal."""
+    actor = (actor or "").strip().lower()
+    if actor == "user":
+        return True, "user decision"
+    if verdict != "sound":
+        return False, f"critique verdict is {verdict or 'missing'} (only 'sound' may self-activate)"
+    if autonomy_level is None:
+        from case_engine.action import get_autonomy_level
+        autonomy_level = get_autonomy_level()
+    if actor in _trusted_agents():
+        return True, f"trusted agent {actor!r}, critique sound"
+    if actor in _ICE_ACTORS:
+        need = _int_env("ICE_SELF_ACTIVATE_LEVEL", 3)
+        if autonomy_level >= need:
+            return True, f"ICE self-activation at autonomy {autonomy_level} >= {need}, critique sound"
+        return False, f"ICE self-activation needs autonomy >= {need} (now {autonomy_level})"
+    need = _int_env("ICE_AGENT_ACTIVATE_LEVEL", 5)
+    if autonomy_level >= need:
+        return True, f"agent {actor!r} at autonomy {autonomy_level} >= {need}, critique sound"
+    return False, f"agent {actor!r} needs autonomy >= {need} (now {autonomy_level}) or ICE_TRUSTED_AGENTS"
+
+
+async def _current_critique_verdict(goal: dict) -> Optional[str]:
+    """The goal's recorded critique verdict; deterministic check if none."""
+    crit = (goal.get("metadata") or {}).get("critique") or {}
+    if crit.get("verdict"):
+        return str(crit["verdict"])
+    existing = [
+        g for g in await list_goals(goal["case_id"], include_superseded=False)
+        if g["goal_id"] != goal["goal_id"]
+    ]
+    det = _check_goal_deterministic_risks(goal.get("statement") or "", existing)
+    if det["conflicts"]:
+        return "conflicts"
+    if det["risks"]:
+        return "risky"
+    return "sound"
+
+
+def _activation_actor(creator: str, origin: str) -> str:
+    if creator and creator != "user":
+        return creator
+    return "ice" if origin in ("ice_proposal", "ice_inference") else "user"
+
+
 async def set_goal_status(
     goal_id: str,
     new_status: str,
@@ -760,18 +863,30 @@ async def set_goal_status(
     if new_status not in GOAL_STATUSES:
         raise ValueError(f"Invalid goal status: {new_status}")
     current = await get_goal(goal_id)
-    if current["status"] == new_status:
+    user_confirms_self_activated = (
+        (decided_by or "").strip().lower() == "user"
+        and current["origin"] in ("ice_inference", "ice_proposal", "agent_proposal")
+        and current.get("user_accepted_at") is None
+    )
+    # Same status is a no-op — except a user confirming a goal that an
+    # agent or ICE self-activated: that still records the acceptance trail.
+    if current["status"] == new_status and not user_confirms_self_activated:
         return current
 
     is_machine_proposal = current["origin"] in (
         "ice_inference", "ice_proposal", "agent_proposal"
     )
+    decided_by = (decided_by or "user").strip().lower() or "user"
+    activation_basis: Optional[str] = None
     if is_machine_proposal and new_status == "active" and decided_by != "user":
-        raise ValueError(
-            "a machine-proposed goal (origin in agent_proposal/ice_proposal/"
-            "ice_inference) can only be activated by a user decision "
-            "(decided_by='user') — the enforced goal-ingestion boundary"
-        )
+        verdict = await _current_critique_verdict(current)
+        allowed, activation_basis = activation_policy(decided_by, verdict)
+        if not allowed:
+            raise ValueError(
+                "a machine-proposed goal cannot be activated by "
+                f"{decided_by!r}: {activation_basis} — it needs a user decision "
+                "(decided_by='user')"
+            )
 
     pool = await get_pool()
     if pool is None:
@@ -811,11 +926,17 @@ async def set_goal_status(
                     "user_accepted_at": (
                         user_acceptance.isoformat() if user_acceptance else None
                     ),
+                    # who may self-activate and why (None for user decisions)
+                    "activation_basis": activation_basis,
                 },
                 conn=conn,
             )
 
-    if current["origin"] in ("ice_proposal", "ice_inference", "agent_proposal") and new_status in ("active", "satisfied", "abandoned"):
+    # Learner reward: a machine activating its OWN proposal is not evidence
+    # that the proposal helped (self-confirmation) — only user activations,
+    # and later satisfied/abandoned outcomes, feed the outcome ledger.
+    self_activation = new_status == "active" and decided_by != "user"
+    if (not self_activation) and current["origin"] in ("ice_proposal", "ice_inference", "agent_proposal") and new_status in ("active", "satisfied", "abandoned"):
         try:
             from case_engine.outcome_ledger import record_outcome
             mech = str((current.get("metadata") or {}).get("source") or (

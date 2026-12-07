@@ -10,6 +10,45 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Agents and ICE may activate their own goals (2026-12-07, Claude, on the user's request)
+
+The user's decision: "make that active target permission for you or me". After the merge, only a
+user decision could activate a machine-proposed goal. Before the merge, ICE had activated 30 of its
+own proposals (12 requirements, 9 goals, 5 milestones and others), so the merge had made ICE wait
+for the user.
+
+- **`goals.activation_policy(actor, verdict, autonomy_level)`** decides who may activate a
+  machine-proposed goal.
+  - The user may always activate.
+  - Trusted agents (`ICE_TRUSTED_AGENTS`, default `claude`) may activate at any dial level.
+  - ICE itself (`ice` / `autopilot`) may activate at `AUTONOMY_LEVEL >= ICE_SELF_ACTIVATE_LEVEL`
+    (default 3, the launcher's level).
+  - Any other agent may activate at `>= ICE_AGENT_ACTIVATE_LEVEL` (default 5).
+  - In every case the critique verdict must be `sound`. Risky, conflicting and needs-refinement
+    goals always wait for the user.
+- **At creation:** a sound mandatory-critique proposal by a permitted actor (clarity > 1) is
+  activated at once through `set_goal_status`. The result reports
+  `critique.self_activation {actor, allowed, basis}`.
+- **What a self-activation records and what it never does:**
+  - It is recorded: `decided_by` plus the new `activation_basis` in `goal_status_changed`.
+  - It never stamps `user_accepted_at` and never promotes the origin to `developer_confirmed`.
+  - It does not feed a "helped" outcome to the proposing mechanism, which would be
+    self-confirmation.
+- **A user can still confirm** a self-activated goal. `set_goal_status(..., decided_by="user")` on an
+  already-active machine proposal now records the acceptance instead of being a no-op.
+- **MCP:**
+  - New tool `ice_set_goal_status`.
+  - Writes through MCP (`ice_create_goal`, question tools, status) are attributed to
+    `ICE_MCP_AGENT` (default `agent`), never to `user`.
+  - The workspace `.mcp.json` can set `ICE_MCP_AGENT=claude`; that is the user's choice to make.
+- Identity is the name the caller gives. ICE has no authentication, so the trust list is a
+  convenience for honest agents, not a security boundary.
+- **Tests:** `test_activation_policy` (unit, 10 cases) and `test_trusted_agents_configurable`; four
+  integration tests in `test_agent_provenance.py` (trusted agent, ICE by dial, untrusted agent by
+  dial, risky never). The supersede-chain test now compares versions instead of hard-coding 2.
+
+---
+
 ## Merge review of the other agent's 2026-12-07 passes: four tightenings (2026-12-07, Claude)
 
 The branch `collab/proactive-inquiry` (bundle `d0af3ab`; the two entries below) was merged into
