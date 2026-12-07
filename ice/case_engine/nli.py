@@ -112,3 +112,114 @@ async def classify_claim_against_hypothesis(
     except Exception as exc:
         logger.warning("NLI inference failed: %s", exc)
         return None
+
+# ---------------------------------------------------------------------------
+# Proposed-edge resolution (Part 4 polish, 2026-12-07)
+# ---------------------------------------------------------------------------
+# Closes the documented deviation (doc Part 2 §10.4 option 2 / claim.py
+# EVENT DISCIPLINE note): accept/reject used to be app-route mutations
+# with INFO logs only, because proposed_edge_accepted/rejected were not
+# in the EVENT_TYPES allow-list. They now are, and the whole resolution
+# lives in case_engine (four-plane rule 1: mutations happen only in
+# case_engine), emitting exactly ONE event per resolution.
+
+async def resolve_proposed_edge(edge_id: str, accept: bool) -> dict:
+    """Accept or reject a pending proposed edge.
+
+    Accept  commits the real evidence_graph_edges row (the proposal's
+            confidence becomes the edge weight — the pre-existing route
+            semantics) and marks the proposal accepted.
+    Reject  marks the proposal rejected without touching the graph.
+
+    Either way exactly ONE case_events row is emitted
+    (proposed_edge_accepted / proposed_edge_rejected). The graph edge
+    itself is add_edge, which deliberately emits no event of its own —
+    the RESOLUTION is the user-visible mutation, and it gets the event.
+
+    Returns:
+        {"status": "accepted"|"rejected", "edge_id": ..., "case_id": ...,
+         "graph_edge_id": <str|None>, "relation": <str|None>,
+         "event_type": "proposed_edge_accepted"|"proposed_edge_rejected"}
+
+    Raises:
+        ValueError          when the edge does not exist or is not pending
+                            (the route maps this to 404/400 — the same
+                            semantics the routes had before).
+        DatabaseUnavailableError when no pool exists.
+    """
+    from db.connection import get_pool
+    from case_engine import _emit_event
+    from case_engine.exceptions import DatabaseUnavailableError
+    from case_engine.evidence_graph import add_edge, EdgeRelation
+
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("Cannot resolve proposed edge: no DB pool")
+
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT * FROM proposed_edges WHERE edge_id = $1", edge_id
+        )
+    if row is None:
+        raise ValueError(f"Proposed edge not found: {edge_id}")
+    if row["status"] != "pending":
+        raise ValueError(f"Edge already {row['status']}")
+
+    graph_edge_id: Optional[str] = None
+    if accept:
+        relation = {
+            "supports": EdgeRelation.SUPPORTS,
+            "contradicts": EdgeRelation.CONTRADICTS,
+        }.get(row["relation"])
+        if relation is None:
+            raise ValueError(f"Unknown relation: {row['relation']}")
+        graph_edge_id = await add_edge(
+            case_id=row["case_id"],
+            from_node=row["from_node"],
+            from_type=row["from_type"],
+            to_node=row["to_node"],
+            to_type=row["to_type"],
+            relation=relation,
+            weight=row["confidence"],
+            metadata={"origin": "nli_proposal", "proposal_id": edge_id},
+        )
+
+    status = "accepted" if accept else "rejected"
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            UPDATE proposed_edges
+            SET status = $1, resolved_at = NOW()
+            WHERE edge_id = $2
+            """,
+            status, edge_id,
+        )
+
+    event_type = "proposed_edge_accepted" if accept else "proposed_edge_rejected"
+    await _emit_event(
+        row["case_id"],
+        event_type,
+        {
+            "edge_id": edge_id,
+            "relation": row["relation"],
+            "from_node": row["from_node"],
+            "to_node": row["to_node"],
+            "confidence": row["confidence"],
+            "model_used": row["model_used"],
+            "graph_edge_id": graph_edge_id,
+            "resolved_status": status,
+        },
+    )
+    logger.info(
+        "proposed_edge_%s: %s (%s %s -> %s, conf %.2f, graph_edge=%s)",
+        status, edge_id, row["relation"], row["from_node"], row["to_node"],
+        row["confidence"], graph_edge_id,
+    )
+    return {
+        "status": status,
+        "edge_id": edge_id,
+        "case_id": row["case_id"],
+        "graph_edge_id": graph_edge_id,
+        "relation": row["relation"],
+        "event_type": event_type,
+    }

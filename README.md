@@ -216,10 +216,14 @@ spec.
 ice/
   app/                 FastAPI app, routes, MCP server and tool registry
   case_engine/         control plane: all state changes and reasoning
-  db/migrations/       PostgreSQL migrations (012a … 023)
+  db/migrations/       PostgreSQL migrations (012a … 024)
   cli/                 command-line interface
   ui/                  Streamlit UI
   benchmark/           router_eval, cpr_eval, discovery_live, offline benchmark runner
+  evalsuite/           separate dynamic evaluation package: property-based
+                       invariants, metamorphic relations, generated scenarios
+                       with planted ground truth, statistical baselines,
+                       standards comparison (one command, gated report)
   serendipity-engine/  DPP + bandit diversity engine (stdlib + NumPy)
   tests/               unit (no DB) and integration (Postgres) tests
 chatbot-recommender/   standalone diversity-first recommender (MMR, wildcards, anti-repetition)

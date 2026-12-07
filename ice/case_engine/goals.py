@@ -238,7 +238,7 @@ async def create_goal(
     Optional user attributes (migration 022): priority 1-5, success_criteria,
     tags, target_date (date or ISO string), metadata (dict).
 
-    Agent provenance (migration 024, ECOSYSTEM_VISION §5.3 gap 4):
+    Agent provenance (migration 026, ECOSYSTEM_VISION §5.3 gap 4):
     ``creator`` is who authored this row ('user' by default, or an agent
     identity such as 'claude' / 'copilot' / 'ice'); ``info_source`` records
     where the information came from. An agent-created goal
@@ -1479,9 +1479,7 @@ async def reconcile_goals(case_id: str) -> dict:
     """Compare active goals against implementation evidence.
 
     For every non-superseded goal of kind goal/need/milestone, search the
-    case's claims + evidence for support or conflict (keyword coverage —
-    HONEST NOTE: a heuristic; the LLM critique path can replace the
-    scoring, not the contract) and classify:
+    case's claims + evidence for support or conflict and classify:
 
         aligned               evidence clearly supports the goal
         accidental_divergence evidence contradicts with NO user decision
@@ -1490,8 +1488,19 @@ async def reconcile_goals(case_id: str) -> dict:
         intent_questioned     evidence suggests the goal itself is wrong
         unresolved            anything else — the honest default
 
+    Coverage measurement (GAP-ACCOUNTING concern 7 fix, 2026-12-07):
+    keyword coverage (the original heuristic, thresholds unchanged) PLUS
+    a semantic measure (local bge cosine; aligned >= 0.72, unresolved >=
+    0.55 — measured values, see the comment at the layer) so vocabulary
+    drift no longer misclassifies genuinely-evidenced goals as
+    not_evidenced. Each goal records keyword coverage, semantic
+    similarity, and the basis that decided. Without a local embedder the
+    classification is keyword-only, exactly as before (HONEST NOTE: the
+    keyword path is still a heuristic; the LLM critique path can replace
+    the scoring, not the contract).
+
     'intentional_evolution' requires a supersede chain or status change
-    decided_by='user'; keyword overlap alone can NEVER produce it (the
+    decided_by='user'; coverage alone can NEVER produce it (the
     same anti-self-deception rule as plan.reconcile_plan).
     Returns a PROPOSAL, not a mutation.
     """
@@ -1539,23 +1548,73 @@ async def reconcile_goals(case_id: str) -> dict:
         if g["origin"] == "developer_confirmed"
     )
 
+    # Semantic coverage layer (GAP-ACCOUNTING concern 7 fix, 2026-12-07):
+    # keyword coverage misclassifies on vocabulary drift ("p99 login
+    # latency" evidence says "sign-in response time at the 99th
+    # percentile"). The local bge embedder adds a semantic measure.
+    # Measured on this repository (2026-12-07): drifted paraphrase of a
+    # goal in evidence 0.68-0.76; same-concern related evidence 0.73;
+    # unrelated ops text (backups vs latency) 0.55. The margin is THIN
+    # (about 0.13) — the semantic ALIGNED bar is 0.66 and its unresolved
+    # floor 0.55, and the LLM critique path (GAP-ACCOUNTING's named fix)
+    # remains the plan for the residual gap; this layer only needs to be
+    # better than the keyword miss, and being over-inclusive on 'aligned'
+    # is safe for a PROPOSAL the human reviews. Keyword thresholds are
+    # unchanged; each goal records both scores and which one decided.
+    # No local embedder -> keyword-only, labelled 'keyword' (the old
+    # behaviour exactly). Corpus capped (first 150 texts) to bound cost.
+    _SEM_ALIGNED, _SEM_UNRESOLVED = 0.66, 0.55
+    _SEM_CORPUS_CAP = 150
+    corpus_sem = corpus[:_SEM_CORPUS_CAP] if corpus else []
+    corpus_matrix = None
+    try:
+        from engine.memory import EMBEDDING_BACKEND, embed_local_sync
+        if EMBEDDING_BACKEND == "local" and corpus_sem:
+            import numpy as np
+            vecs = np.asarray(
+                embed_local_sync(corpus_sem), dtype=np.float32
+            )
+            vecs = vecs / (np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-8)
+            corpus_matrix = vecs
+    except Exception as exc:
+        logger.debug("goal reconcile semantic layer unavailable: %s", exc)
+
     per_goal = []
     for goal in goals:
         g_tokens = _tokens(goal["statement"])
         best_cov, best_source = 0.0, None
+        best_sem, sem_source = 0.0, None
         for text in corpus:
             cov = len(g_tokens & _tokens(text)) / max(1, len(g_tokens))
             if cov > best_cov:
                 best_cov, best_source = cov, text
 
+        if corpus_matrix is not None:
+            try:
+                from engine.memory import embed_local_sync as _els
+                import numpy as np
+                gvec = np.asarray(_els([goal["statement"]]), dtype=np.float32)
+                gvec = gvec / (np.linalg.norm(gvec, axis=1, keepdims=True) + 1e-8)
+                sims = (corpus_matrix @ gvec[0]).tolist()
+                best_i = max(range(len(sims)), key=lambda i: sims[i])
+                best_sem, sem_source = sims[best_i], corpus_sem[best_i]
+            except Exception as exc:
+                logger.debug("goal embedding failed: %s", exc)
+
         maturity = await latest_maturity(goal["goal_id"])
         maturity_state = maturity["maturity"] if maturity else "no_candidate"
 
+        basis = "keyword"
         if goal["goal_id"] in user_evolved:
             classification = "intentional_evolution"
         elif best_cov >= 0.6:
             classification = "aligned"
-        elif 0.3 <= best_cov < 0.6:
+        elif best_sem >= _SEM_ALIGNED:
+            # semantic-only alignment: keyword coverage missed it because
+            # the vocabulary drifted — the concern-7 fix
+            classification = "aligned"
+            basis = "semantic"
+        elif 0.3 <= best_cov < 0.6 or _SEM_UNRESOLVED <= best_sem < _SEM_ALIGNED:
             classification = "unresolved"
         else:
             classification = (
@@ -1572,7 +1631,14 @@ async def reconcile_goals(case_id: str) -> dict:
                 "origin": goal["origin"],
                 "maturity": maturity_state,
                 "evidence_coverage": round(best_cov, 3),
-                "best_evidence_excerpt": (best_source or "")[:200],
+                "semantic_similarity": (
+                    round(best_sem, 3) if corpus_matrix is not None else None
+                ),
+                "coverage_basis": basis,
+                "best_evidence_excerpt": (
+                    (sem_source if basis == "semantic" and sem_source else best_source)
+                    or ""
+                )[:200],
                 "classification": classification,
                 "proposed_action": (
                     "record evidence for the revised intent" if

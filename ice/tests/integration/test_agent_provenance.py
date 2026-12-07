@@ -1,4 +1,4 @@
-"""Agent goal provenance + enforced creation-boundary critique (migration 024).
+"""Agent goal provenance + enforced creation-boundary critique (migration 026).
 
 ECOSYSTEM_VISION.md §5.3 gaps 3-4, §5.4 priority 1 — "stop agents silently
 injecting unreviewed objectives". These tests pin the boundary contract:

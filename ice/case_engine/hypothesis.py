@@ -435,6 +435,12 @@ async def _independent_lineage_groups(
     return list(groups.values())
 
 
+# Placeholder external-LLM weight (doc Part 2 §12 shortcut #1); the
+# calibrated replacement lives in case_engine/calibration.py, which keeps
+# its own copy in sync (both named for the same value).
+PLACEHOLDER_EXTERNAL_LLM_WEIGHT = 0.4
+
+
 async def _evidence_weight(evidence_id: str) -> float:
     """Return the weight for an evidence item in support calculations.
 
@@ -449,14 +455,17 @@ async def _evidence_weight(evidence_id: str) -> float:
     015 isn't applied, source_llm is None for all evidence, and this
     behaves as before — zero weight for all MODEL_INFERENCE.
 
-    HONEST NOTE (doc Part 2 §12 shortcut #1): the 0.4 external-LLM weight
-    is a made-up round number between 0.0 (ICE self-inference, banned for
-    self-confirmation reasons) and 1.0 (perfect human observation). It is
-    a placeholder, not a calibrated value — the principled version would
-    calibrate against how often external LLM analyses turn out to be
-    right, per LLM and model version. The (LLM, prompt-hash) dedup in
-    ingest_external_analysis mitigates the obvious gaming case but does
-    not calibrate the weight.
+    HONEST NOTE (doc Part 2 §12 shortcut #1 — calibration added 2026-12-07):
+    the 0.4 external-LLM weight was a made-up round number between 0.0
+    (ICE self-inference, banned for self-confirmation reasons) and 1.0
+    (perfect human observation). case_engine/calibration.py now measures
+    per-LLM reliability from resolved outcomes and replaces the
+    placeholder ONLY when enough samples exist (Bayesian shrinkage toward
+    0.4, ICE_LLM_WEIGHT_MIN_SAMPLES default 20; ICE_LLM_WEIGHT_CALIBRATION
+    off|auto). With no resolved-outcome data — most databases, every fresh
+    test fixture — the weight is exactly 0.4, as before. The (LLM, prompt-
+    hash) dedup in ingest_external_analysis mitigates the obvious gaming
+    case.
     """
     try:
         ev = await get_evidence(evidence_id)
@@ -466,7 +475,12 @@ async def _evidence_weight(evidence_id: str) -> float:
     if ev.evidence_type in ("MODEL_INFERENCE", "MODEL_SUMMARY"):
         source_llm = getattr(ev, "source_llm", None)
         if source_llm:
-            return 0.4
+            from case_engine.calibration import external_llm_weight
+            try:
+                weight, _factors = await external_llm_weight(source_llm)
+            except Exception:
+                weight = PLACEHOLDER_EXTERNAL_LLM_WEIGHT
+            return float(weight)
         return 0.0
 
     return float(ev.quality_score)

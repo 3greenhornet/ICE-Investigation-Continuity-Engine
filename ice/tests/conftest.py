@@ -6,6 +6,10 @@ _os.environ.setdefault("ICE_SEMANTIC_ROUTER", "0")
 _os.environ.setdefault("ICE_FINGERPRINT_EMBED", "0")
 _os.environ.setdefault("ICE_WARM_EMBEDDER", "0")
 _os.environ.setdefault("ICE_NLI_CONTRADICTION_PREFILTER", "0")
+# Unit tests keep thread<->action matching on the deterministic word
+# fallback (Part 4 polish made it semantic by default); tests that
+# exercise the semantic matcher opt in explicitly.
+_os.environ.setdefault("ICE_SEMANTIC_THREAD_MATCH", "0")
 # Unit tests never read the real research library on this machine.
 _os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file__), "_no_library_in_unit_tests"))
 # ...and never write the real field-bandit state (data/discovery_fields.json).

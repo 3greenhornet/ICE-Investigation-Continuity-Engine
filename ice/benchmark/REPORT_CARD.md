@@ -185,3 +185,34 @@ bought recall with precision and cost. Reading the false positives, there are th
 1. Human spot check of ~10–17 judge verdicts (`results/SPOT_CHECK_2026-12-02.md`).
 2. Pull-mode live validation of Step 1 + Step 2 (`consult_repointel_for_need`, commit freshness, `ice_case_briefing`, `run_self_examination`) on real `dhriti-repo` and `Hari_Core` goals.
 3. Quality scores for the `Unknown` mechanisms + practice/held-out case expansion (~12 cases) + Layer-3 leave-one-out ablation.
+
+## 2026-12-07 — items from "Next, in order" and the open FP classes
+
+- **Spot check (Next #1): tooling shipped.** `evalsuite/spotcheck.py` builds
+  the numbered sheet from the latest card run and computes Cohen's kappa +
+  the confusion matrix when the human returns agree/disagree per row. The
+  human verdicts themselves are still outstanding — until then every
+  semantic-judge number on this card keeps its asterisk.
+- **FP class 2 (prose-without-time vs a timestamped row): CLOSED in the
+  gate.** `check_temporal_compatibility` now abstains (`compatible=False`,
+  "Unresolved relative time" reason) when an unbounded prose claim carries a
+  relative-time cue ("after the rollback") and the other claim is a point
+  measurement. The pair stays human-reviewable; it is not auto-flagged.
+- **"Real but not planted" judge class: SHIPPED** (LLM path, not yet run):
+  one judge call per detected pair returns `{gold, real}`;
+  `real_unplanted_semantic` is aggregated separately from
+  `false_positives_semantic`, and the judge call count halves (24 -> 12 per
+  case). Aggregation pinned offline by `tests/unit/test_card_judge_classes.py`.
+- **CSV series-scope re-measure (12-04 note "not yet re-measured"): still
+  not re-measured** — the layer-2 pipeline needs LLM providers; the
+  deterministic scope/temporal gates around it are now exercised
+  dynamically by the evalsuite instead (properties P5, M3, M5).
+- **Quality scores for Unknown mechanisms (Next #3): started offline.** The
+  evalsuite's dynamic study measures the offline floor per mechanism family
+  (detection/root-cause/calibration with CIs) on generated scenarios; the
+  mechanism-by-mechanism LLM quality scores and the layer-3 leave-one-out
+  ablation remain open (they need the credentialed run).
+- **Calibration on generated scenarios**: ECE 0.09 (cue arm, n=20) after the
+  semantic grounding change — on STRUCTURED scenarios; the 5 real-prose
+  cases' offline ECE stays 0.86 because their offline leading hypothesis is
+  always wrong (a degenerate floor, reported as such, not hidden).

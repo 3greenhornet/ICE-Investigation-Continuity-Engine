@@ -177,3 +177,88 @@ class TestTemporalCompatibility:
         )
         compatible, _reason = await check_temporal_compatibility(a, b)
         assert compatible is True
+
+class TestUnresolvedRelativeTime:
+    """Part 4 polish (2026-12-07): the report card's open false-positive
+    class 2 — an unbounded prose claim anchored to an unresolved relative
+    time ('hit rate stayed near 95% after the rollback') versus a point
+    measurement ('14:30 hit rate 88%'). The gate must ABSTAIN (return
+    compatible=False with an 'Unresolved relative time' reason) instead of
+    letting auto-detection flag the pair: it can prove neither overlap nor
+    disjointness because the referenced event's time is unknown."""
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_prose_relative_time_vs_point_measurement_abstains(self):
+        prose = _claim("the cache hit rate stayed near 95% after the rollback")
+        row = _claim(
+            "hit rate 88%",
+            valid_from=datetime(2026, 12, 4, 14, 30, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 12, 4, 14, 30, tzinfo=timezone.utc),
+        )
+        compatible, reason = await check_temporal_compatibility(prose, row)
+        assert compatible is False
+        assert reason is not None and "Unresolved relative time" in reason
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_symmetry_order_does_not_matter(self):
+        prose = _claim("error rate has been low since the restart")
+        row = _claim(
+            "error rate 12%",
+            valid_from=datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc),
+        )
+        c1, r1 = await check_temporal_compatibility(row, prose)
+        c2, r2 = await check_temporal_compatibility(prose, row)
+        assert c1 is False and c2 is False
+        assert "Unresolved relative time" in r1
+        assert "Unresolved relative time" in r2
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_prose_without_cue_still_compatible(self):
+        # A generic unbounded claim with NO relative-time cue keeps the old
+        # behaviour: compatible (this is the null test for the new rule).
+        prose = _claim("the cache hit rate is healthy")
+        row = _claim(
+            "hit rate 88%",
+            valid_from=datetime(2026, 12, 4, 14, 30, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 12, 4, 14, 30, tzinfo=timezone.utc),
+        )
+        compatible, reason = await check_temporal_compatibility(prose, row)
+        assert compatible is True
+        assert reason is None
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_relative_cue_vs_range_not_point_still_compatible(self):
+        # The rule fires ONLY against point measurements (valid_from ==
+        # valid_until). A ranged claim keeps the old overlap semantics.
+        prose = _claim("hit rate stayed near 95% after the rollback")
+        ranged = _claim(
+            "hit rate 88%",
+            valid_from=datetime(2026, 12, 4, 14, 0, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 12, 4, 15, 0, tzinfo=timezone.utc),
+        )
+        compatible, _reason = await check_temporal_compatibility(prose, ranged)
+        assert compatible is True
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_bounded_claim_with_cue_keeps_disjoint_semantics(self):
+        # A claim that HAS resolved bounds but happens to contain a cue
+        # word follows the normal disjoint logic, not the abstention.
+        a = _claim(
+            "latency rose after the deploy",
+            valid_from=datetime(2026, 9, 10, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 9, 12, tzinfo=timezone.utc),
+        )
+        b = _claim(
+            "latency fell",
+            valid_from=datetime(2026, 9, 13, tzinfo=timezone.utc),
+            valid_until=datetime(2026, 9, 20, tzinfo=timezone.utc),
+        )
+        compatible, reason = await check_temporal_compatibility(a, b)
+        assert compatible is False
+        assert "Non-overlapping" in reason

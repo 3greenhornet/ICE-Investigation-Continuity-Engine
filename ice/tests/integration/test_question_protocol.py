@@ -1,4 +1,4 @@
-"""The question delivery & response protocol (migration 025) + the
+"""The question delivery & response protocol (migration 027) + the
 pre-repo proactive inquiry interviewer (ECOSYSTEM_VISION §5.3 gaps 1-2,
 §5.4 priority 3).
 

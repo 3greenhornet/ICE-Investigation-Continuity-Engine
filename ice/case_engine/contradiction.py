@@ -21,6 +21,7 @@ import json
 import logging
 import math
 import os
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional, Tuple
@@ -152,6 +153,60 @@ async def check_scope_compatibility(
     return True, None
 
 
+# ---------------------------------------------------------------------------
+# Relative-time abstention (report card 2026-12-04, false-positive class 2)
+# ---------------------------------------------------------------------------
+# A prose claim such as "the cache hit rate stayed near 95% after the
+# rollback" is UNBOUNDED in the schema but anchored to an event whose time
+# the engine cannot resolve. Compared against a timestamped MEASUREMENT row
+# ("14:30 hit rate 88%"), the pair is neither provably overlapping nor
+# provably disjoint — the rollback may have happened before or after 14:30.
+# Auto-detecting such pairs produced the open false-positive class in the
+# report card; the gate now abstains instead (the pair remains a human-
+# reviewable candidate, it is simply not auto-flagged as a contradiction).
+_RELATIVE_TIME_CUE = re.compile(
+    r"\b(after|before|since|until|by|during|following|preceding|"
+    r"prior\s+to|post-|pre-|rollback|deploy(?:ed|ment)?|restart(?:ed)?)\b",
+    re.IGNORECASE,
+)
+
+
+def _has_relative_time_cue(claim: Claim) -> bool:
+    """True when the claim's statement anchors it to an unresolved moment.
+
+    Deterministic and deliberately conservative: only cue words that name
+    an event the engine has no timestamp for ('after the rollback',
+    'since the deploy'). A statement that already carries an ISO timestamp
+    is resolved by claim extraction and never reaches this check with a
+    cue-only match, because its valid_from/valid_until are set.
+    """
+    return bool(_RELATIVE_TIME_CUE.search(claim.statement or ""))
+
+
+def _is_point_measurement(claim: Claim) -> bool:
+    """True for instantaneous measurements (valid_from == valid_until).
+
+    Tabular evidence rows (report card 2026-12-02) become MEASUREMENT
+    claims with valid_from = valid_until = the row timestamp; these are
+    the 'timestamped row' half of the false-positive class.
+    """
+    return (
+        claim.valid_from is not None
+        and claim.valid_until is not None
+        and claim.valid_from == claim.valid_until
+    )
+
+
+def _unresolved_relative_reason(prose: Claim, point: Claim) -> str:
+    return (
+        "Unresolved relative time: '"
+        f"{(prose.statement or '')[:80]}' is anchored to an event whose time "
+        "is unknown, so it cannot be auto-compared with the point "
+        f"measurement at {point.valid_from.isoformat()} — human review "
+        "required, auto-detection abstains"
+    )
+
+
 async def check_temporal_compatibility(
     claim_a: Claim,
     claim_b: Claim,
@@ -162,13 +217,29 @@ async def check_temporal_compatibility(
     Postconditions:
         Returns (compatible, reason).
         compatible=True means "the time ranges overlap or are unbounded".
-        compatible=False means "the time ranges are provably disjoint".
+        compatible=False means "the caller should NOT run auto-detection":
+        either the ranges are provably disjoint, or the pair is not
+        temporally comparable (Part 4 polish, 2026-12-07: an unbounded
+        prose claim anchored to an UNRESOLVED relative time — 'after the
+        rollback', 'since Tuesday' — versus a point-in-time measurement.
+        The gate cannot know when the referenced event happened, so it
+        cannot prove overlap or disjointness; auto-flagging such pairs was
+        the report card's open false-positive class #2. The reason string
+        says which case fired; a disjoint range is a fact, an unresolved
+        relative period is an abstention).
     Raises: nothing.
     Side effects: none.
 
     Rules:
         - If either claim has BOTH valid_from and valid_until None ->
-          compatible=True (unbounded).
+          compatible=True (unbounded) — UNLESS the relative-time rule
+          below fires.
+        - Relative-time rule (report card 2026-12-04, FP class 2): if one
+          claim is unbounded AND its statement carries an unresolved
+          relative-time cue, and the other claim is a point measurement
+          (valid_from == valid_until), return compatible=False with an
+          "Unresolved relative time" reason. The pair stays visible in the
+          candidate list for human review; it is just not auto-detected.
         - Else, treat missing bounds as -inf / +inf.
         - Compute [a_start, a_end] and [b_start, b_end].
         - If a_end < b_start OR b_end < a_start -> compatible=False,
@@ -182,8 +253,12 @@ async def check_temporal_compatibility(
     b_end = claim_b.valid_until
 
     if a_start is None and a_end is None:
+        if _is_point_measurement(claim_b) and _has_relative_time_cue(claim_a):
+            return False, _unresolved_relative_reason(claim_a, claim_b)
         return True, None
     if b_start is None and b_end is None:
+        if _is_point_measurement(claim_a) and _has_relative_time_cue(claim_b):
+            return False, _unresolved_relative_reason(claim_b, claim_a)
         return True, None
 
     _min = datetime.min.replace(tzinfo=timezone.utc)

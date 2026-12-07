@@ -1,6 +1,6 @@
 # PROACTIVE-INQUIRY PASS — implementation + evaluation report
 
-Date: 2026-12-07 · Branch: `collab/proactive-inquiry` · Scope: the four verified
+Date: 2026-12-07 · Branch: `collab/proactive-inquiry` (merged with the Part 4 evalsuite pass; this report's migrations renumbered 024→026, 025→027) · Scope: the four verified
 gaps of `docs/plan/ECOSYSTEM_VISION.md` §5.3 and priorities 1–3 of §5.4 — the
 items PLAN.md §4 lists as the active focus's dogfooding fixes — plus the
 evaluation instrument the vision doc itself demands for them.
@@ -15,11 +15,11 @@ not "wired".
 
 | Vision doc requirement | Status | Where |
 |---|---|---|
-| **Gap 3 — "Not every goal is critiqued: only the MCP wrapper calls critique; other routes can bypass it"** | **SHIPPED** — `create_goal()` is now the single validation boundary. `critique_policy(origin, kind)` runs on every path (REST, CLI, MCP, autopilot, ICE's own proposals): *mandatory* for machine-proposed commitments (risky/conflicting proposals cannot be born active), *advisory* for developer goals (verdict recorded, never downgraded without the user), *exempt* for questions and critique artifacts (no recursive chains). | `case_engine/goals.py`, migration 024 |
-| **Gap 4 — "Goal provenance lacks an agent origin … a Claude-suggested goal can be stored as if the user said it"** | **SHIPPED** — new origin `agent_proposal` + `creator` / `info_source` / `user_accepted_at` columns. An agent can never author a `developer_statement` (refused); agent goals are born `exploring` and only a user decision activates them (stamping the acceptance trail). The MCP tool defaults `creator='agent'` (default-deny: a tool caller IS an agent). | migration `024_agent_provenance.sql`, `goals.py`, MCP registry |
+| **Gap 3 — "Not every goal is critiqued: only the MCP wrapper calls critique; other routes can bypass it"** | **SHIPPED** — `create_goal()` is now the single validation boundary. `critique_policy(origin, kind)` runs on every path (REST, CLI, MCP, autopilot, ICE's own proposals): *mandatory* for machine-proposed commitments (risky/conflicting proposals cannot be born active), *advisory* for developer goals (verdict recorded, never downgraded without the user), *exempt* for questions and critique artifacts (no recursive chains). | `case_engine/goals.py`, migration 026 |
+| **Gap 4 — "Goal provenance lacks an agent origin … a Claude-suggested goal can be stored as if the user said it"** | **SHIPPED** — new origin `agent_proposal` + `creator` / `info_source` / `user_accepted_at` columns. An agent can never author a `developer_statement` (refused); agent goals are born `exploring` and only a user decision activates them (stamping the acceptance trail). The MCP tool defaults `creator='agent'` (default-deny: a tool caller IS an agent). | migration `026_agent_provenance.sql`, `goals.py`, MCP registry |
 | **Gap 2 — "build_case_briefing has found/unsure/needs_you but no section listing proposed open questions"** | **SHIPPED** — the briefing is now 4 sections: found / unsure / needs_you / **open_questions** (EV-ranked, deduped, routed, dismissed angles suppressed via the shared ledger). | `collaboration.py::build_case_briefing` |
 | **Gap 1 — "The probe is narrow: needs a repository … not a general project interviewer for a vague idea before code exists"** | **SHIPPED** — `proactive_inquiry_probe()`: works with zero repository, driven by the intent profile's open slots + low-clarity commitments; deterministic candidate generation, contextual triage (dedup, dismissal memory, objective-overlap EV scoring, §5.5 routing); queues for delivery. The repo-gated `commonsense_workflow_probe` remains for operational doubts and now feeds the same queue. | `collaboration.py`, `case_engine/questions.py` |
-| **§5.4 priority 3 — "a reliable protocol that exchanges questions, answers, evidence and decisions without losing attribution"** | **SHIPPED** — `case_questions` (migration 025): §5.5's question record verbatim (scope, trigger, question, reason, evidence, assumption, consequence, recipient, answerability, expected_value, urgency, status, outcome) with `created_by`/`answered_by` attribution end to end; duplicate sightings coalesce; outcomes feed the **shared** outcome ledger (`question_queue` mechanism — no new learner, no new JSONL, per §5.0). 5 REST routes, 6 MCP tools, `questions` CLI group. | `case_engine/questions.py`, migration 025 |
+| **§5.4 priority 3 — "a reliable protocol that exchanges questions, answers, evidence and decisions without losing attribution"** | **SHIPPED** — `case_questions` (migration 027): §5.5's question record verbatim (scope, trigger, question, reason, evidence, assumption, consequence, recipient, answerability, expected_value, urgency, status, outcome) with `created_by`/`answered_by` attribution end to end; duplicate sightings coalesce; outcomes feed the **shared** outcome ledger (`question_queue` mechanism — no new learner, no new JSONL, per §5.0). 5 REST routes, 6 MCP tools, `questions` CLI group. | `case_engine/questions.py`, migration 027 |
 
 Also fixed on the way (all pre-existing, found by running the suites in a
 clean environment): five unit tests that hard-depend on a machine-local
@@ -155,7 +155,7 @@ battery need the RepoIntel event contract (P6) — the harness marks them
 
 ## 5. Files
 
-Migrations `024_agent_provenance.sql`, `025_case_questions.sql` ·
+Migrations `026_agent_provenance.sql`, `027_case_questions.sql` ·
 `case_engine/goals.py` (boundary + provenance), `case_engine/questions.py`
 (new), `case_engine/collaboration.py` (briefing + interviewer + probe
 feeding the queue), `case_engine/__init__.py` (+3 event types),

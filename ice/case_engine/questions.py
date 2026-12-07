@@ -6,7 +6,7 @@ questions, answers, evidence and decisions without losing attribution."
 mode, decomposition) but nothing guaranteed they reached the user or an
 agent during work — they evaporated as goal rows nobody reads.
 
-One queue per case (``case_questions``, migration 025). The record schema
+One queue per case (``case_questions``, migration 027). The record schema
 is §5.5's question record, verbatim: scope, trigger, question, reason,
 evidence, assumption, consequence, recipient, answerability,
 expected_value, urgency, status, outcome. Every row carries who created
