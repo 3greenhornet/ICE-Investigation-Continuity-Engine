@@ -299,14 +299,20 @@ async def test_outcome_backfill_is_idempotent_and_never_double_counts(case_id, t
                               "outcome": "neutral"}) + "\n")
         fh.write("not json\n")
 
+    # default: the orphan line (a case that never existed here) is skipped
     first = await backfill_jsonl_to_pg()
     assert first["read"] == 3 and first["bad_lines"] == 1
-    assert first["inserted"] == 2 and first["skipped_existing"] == 1   # the both-stores row
-    assert first["orphan_cases"] == 1
-    again = await backfill_jsonl_to_pg()
+    assert first["inserted"] == 1 and first["skipped_existing"] == 1   # the both-stores row
+    assert first["orphan_cases"] == 1 and first["orphans_kept"] is False
+    pool = await get_pool()
+    assert await pool.fetchval(
+        "SELECT COUNT(*) FROM outcome_ledger WHERE target_key = $1", f"t-orphan-{case_id}") == 0
+    # opt in: the orphan is stored with case_id NULL
+    first = await backfill_jsonl_to_pg(keep_orphans=True)
+    assert first["inserted"] == 1 and first["skipped_existing"] == 2
+    again = await backfill_jsonl_to_pg(keep_orphans=True)
     assert again["inserted"] == 0 and again["skipped_existing"] == 3   # re-run is a no-op
 
-    pool = await get_pool()
     n = await pool.fetchval(
         "SELECT COUNT(*) FROM outcome_ledger WHERE mechanism = 'mech_backfill' "
         "AND target_key = ANY($1::text[])",

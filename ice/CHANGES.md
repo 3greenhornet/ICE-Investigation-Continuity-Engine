@@ -44,8 +44,12 @@ tightenings made during the merge:
   share an id. New `backfill_jsonl_to_pg()` +
   `scripts/backfill_outcome_ledger.py` move the pre-028 JSONL history
   into Postgres: idempotent (`ON CONFLICT DO NOTHING`, deterministic ids
-  for legacy lines), orphan case ids stored as NULL with
-  `metadata.orphan_case_id`, the file is never modified.
+  for legacy lines), the file is never modified. Lines whose case
+  does not exist are skipped by default (they were test runs that had
+  written into the real file; `--keep-orphans` stores them with case_id
+  NULL and `metadata.orphan_case_id`). Live: 754 rows backfilled; the 222
+  test rows first imported were removed with the user's yes (copy in
+  `.cache/backups/outcome_ledger_orphans_20261207.jsonl`).
 - Contract: `SELECT *` replaced with explicit column lists in
   `knowledge.py`, `request_queue.py` and `outcome_ledger.py`.
 - Migration 028 added to the hardcoded lists in `scripts/api_smoke.py`,

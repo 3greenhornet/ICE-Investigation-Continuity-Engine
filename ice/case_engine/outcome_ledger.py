@@ -318,7 +318,9 @@ def _legacy_ledger_id(line: str) -> str:
     return "ol_legacy_" + hashlib.sha1(line.strip().encode("utf-8")).hexdigest()[:16]
 
 
-async def backfill_jsonl_to_pg(path: Optional[Path] = None) -> dict[str, Any]:
+async def backfill_jsonl_to_pg(
+    path: Optional[Path] = None, keep_orphans: bool = False
+) -> dict[str, Any]:
     """Copy the JSONL ledger into Postgres, idempotently (merge review 2026-12-07).
 
     Migration 028 made Postgres the system of record, but the outcome
@@ -329,8 +331,11 @@ async def backfill_jsonl_to_pg(path: Optional[Path] = None) -> dict[str, Any]:
         are skipped by ON CONFLICT — never double-counted);
       * older rows get a deterministic id from their line, so re-running
         is a no-op;
-      * a case_id that no longer exists in ``cases`` is kept in metadata
-        (``orphan_case_id``) and stored as NULL, instead of failing the FK.
+      * a line whose case_id does not exist in ``cases`` is SKIPPED by
+        default: on this machine those were test runs that had written into
+        the real file (222 of 976 lines, 2026-12-07), and learners must not
+        train on them. ``keep_orphans=True`` stores them instead, with
+        case_id NULL and the id kept in ``metadata.orphan_case_id``.
     Never deletes or rewrites the JSONL file.
     """
     from db.connection import get_pool
@@ -365,9 +370,11 @@ async def backfill_jsonl_to_pg(path: Optional[Path] = None) -> dict[str, Any]:
             metadata = dict(row.get("metadata") or {})
             case_id = row.get("case_id")
             if case_id and case_id not in known_cases:
+                orphans += 1
+                if not keep_orphans:
+                    continue
                 metadata["orphan_case_id"] = case_id
                 case_id = None
-                orphans += 1
             try:
                 ts = datetime.fromisoformat(str(row.get("ts")))
                 if ts.tzinfo is None:
@@ -397,4 +404,5 @@ async def backfill_jsonl_to_pg(path: Optional[Path] = None) -> dict[str, Any]:
             else:
                 skipped += 1
     return {"read": read, "inserted": inserted, "skipped_existing": skipped,
-            "bad_lines": bad, "orphan_cases": orphans, "path": str(src)}
+            "bad_lines": bad, "orphan_cases": orphans,
+            "orphans_kept": keep_orphans, "path": str(src)}
