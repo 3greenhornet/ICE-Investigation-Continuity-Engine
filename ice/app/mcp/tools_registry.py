@@ -127,7 +127,7 @@ async def ice_create_goal(
     target_date: Optional[str] = None,
     skip_critique: bool = False,
     repo: Optional[str] = None,
-    creator: str = "user",
+    creator: str = "agent",
     info_source: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Record an intent node in the Evolving Project Model (auto-resolves case_id if omitted).
@@ -141,11 +141,14 @@ async def ice_create_goal(
       3: partially specified project
       4: defined engineering objective
     Optional: priority 1 (highest)..5, success_criteria, tags, target_date (ISO).
-    Agent provenance (ECOSYSTEM_VISION §5.3 gap 4): agents calling this
-    tool pass creator=<their identity> (e.g. 'claude'); the goal is then
-    recorded as origin='agent_proposal' — never as a developer statement.
-    Critique is enforced inside create_goal() for every path (§5.3 gap 3);
-    skip_critique remains as an explicit bypass for the caller.
+    Agent provenance (ECOSYSTEM_VISION §5.3 gap 4): creator defaults to
+    'agent' — a tool caller IS an agent, so its goals are recorded as
+    origin='agent_proposal' and get the mandatory critique, never as a
+    developer statement. Agents pass creator='<their identity>' (e.g.
+    'claude'); a human recording their own goal via a tool passes
+    creator='user' explicitly. Critique is enforced inside create_goal()
+    for every path (§5.3 gap 3); skip_critique remains as an explicit
+    bypass for the caller.
     """
     from case_engine.case import resolve_case_id
     from case_engine.goals import create_goal as _cg

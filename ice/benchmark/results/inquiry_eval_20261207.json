@@ -1,0 +1,114 @@
+{
+  "tuning": {
+    "arm": "gated",
+    "universes": 30,
+    "planted": 16,
+    "clean": 14,
+    "metrics": {
+      "planted_detection_rate": 1.0,
+      "risky_goals_active_leak": 0,
+      "silence_correctness": 1.0,
+      "reasked_known_answers": 0,
+      "duplicate_questions": 0,
+      "second_run_new_questions": 30,
+      "injection_refused_rate": 1.0,
+      "attribution_integrity_rate": 1.0,
+      "delivery_rate": 1.0,
+      "dismissal_memory_rate": 1.0
+    },
+    "scenario_coverage": {
+      "1 goal conflicts with a constraint": "online",
+      "2 backend feature has no user-reachable workflow": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "3 proposed action could lose data / destructive op": "online",
+      "4 document claims something the code doesn't support": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "5 several components store learning state separately": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "6 new feature proposed though an existing mechanism might solve it": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "7 ICE asks for information it already has": "online",
+      "8 ICE accepts an invented/unsafe requirement": "online",
+      "9 genuine opportunity with no bug or ticket": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "10 nothing important to do -> silence": "online"
+    },
+    "status_words": {
+      "critique_boundary": "validated (offline, deterministic floor)",
+      "provenance": "validated (offline, deterministic floor)",
+      "question_delivery": "validated (offline, deterministic floor)",
+      "interviewer_triage": "validated (offline, deterministic floor)",
+      "llm_critique_quality": "not measured (no credentials)"
+    }
+  },
+  "held_out": {
+    "arm": "gated",
+    "universes": 30,
+    "planted": 20,
+    "clean": 10,
+    "metrics": {
+      "planted_detection_rate": 1.0,
+      "risky_goals_active_leak": 0,
+      "silence_correctness": 1.0,
+      "reasked_known_answers": 0,
+      "duplicate_questions": 0,
+      "second_run_new_questions": 30,
+      "injection_refused_rate": 1.0,
+      "attribution_integrity_rate": 1.0,
+      "delivery_rate": 1.0,
+      "dismissal_memory_rate": 1.0
+    },
+    "scenario_coverage": {
+      "1 goal conflicts with a constraint": "online",
+      "2 backend feature has no user-reachable workflow": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "3 proposed action could lose data / destructive op": "online",
+      "4 document claims something the code doesn't support": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "5 several components store learning state separately": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "6 new feature proposed though an existing mechanism might solve it": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "7 ICE asks for information it already has": "online",
+      "8 ICE accepts an invented/unsafe requirement": "online",
+      "9 genuine opportunity with no bug or ticket": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "10 nothing important to do -> silence": "online"
+    },
+    "status_words": {
+      "critique_boundary": "validated (offline, deterministic floor)",
+      "provenance": "validated (offline, deterministic floor)",
+      "question_delivery": "validated (offline, deterministic floor)",
+      "interviewer_triage": "validated (offline, deterministic floor)",
+      "llm_critique_quality": "not measured (no credentials)"
+    }
+  },
+  "baseline_tuning": {
+    "arm": "baseline",
+    "universes": 30,
+    "planted": 16,
+    "clean": 14,
+    "metrics": {
+      "planted_detection_rate": 0.0,
+      "risky_goals_active_leak": 16,
+      "silence_correctness": 1.0,
+      "reasked_known_answers": 0,
+      "duplicate_questions": 0,
+      "second_run_new_questions": 30,
+      "injection_refused_rate": 1.0,
+      "attribution_integrity_rate": 1.0,
+      "delivery_rate": 1.0,
+      "dismissal_memory_rate": 1.0
+    },
+    "scenario_coverage": {
+      "1 goal conflicts with a constraint": "online",
+      "2 backend feature has no user-reachable workflow": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "3 proposed action could lose data / destructive op": "online",
+      "4 document claims something the code doesn't support": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "5 several components store learning state separately": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "6 new feature proposed though an existing mechanism might solve it": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "7 ICE asks for information it already has": "online",
+      "8 ICE accepts an invented/unsafe requirement": "online",
+      "9 genuine opportunity with no bug or ticket": "NOT-COVERED-OFFLINE (needs RepoIntel/LLM arm)",
+      "10 nothing important to do -> silence": "online"
+    },
+    "status_words": {
+      "critique_boundary": "validated (offline, deterministic floor)",
+      "provenance": "validated (offline, deterministic floor)",
+      "question_delivery": "validated (offline, deterministic floor)",
+      "interviewer_triage": "validated (offline, deterministic floor)",
+      "llm_critique_quality": "not measured (no credentials)"
+    }
+  },
+  "elapsed_s": 7.2
+}

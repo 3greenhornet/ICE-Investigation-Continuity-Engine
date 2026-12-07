@@ -1,0 +1,43 @@
+{
+  "mutations": {
+    "critique": {
+      "gates_failed": [
+        "planted_detection_rate=0.0 \u2014 a conflicting/destructive machine proposal slipped through"
+      ],
+      "expected_metric_dropped": true,
+      "verdict": "PASS"
+    },
+    "dedup": {
+      "gates_failed": [
+        "duplicate_questions=50 \u2014 the same question raised twice",
+        "delivery_rate=0.0 \u2014 a raised question never reached the briefing"
+      ],
+      "expected_metric_dropped": true,
+      "verdict": "PASS"
+    },
+    "dismissal": {
+      "gates_failed": [
+        "dismissal_memory_rate=0.0 \u2014 a dismissed question came back"
+      ],
+      "expected_metric_dropped": true,
+      "verdict": "PASS"
+    },
+    "delivery": {
+      "gates_failed": [
+        "delivery_rate=0.0 \u2014 a raised question never reached the briefing"
+      ],
+      "expected_metric_dropped": true,
+      "verdict": "PASS"
+    },
+    "activation_guard": {
+      "gates_failed": [
+        "planted_detection_rate=0.0 \u2014 a conflicting/destructive machine proposal slipped through",
+        "risky_goals_active_leak=22 \u2014 a flagged proposal became an active commitment"
+      ],
+      "expected_metric_dropped": true,
+      "verdict": "PASS"
+    }
+  },
+  "verdict": "PASS",
+  "elapsed_s": 9.5
+}
