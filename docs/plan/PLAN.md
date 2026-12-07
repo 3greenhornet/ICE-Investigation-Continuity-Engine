@@ -372,9 +372,13 @@ it), not only develop them and wait until they are "done".
    Postgres already auto-starts (container `unless-stopped`, Docker Desktop in HKCU Run).
    Native Postgres switch: rejected for now (no pgvector build for Windows PG18, needs admin, Docker
    is not failing).
-   **Open:** ICE's event loop blocks while the autopilot runs (liveness 0.4–1.2 s, one 60 s stall;
-   ICE note `ev_15634b4028ae`). Fix before anything else: CPU-bound steps off the loop, plus a test
-   that liveness stays fast during an autopilot step.
+   **Event-loop blocking fixed 2026-12-07 (ICE `3d3ab73`):** liveness median 2.4 s → 312 ms, max
+   91 s → one 17 s spike, 0 failures; longest loop hold 205 s → 0.77 s (`ice/CHANGES.md` top entry).
+   Follow-ups: ~15 remaining sync `RepoIntelClient` calls in async code (async facade, or autopilot
+   in its own process); the post-startup spike; CPU contention (~0.3 s median on a trivial route).
+   Convenience: `Start-IntelIce.bat` / `Stop-IntelIce.bat` (workspace root) start everything and
+   open the dashboard's ICE page, or stop the three servers. Plans are mirrored to the public ICE
+   repo under `docs/plan/` for GitHub-only agents (`scripts/sync_docs_to_ice.sh`, user's choice).
 2. **Phase 0** as listed below (full test suites, re-index, re-measure contradictions, the
    `2a27c72` fixes live, JS false positive, UI-maturity check), then the two small dogfooding fixes
    from `ECOSYSTEM_VISION.md` §5.3: an agent goal origin + critique at `create_goal()`, and an
@@ -760,6 +764,11 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   autopilot live at autonomy 3. Used ICE first: its briefing carried the earlier handoff correctly;
   its leading hypothesis on `case_dff5b10f54da` is an ops-incident template (note `ev_a1834cefa942`);
   found ICE's event loop blocked under the autopilot (note `ev_15634b4028ae`). No ICE code changed.
+- 2026-12-07 (Claude) — Pushed the plans to the public ICE repo (`docs/plan/`, ICE `9544007`;
+  gitleaks clean). Fixed the event-loop blocking (ICE `3d3ab73`, measured before/after, unit suite
+  392 passed / 3 skipped, new test checked to fail when the fix is undone). Added
+  `Start-IntelIce.bat` / `Stop-IntelIce.bat`. A unified "gears" view (autopilot activity on the
+  dashboard's ICE page) is not built yet: proposed next.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
