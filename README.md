@@ -15,7 +15,7 @@ ICE works on its own and with its sibling project
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)
-![Tests](https://img.shields.io/badge/unit%20tests-316%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/tests-394%20unit%20%2B%20147%20integration-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
@@ -34,8 +34,8 @@ ICE works on its own and with its sibling project
 
 ```
 ┌───────────────────────────────────────────────────────────────┐
-│ PROJECTION   FastAPI /api/v1 (135 routes) · CLI · Streamlit UI │  never owns truth
-│              MCP server (91 tools, stdio)                      │
+│ PROJECTION   FastAPI /api/v1 (150 routes) · CLI · Streamlit UI │  never owns truth
+│              MCP server (103 tools, stdio)                     │
 ├───────────────────────────────────────────────────────────────┤
 │ CONTROL      case_engine/: case, evidence, claim, hypothesis,  │  all mutations here,
 │              contradiction, gap, action, decision, cycle,      │  one event per change
@@ -77,6 +77,8 @@ Each case has a type (`debug`, `research` or `explore`) that changes how the eng
 | **Predictions** | `predictions.py` | Record a testable prediction *before* seeing the result; resolved predictions are scored with the Brier score. |
 | **Curiosity** | `endogenous.py`, `workspace.py` | Surfaces what you've neglected: stale threads, evidence no claim uses, hypotheses stuck at ambiguous confidence. Also gives an attention view across the case. |
 | **Decisions** | `decision.py` | Explicit decision rules per case type; decisions are recorded with their reasons. |
+| **Questions that reach someone** | `questions.py` | Every open question enters a per-case delivery queue with the full §5.5 record (reason, evidence, assumption, consequence, recipient, expected value) and end-to-end attribution; answers and resolutions keep their own. The briefing carries the top questions with routing hints; dismissals feed the shared outcome ledger so unhelpful angles are not repeated. |
+| **Pre-repo interviewer** | `collaboration.py` | `proactive_inquiry_probe` interviews a project's intent from the intent profile — before any repository exists — asks only what nothing already answers, ranks by expected value, and routes each question to the right recipient. |
 | **Conversational entry** | `orchestrator.py` | One natural-language message ("login is slow since Tuesday") drives a whole pass: ingest, extract, cycle, summarise. |
 | **Self-diagnosis** | `introspection.py`, `trajectory.py`, `diagnostics.py` | Analyses ICE's own event history: where an investigation first went wrong, and whether a forgotten fact was never stored, never retrieved, or retrieved but ignored. |
 
@@ -87,6 +89,7 @@ Each case has a type (`debug`, `research` or `explore`) that changes how the eng
 | **Who said it** | `goals.py` | Each item records whether it came from the developer, was inferred by ICE, or was proposed by ICE. Only a user decision promotes an ICE inference to confirmed. |
 | **Maturity ladder** | `goals.py` | `no_candidate` → `scaffolded` → `candidate` → `connected` → `tested` → `verified` → `runtime_observed`. Every step above `scaffolded` requires evidence ids, checked against RepoIntel's code graph. |
 | **Revision and reconciliation** | `goals.py` | Goals are superseded, never deleted. Reconciliation compares intent with the code (aligned, accidental divergence, intentional evolution, …). |
+| **Agent provenance** | `goals.py` | Who created a goal (user, ICE, or a named agent) is recorded separately from its epistemic category; an agent can never author a developer statement, machine proposals are born `exploring`, and only a user decision activates them (stamping `user_accepted_at`). Every creation path passes the same origin- and kind-specific critique policy. |
 
 ### Research and cross-domain discovery
 | Feature | Where | |
@@ -122,8 +125,8 @@ Without an LLM it falls back to built-in Socratic questions, labelled as such.
 ### Use it
 | Surface | |
 |---|---|
-| **REST API** | 135 routes (cases, evidence, claims, hypotheses, contradictions, gaps, actions, decisions, goals, reasoning, replay, discovery, guide, RepoIntel). Docs at `/docs`. |
-| **MCP server** | 91 tools over stdio for Claude Code, Cursor and similar. |
+| **REST API** | 150 routes (cases, evidence, claims, hypotheses, contradictions, gaps, actions, decisions, goals, questions, reasoning, replay, discovery, guide, RepoIntel). Docs at `/docs`. |
+| **MCP server** | 103 tools over stdio for Claude Code, Cursor and similar. |
 | **CLI** | `cli/cli.py`: case, evidence, claim, hypothesis, contradiction, gap, action, decision, investigate, replay, export (JSON, Markdown, trace, graph), goals, research, reasoning, benchmark. |
 | **Streamlit UI** | Case overview, Ask ICE, Hypothesis board, Evidence graph, Goals board, Discovery lab, Decision debugger, Investigation trace. |
 | **LLM fallback chain** | Several providers in turn via LiteLLM, then a local Ollama model, with a ledger of every LLM call (`ENABLE_LLM_LEDGER`). |
@@ -213,10 +216,14 @@ spec.
 ice/
   app/                 FastAPI app, routes, MCP server and tool registry
   case_engine/         control plane: all state changes and reasoning
-  db/migrations/       PostgreSQL migrations (012a … 023)
+  db/migrations/       PostgreSQL migrations (012a … 024)
   cli/                 command-line interface
   ui/                  Streamlit UI
   benchmark/           router_eval, cpr_eval, discovery_live, offline benchmark runner
+  evalsuite/           separate dynamic evaluation package: property-based
+                       invariants, metamorphic relations, generated scenarios
+                       with planted ground truth, statistical baselines,
+                       standards comparison (one command, gated report)
   serendipity-engine/  DPP + bandit diversity engine (stdlib + NumPy)
   tests/               unit (no DB) and integration (Postgres) tests
 chatbot-recommender/   standalone diversity-first recommender (MMR, wildcards, anti-repetition)

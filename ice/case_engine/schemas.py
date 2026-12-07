@@ -63,7 +63,8 @@ EvidenceStatus = Literal[
 ]
 
 SourceType = Literal[
-    "DOCUMENT", "TOOL", "HUMAN", "URL", "DATABASE", "LOG_FILE", "CODE_REPO"
+    "DOCUMENT", "TOOL", "HUMAN", "URL", "DATABASE", "LOG_FILE", "CODE_REPO",
+    "EXTERNAL_LLM",
 ]
 
 

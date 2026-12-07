@@ -22,7 +22,12 @@ async def test_goal_attributes_roundtrip_and_validation(db_pool):
     assert g["priority"] == 1
     assert g["tags"] == ["latency", "perf"]          # normalised, deduplicated
     assert g["target_date"] == date(2026, 12, 31)
-    assert g["metadata"] == {"owner": "Bharath"}
+    # 024 boundary (ECOSYSTEM_VISION §5.3 gap 3): every creation path is
+    # critiqued. A developer-stated goal gets an ADVISORY critique — the
+    # verdict is recorded in metadata (never downgrades without the user),
+    # so the user's own keys round-trip under "critique".
+    assert g["metadata"]["owner"] == "Bharath"
+    assert g["metadata"]["critique"]["verdict"] in ("sound", "needs_refinement", "risky", "conflicts")
     assert g["success_criteria"].startswith("p95")
     with pytest.raises(ValueError):
         await create_goal(case.case_id, "bad", priority=9)

@@ -241,6 +241,27 @@ async def test_ingest_external_analysis_creates_model_inference(db_pool):
     # the prompt + response are kept as evidence content
     assert "claude-3.5-sonnet" in ev.content
     assert "connection pool" in ev.content
+    # Part 4 polish (2026-12-07): the source row is its own type, with the
+    # human filer recorded in metadata instead of conflated into HUMAN
+    import json as _json
+
+    from case_engine.evidence import get_evidence
+
+    source_id = (await get_evidence(ev.evidence_id)).source_id
+    from db.connection import get_pool
+
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT source_type, metadata FROM sources WHERE source_id = $1",
+            source_id,
+        )
+    assert row["source_type"] == "EXTERNAL_LLM"
+    meta = row["metadata"]
+    if isinstance(meta, str):  # asyncpg jsonb codec returns str here
+        meta = _json.loads(meta)
+    assert meta["analyst_llm"] == "claude-3.5-sonnet"
+    assert meta["filed_by"] == "user"
 
 
 @pytest.mark.integration

@@ -182,3 +182,29 @@ deviation note. The consolidation programme (concern 3) is the one with
 no artifact yet — doing it is the recommended next step, and it is a
 document task (a capability/dependency matrix + roadmap over everything
 this file lists), not a code task.
+
+
+---
+
+## Addendum (2026-12-07): the open items this pass closed
+
+Pass 3 (see worklog and ice/CHANGES.md "Part 4 polish + the evalsuite")
+executed the parts of this accounting that were executable offline:
+
+| Item in this document | Status after 2026-12-07 |
+|---|---|
+| §H consolidation programme (six architecture sections, capability matrix, roadmap, 12-dimension analysis) | **DONE** — `ice/docs/CONSOLIDATION.md` |
+| Concern 2: calibration fix ("better grounding") | **SHIPPED (offline)** — semantic grounding in induction (generic support refused); measured by the new evalsuite (ECE 0.09 on dynamic scenarios; the 5-case offline number stays 0.86 because its offline leading hypothesis is always wrong — a degenerate floor, not a regression) |
+| Concern 3: consolidation programme undone | **DONE** (same as §H) |
+| Concern 7: keyword-based reconciliation | **IMPROVED** — semantic coverage layer beside keywords (vocabulary-drift test added); LLM critique still the named plan |
+| Part 4 polish (ice/README "Deferred to Part 4 polish"): embedding thread<->action matching, calibrated external-LLM weight, EXTERNAL_LLM source type, proposed-edge accept/reject events | **ALL SHIPPED** — see CHANGES.md |
+| Report card open FP class 2 (prose-without-time vs timestamped row) | **SHIPPED** — temporal-gate abstention |
+| Report card "judge rubric needs a real-but-not-planted class" | **SHIPPED** — 3-class verdict (LLM path; aggregation offline-tested) |
+| Report card "Next" #1 (systematic spot check) | **TOOLING SHIPPED** — evalsuite/spotcheck.py (sheet generator + Cohen's kappa); the human verdicts remain the missing half |
+| Report card "Next" #3 (quality scores for Unknown mechanisms, held-out expansion, ablation) | **STARTED** — the evalsuite measures detection/root-cause/calibration dynamically on generated held-out scenarios; mechanism-by-mechanism quality scores and layer-3 leave-one-out remain open |
+| Concern 5 (tiny benchmark, no external validation) | **PARTIAL** — the evalsuite generates scenarios at scale with statistics + reserves the RCAEval external slot (NOT_VENDORED, honest); the live LLM path and the external dataset remain unrun |
+
+Still open after this pass (unchanged in kind): the LLM quality path has
+never completed a credentialed run; RepoIntel live integration (P6); the
+personal cognitive layer; durable execution (P7); the two-pathway
+retirement; bitemporal evidence; API authentication.

@@ -118,6 +118,7 @@ decompose|maturity|intent-profile|reconcile>` and `ice research
 | `cli/` | `ice` command-line interface (case, evidence, hypothesis, contradiction, gap, thread, action, decision, investigate, export, benchmark groups) |
 | `ui/` | Streamlit app (`streamlit_app.py`, `api_client.py`, 5 screens) |
 | `benchmark/` | Runner, 5+ metrics (incl. Investigation Efficiency, Evidence Utilization), baselines B1–B6, ablation runner, 5 case fixtures |
+| `evalsuite/` | The separate dynamic evaluation package (2026-12-07): scenario generator with planted ground truth, property-based invariants P1–P8, metamorphic relations M1–M5, the detection study with Wilson CIs + paired McNemar/permutation tests vs statistical baselines, the standards comparison (rolling recorded-baseline regression gate + honest external slot), the spot-check protocol (Cohen's kappa). One command: `python -m evalsuite.run` |
 | `db/migrations/` | `002–011` legacy schema; `012a–017` ICE schema (14 tables) |
 | `engine/`, `psyche/`, `models/`, `providers/`, `db/`, `scripts/` | **LEGACY SUBSTRATE — kept as historical context.** Participates only as substrate for case mode: memory embeddings, attention, curiosity graph, tick runner, event logging. |
 | `conftest.py`, `pytest.ini`, `.github/workflows/test.yml`, `tests/` | Test harness (fixtures/markers/CI; the Part 3 §5 suite is landing in `tests/unit|integration|eval/` — see `tests/README.md`) |
@@ -371,6 +372,8 @@ the flat 0.8 proposal confidence discards the real probability
 | `016_contradiction_uniqueness.sql` | ICE: generated `contradictions.claim_pair_key` + `uq_contradictions_claim_pair`/`uq_contradictions_direct` + `idx_contradictions_pair` | **Precondition:** on a DB that already holds duplicate contradictions, run `scripts/dedupe_contradictions.sql` BEFORE 016, or the unique-constraint creation fails |
 | `017_proposed_edges.sql` | ICE: `proposed_edges` (NLI proposals pending review, `UNIQUE(case_id, from_node, to_node, relation)`) | 14th table; accept/reject emit INFO logs only (no new event types — documented deviation, doc §10.4 option 2) |
 
+Migration `024_external_llm_source.sql` (2026-12-07, idempotent DO block) adds `EXTERNAL_LLM` to the `sources.source_type` CHECK — see `ingest_external_analysis`.
+
 Order matters within each group. 012a–017 are applied automatically by the
 root `conftest.py` fixture in tests, and in deployment by the api container's
 startup command (`scripts/apply_ice_migrations.py`, idempotent — safe on
@@ -453,14 +456,16 @@ boundary · Langfuse observability · omega-audit · DeepEval integration
 schema doc generation · prompt centralization. These appear in
 `.env.example` under "DEFERRED" for forward-compatibility only.
 
-Deferred to Part 4 polish (documented honest shortcuts — see
-`CHANGES.md`): embedding-based thread↔action matching (current:
-word-overlap), calibrated external-LLM evidence weight (current 0.4 is a
-placeholder), a real explore-mode decision ladder (current: documented
-INVESTIGATE stub), `EXTERNAL_LLM` as its own source type (current: HUMAN
-source + `source_llm` column), case-type-specific decision symbols, and
-proposed-edge accept/reject as real `EVENT_TYPES` entries (current: INFO
-logs only).
+Part 4 polish (2026-12-07 — four of six closed, see `CHANGES.md`):
+embedding-based thread↔action matching (semantic, word-overlap fallback),
+calibrated external-LLM evidence weight (`case_engine/calibration.py`,
+Bayesian shrinkage to the 0.4 placeholder until resolved-outcome data
+exists), `EXTERNAL_LLM` as its own source type (migration 024), and
+proposed-edge accept/reject as real `EVENT_TYPES` entries (emitted by
+`case_engine.nli.resolve_proposed_edge`). Still open: a real explore-mode
+decision ladder and case-type-specific decision symbols — the AGENTS.md
+guardrail forbids completing the documented INVESTIGATE stub without spec
+authority.
 
 See `CHANGES.md` for the full revamp change log and `AGENTS.md` for the
 guardrails that AI implementing agents must follow.

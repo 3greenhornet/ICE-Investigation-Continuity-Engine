@@ -80,6 +80,37 @@ JUDGE_MODELS = [m.strip() for m in os.getenv(
 async def semantic_judge(question: str, case_id: Optional[str] = None) -> Optional[bool]:
     """Ask a judge from a different model family than the detector, with a rubric whose examples
     come from no benchmark case (examples copied from the answer key leak it). None = no answer."""
+    return _semantic_judge_field(question, "same", case_id)
+
+
+async def semantic_judge_fields(
+    question: str, fields: tuple, case_id: Optional[str] = None
+) -> Optional[dict]:
+    """Judge returning several boolean fields at once (report card
+    2026-12-07: the 'real but not planted' third class needs real AND
+    gold-matching from one call). None = no answer; missing fields are
+    returned as None."""
+    fields_json = ", ".join(f'"{f}": true|false' for f in fields)
+    answer = await _semantic_judge_raw(
+        question + f'\nReturn ONLY JSON {{{fields_json}}}', case_id
+    )
+    if not isinstance(answer, dict):
+        return None
+    return {f: (bool(answer[f]) if f in answer else None) for f in fields}
+
+
+async def _semantic_judge_field(
+    question: str, field: str, case_id: Optional[str]
+) -> Optional[bool]:
+    answer = await _semantic_judge_raw(
+        question + f'\nReturn ONLY JSON {{"{field}": true|false}}', case_id
+    )
+    if isinstance(answer, dict) and field in answer:
+        return bool(answer[field])
+    return None
+
+
+async def _semantic_judge_raw(question: str, case_id: Optional[str]):
     from case_engine import llm
 
     orig = list(llm.ACTIVE_FALLBACK_MODELS)
@@ -91,7 +122,7 @@ async def semantic_judge(question: str, case_id: Optional[str] = None) -> Option
     llm.ACTIVE_FALLBACK_MODELS[:] = judge_chain
     try:
         raw = await llm._call_llm_json(
-            question + '\nReturn ONLY JSON {"same": true|false}',
+            question,
             system_prompt="You are a strict, consistent technical evaluator. Follow the rubric literally.",
             temperature=0.0,
             role="GENERAL",
@@ -104,7 +135,7 @@ async def semantic_judge(question: str, case_id: Optional[str] = None) -> Option
         llm.ACTIVE_FALLBACK_MODELS[:] = orig
         if prev_role_env is not None:
             os.environ["LLM_ROLE_GENERAL"] = prev_role_env
-    return bool(raw.get("same")) if isinstance(raw, dict) and "same" in raw else None
+    return raw
 
 
 async def run_arm(case_dir: Path, arm: str) -> dict:
@@ -204,34 +235,47 @@ async def run_arm(case_dir: Path, arm: str) -> dict:
     finally:
         llm.ACTIVE_FALLBACK_MODELS[:] = orig_models
 
-    # -- independent semantic evaluation (uses JUDGE_MODELS only)
+    # -- independent semantic evaluation (uses JUDGE_MODELS only).
+    # Report card 2026-12-07: ONE judge call per detected pair returns a
+    # THREE-class verdict — the open item "the judge rubric needs a
+    # 'real but not planted' class" (case_04 'job is stable' vs 'job
+    # aborted' was a real tension counted as a false positive because it
+    # was not the single planted pair). Classes per pair:
+    #   gold=True                  -> the planted pair (found)
+    #   gold=False, real=True      -> real_unplanted (a genuine tension
+    #                                 the answer key does not contain)
+    #   real=False                 -> false positive
     sem = None
+    fp = 0
+    real_unplanted = 0
     for pr in pairs[:12]:
-        verdict = await semantic_judge(
+        verdict = await semantic_judge_fields(
             f'Gold contradiction: A="{gold["claim_a"]}" vs B="{gold["claim_b"]}".\n'
             f'Detected pair: "{pr["claim_a"]}" vs "{pr["claim_b"]}".\n'
-            "Rubric: Answer true ONLY if BOTH detected claims are complete statements AND describe the "
-            "same core conflict as the gold pair (any wording). Two statements that are both true together "
-            "(e.g. 'the API served 900 requests' and 'the API returned 12 errors') are NOT a conflict.",
+            "Rubric: gold=true ONLY if the detected pair describes the SAME core "
+            "conflict as the gold pair (any wording). real=true if the two detected "
+            "claims genuinely conflict — complete propositions about the SAME "
+            "component/metric at the SAME time (NOT two different hosts, different "
+            "metrics, one symptom describing another, or two statements that are "
+            "both true together like 'the API served 900 requests' and 'the API "
+            "returned 12 errors'). A pair can be real=true, gold=false: a genuine "
+            "conflict the gold pair does not mention.",
+            ("gold", "real"),
             case_id=cid,
         )
-        if verdict:
+        if verdict is None:
+            continue
+        if verdict.get("gold"):
             sem = True
-            break
-        sem = False if verdict is False else sem
+        elif verdict.get("real"):
+            real_unplanted += 1
+            if sem is not True:
+                sem = False if sem is False else sem
+        else:
+            fp += 1
     out["planted_found_semantic"] = sem
-    fp = 0
-    for pr in pairs[:12]:
-        verdict = await semantic_judge(
-            f'Two claims from one incident: A="{pr["claim_a"]}" | B="{pr["claim_b"]}".\n'
-            "Rubric: Answer true ONLY if BOTH A and B are complete propositions (not truncated fragments) "
-            "AND they logically conflict about the SAME component/metric at the SAME time "
-            "(e.g. 'the backup finished at 02:10' vs 'no backup ran that night'; NOT two different hosts, "
-            "different metrics, or one symptom merely describing another).",
-            case_id=cid,
-        )
-        fp += verdict is False
     out["false_positives_semantic"] = fp
+    out["real_unplanted_semantic"] = real_unplanted
 
     def hit(s: str) -> bool:
         return statement_matches(s, hr["primary_hypothesis"]) or statement_matches(s, hr["root_cause"])
@@ -271,6 +315,7 @@ def summarize(rows: list[dict]) -> dict:
             "planted_contradiction_found": sum(r["planted_found"] for r in rs),
             "planted_found_semantic": sum(bool(r.get("planted_found_semantic")) for r in rs),
             "false_positives_semantic": sum(r.get("false_positives_semantic", 0) for r in rs),
+            "real_unplanted_semantic": sum(r.get("real_unplanted_semantic", 0) for r in rs),
             "induction_top1_semantic": sum(r.get("primary_rank_semantic") == 1 for r in rs),
             "induction_top3_semantic": sum(bool(r.get("primary_rank_semantic")) and r["primary_rank_semantic"] <= 3 for r in rs),
             "contradictions_detected_mean": round(sum(r["contradictions_detected"] for r in rs) / n, 1),

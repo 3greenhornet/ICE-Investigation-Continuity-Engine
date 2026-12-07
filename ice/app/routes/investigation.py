@@ -40,7 +40,8 @@ from app.schemas import (
 )
 from case_engine.cycle import run_investigation_cycle  # renamed from case_engine.investigation (merge spec Part 3 §0.6)
 from case_engine.endogenous import collect_case_endogenous_candidates
-from case_engine.evidence_graph import EdgeRelation, add_edge
+# EdgeRelation/add_edge moved into case_engine.nli.resolve_proposed_edge
+# (Part 4 polish, 2026-12-07); this route layer no longer touches the graph.
 from case_engine.exceptions import DatabaseUnavailableError
 from case_engine.investigation_thread import InvestigationThreadRegistry
 from case_engine.metrics import get_case_metrics
@@ -165,92 +166,43 @@ async def list_proposed_edges_route(case_id: str):
 async def accept_proposed_edge_route(edge_id: str):
     """Accept a proposed edge: write the real evidence_graph_edges row.
 
+    Part 4 polish (2026-12-07): the mutation lives in
+    case_engine.nli.resolve_proposed_edge (four-plane rule 1) and emits
+    exactly one proposed_edge_accepted event — closing the documented
+    deviation where accept/reject were route-level mutations with INFO
+    logs only.
+
     Error handling: pool-down raises DatabaseUnavailableError (→ 503
-    DATABASE_UNAVAILABLE via ERROR_MAP). For missing/non-pending edges we
-    keep the doc's plain HTTPException (404/400) — proposed_edges has no
-    typed case_engine exception and inventing one for this thin review
-    surface would grow ERROR_MAP without engine buy-in.
+    DATABASE_UNAVAILABLE via ERROR_MAP). Missing/non-pending edges raise
+    ValueError from the engine, mapped here to the doc's plain 404/400.
     """
-    pool = await get_pool()
-    if pool is None:
-        raise DatabaseUnavailableError("Cannot accept proposed edge: no DB pool")
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT * FROM proposed_edges WHERE edge_id = $1", edge_id
-        )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Proposed edge not found")
-    if row["status"] != "pending":
-        raise HTTPException(status_code=400, detail=f"Edge already {row['status']}")
+    from case_engine.nli import resolve_proposed_edge
 
-    relation = {
-        "supports": EdgeRelation.SUPPORTS,
-        "contradicts": EdgeRelation.CONTRADICTS,
-    }.get(row["relation"])
-    if relation is None:
-        raise HTTPException(status_code=400, detail="Unknown relation")
-
-    await add_edge(
-        case_id=row["case_id"],
-        from_node=row["from_node"],
-        from_type=row["from_type"],
-        to_node=row["to_node"],
-        to_type=row["to_type"],
-        relation=relation,
-        weight=row["confidence"],
-    )
-
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            UPDATE proposed_edges
-            SET status = 'accepted', resolved_at = NOW()
-            WHERE edge_id = $1
-            """,
-            edge_id,
-        )
-
-    # EVENT DISCIPLINE (doc §10.4 option 2 — deliberate deviation): no
-    # case_events row is emitted here; proposed_edge_accepted is not in
-    # the EVENT_TYPES allow-list and adding it is a schema change deferred
-    # to Part 4. Logged at INFO instead.
-    logger.info(
-        "proposed_edge_accepted: %s (%s %s -> %s, conf %.2f)",
-        edge_id, row["relation"], row["from_node"], row["to_node"],
-        row["confidence"],
-    )
-    return {"status": "accepted", "edge_id": edge_id}
+    try:
+        result = await resolve_proposed_edge(edge_id, accept=True)
+    except ValueError as exc:
+        if "not found" in str(exc):
+            raise HTTPException(status_code=404, detail="Proposed edge not found")
+        raise HTTPException(status_code=400, detail=str(exc))
+    return result
 
 
 @router.post("/proposed-edges/{edge_id}/reject", response_model=dict)
 async def reject_proposed_edge_route(edge_id: str):
-    """Reject a proposed edge: mark it rejected without touching the graph."""
-    pool = await get_pool()
-    if pool is None:
-        raise DatabaseUnavailableError("Cannot reject proposed edge: no DB pool")
-    async with pool.acquire() as conn:
-        row = await conn.fetchrow(
-            "SELECT * FROM proposed_edges WHERE edge_id = $1", edge_id
-        )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Proposed edge not found")
-    if row["status"] != "pending":
-        raise HTTPException(status_code=400, detail=f"Edge already {row['status']}")
+    """Reject a proposed edge: mark it rejected without touching the graph.
 
-    async with pool.acquire() as conn:
-        await conn.execute(
-            """
-            UPDATE proposed_edges
-            SET status = 'rejected', resolved_at = NOW()
-            WHERE edge_id = $1
-            """,
-            edge_id,
-        )
+    See accept route: the mutation + its proposed_edge_rejected event are
+    emitted by case_engine.nli.resolve_proposed_edge.
+    """
+    from case_engine.nli import resolve_proposed_edge
 
-    # EVENT DISCIPLINE (doc §10.4 option 2 — deliberate deviation): INFO
-    # log instead of a case_events row (see accept route above).
-    logger.info("proposed_edge_rejected: %s", edge_id)
-    return {"status": "rejected", "edge_id": edge_id}
+    try:
+        result = await resolve_proposed_edge(edge_id, accept=False)
+    except ValueError as exc:
+        if "not found" in str(exc):
+            raise HTTPException(status_code=404, detail="Proposed edge not found")
+        raise HTTPException(status_code=400, detail=str(exc))
+    return result
 
 
 @router.get("/cases/{case_id}/metrics", response_model=CaseMetrics)

@@ -963,20 +963,22 @@ async def ingest_external_analysis(
 ) -> Evidence:
     """Ingest a piece of external LLM analysis as evidence.
 
-    Creates a HUMAN source (the user brought this in — they are the one who
-    interacted with the external LLM and chose to file the analysis),
-    evidence of type MODEL_INFERENCE with source_llm set to llm_name, and
-    metadata recording the prompt, response, and any conversation context.
+    Creates an EXTERNAL_LLM source (Part 4 polish, 2026-12-07 — the
+    analysis's producer; the user who filed it is recorded in
+    metadata.filed_by), evidence of type MODEL_INFERENCE with source_llm
+    set to llm_name, and metadata recording the prompt, response, and any
+    conversation context.
 
     The evidence_type is MODEL_INFERENCE so _evidence_weight can
     distinguish it. The source_llm column lets the weight function credit
-    external analyses (0.4) while zeroing out ICE's own inferences (0.0).
+    external analyses (calibrated; placeholder 0.4) while zeroing out
+    ICE's own inferences (0.0).
 
-    HONEST NOTE (doc Part 2 §12 shortcut #8): the source row is
-    source_type='HUMAN' even though the analysis came from an LLM — HUMAN
-    is the existing SourceType enum value and adding 'EXTERNAL_LLM' is
-    deferred to Part 4. The source_llm column + source metadata
-    ("analyst_llm") carry the true origin.
+    HONEST NOTE (doc Part 2 §12 shortcut #8 — CLOSED 2026-12-07): the
+    source row is now source_type='EXTERNAL_LLM' (migration 024); before
+    this the producer and the filer were conflated in one HUMAN row. Rows
+    created before migration 024 keep their old type — the source_llm
+    column + metadata carry the origin either way.
 
     Args:
         case_id: the case to ingest into.
@@ -999,8 +1001,9 @@ async def ingest_external_analysis(
         analysis_text is non-empty after strip.
 
     Postconditions:
-        A sources row exists (source_type='HUMAN', source_uri=source_uri,
-        metadata.analyst_llm = llm_name).
+        A sources row exists (source_type='EXTERNAL_LLM',
+        source_uri=source_uri, metadata.analyst_llm = llm_name,
+        metadata.filed_by = 'user').
         An evidence row exists with:
             evidence_type = 'MODEL_INFERENCE'
             source_llm = llm_name (best effort — see below)
@@ -1046,12 +1049,18 @@ async def ingest_external_analysis(
     from case_engine.case import get_case
     await get_case(case_id)
 
-    # Source: the user brought this analysis in
+    # Source: the analysis's producer is the external LLM (Part 4 polish,
+    # 2026-12-07 — doc Part 2 §12 shortcut #8 closed). The HUMAN who filed
+    # it is recorded in metadata.filed_by; before this the two roles were
+    # conflated in one HUMAN source row.
     source = await _create_source(
         case_id=case_id,
-        source_type="HUMAN",
+        source_type="EXTERNAL_LLM",
         source_uri=source_uri,
-        metadata={"analyst_llm": llm_name.strip()},
+        metadata={
+            "analyst_llm": llm_name.strip(),
+            "filed_by": "user",
+        },
     )
 
     # Build structured content

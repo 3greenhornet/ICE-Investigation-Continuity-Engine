@@ -568,25 +568,86 @@ async def compute_redundancy_penalty(action: Action, window: int = 3) -> float:
     return min(0.4, max_sim * 0.4)
 
 
+# ---------------------------------------------------------------------------
+# Thread<->action matching (Part 4 polish, 2026-12-07 — closes doc Part 2
+# §12 shortcut #3: "thread-action matching is word overlap (>= 1 shared
+# word), not semantic similarity")
+# ---------------------------------------------------------------------------
+# The local bge embedder matches action targets to thread questions by
+# cosine similarity; word overlap stays as the LABELLED fallback when the
+# embedder is off (ICE_SEMANTIC_THREAD_MATCH=0, no sentence-transformers,
+# or a non-local embedding backend whose quota this must not spend).
+# Measured on bge-base (2026-12-07): 'measure latency p99' vs 'Why did
+# latency regress?' = 0.715 (match); 'inspect disk usage' vs the same =
+# 0.454 (refuse); the docstring's own miss case — 'examine connection
+# limits' vs 'Investigate pool saturation timing' — 0.649 (match, where
+# word overlap is 0). 0.6 separates them.
+_THREAD_MATCH_SEMANTIC_MIN = 0.6
+
+
+def _thread_match_semantic_enabled() -> bool:
+    return os.getenv("ICE_SEMANTIC_THREAD_MATCH", "1").strip().lower() not in (
+        "0", "false", "no", "off",
+    )
+
+
+async def _thread_match_similarities(
+    target: str, questions: list
+) -> list:
+    """Per thread: (similarity, method) for one action target.
+
+    Semantic (local embedder, cosine, vectors normalized) when available
+    and enabled; otherwise the previous word-overlap rule (>= 1 shared
+    word -> 1.0, else 0.0), labelled 'word'. Never raises.
+    """
+    if not questions:
+        return []
+    if _thread_match_semantic_enabled():
+        try:
+            from engine.memory import EMBEDDING_BACKEND, embed_local_sync
+            if EMBEDDING_BACKEND == "local":
+                import asyncio
+                import numpy as np
+                texts = [target] + list(questions)
+                vecs = np.asarray(
+                    await asyncio.to_thread(embed_local_sync, texts),
+                    dtype=np.float32,
+                )
+                vecs = vecs / (np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-8)
+                sims = (vecs[1:] @ vecs[0]).tolist()
+                return [(float(s), "semantic") for s in sims]
+        except Exception as exc:
+            logger.debug("thread-match embedding unavailable: %s", exc)
+    target_words = set(target.lower().split())
+    out = []
+    for q in questions:
+        q_words = set(q.lower().split())
+        out.append((1.0 if target_words & q_words else 0.0, "word"))
+    return out
+
+
 async def compute_thread_debt_bonus(action: Action) -> float:
     """Bonus for actions that address high-debt investigation threads
     (Part 2 §8.1, fix 2G — Part 1's B.4 gap: compute_debt existed but was
     never called by the priority scorer).
 
     Returns 0.0 to 0.3 based on the maximum debt of threads whose question
-    overlaps the action target by at least one word.
+    matches the action target — SEMANTICALLY (local bge cosine >= 0.6)
+    since the 2026-12-07 Part 4 polish, with word overlap (>= 1 shared
+    word) as the labelled fallback. The match details (similarity, method,
+    thread, debt) are logged at DEBUG; the bonus itself is recorded in
+    compute_priority_with_factors' factor breakdown as debt_bonus.
 
     The debt formula is in investigation_thread.compute_debt:
         debt = strength * min(age_days, 30) * decision_impact * uncertainty
 
     A debt of 5.0 or more yields the maximum bonus (0.3).
 
-    HONEST NOTE (doc Part 2 §12 shortcut #3): thread-action matching is
-    word overlap (>= 1 shared word), not semantic similarity. "examine
-    connection limits" shares zero words with "Investigate pool saturation
-    timing" yet addresses the same thread. The embedding-based version
-    (~$0.001/comparison) was deferred to Part 4 — see the doc for the
-    cost analysis.
+    HONEST NOTE (doc Part 2 §12 shortcut #3 — CLOSED 2026-12-07): the
+    deferred embedding-based version is now the default path; the word-
+    overlap rule survives only as the offline fallback, labelled 'word'.
+    'examine connection limits' now matches 'Investigate pool saturation
+    timing' (cosine 0.649) where the old rule shared zero words.
     HONEST NOTE (doc Part 2 §12 shortcut #4): the 0.3 cap is arbitrary —
     chosen to match the diversity bonus cap so debt gets equal weight;
     adjust if empirical tuning says otherwise.
@@ -613,18 +674,27 @@ async def compute_thread_debt_bonus(action: Action) -> float:
     if not active:
         return 0.0
 
-    # Cheap word-overlap check (see shortcut #3 caveat in the docstring)
-    target_lower = action.target.lower()
-    target_words = set(target_lower.split())
+    # Part 4 polish (2026-12-07): semantic match (local embeddings) with
+    # the word-overlap rule as the labelled fallback — see
+    # _thread_match_similarities. Match details logged at DEBUG for the
+    # factor breakdown; the bonus lands in debt_bonus.
+    sims = await _thread_match_similarities(
+        action.target, [t.question for t in active]
+    )
     max_debt = 0.0
-    for thread in active:
-        thread_lower = thread.question.lower()
-        thread_words = set(thread_lower.split())
-        overlap = len(target_words & thread_words)
-        if overlap >= 1:
+    for thread, (sim, method) in zip(active, sims):
+        threshold = (
+            _THREAD_MATCH_SEMANTIC_MIN if method == "semantic" else 1.0
+        )
+        if sim >= threshold:
             debt = registry.compute_debt(thread)
             if debt > max_debt:
                 max_debt = debt
+                logger.debug(
+                    "thread debt bonus match: target=%r thread=%r sim=%.3f "
+                    "method=%s debt=%.2f",
+                    action.target, thread.question, sim, method, debt,
+                )
 
     return min(0.3, max_debt / 5.0 * 0.3)
 

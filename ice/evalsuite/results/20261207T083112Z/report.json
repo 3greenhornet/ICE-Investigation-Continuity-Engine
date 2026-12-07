@@ -1,0 +1,431 @@
+{
+  "timestamp": "20261207T083112Z",
+  "config": {
+    "n_per_arm": 20,
+    "trials": 6,
+    "dose_per_level": 10,
+    "seed": 0,
+    "mode": "offline-deterministic (no LLM keys)",
+    "database": ".pgdata"
+  },
+  "gates": {
+    "G1": {
+      "statement": "every property-based invariant holds on every trial",
+      "verdict": "PASS"
+    },
+    "G2": {
+      "statement": "every metamorphic relation holds",
+      "verdict": "PASS"
+    },
+    "G3": {
+      "statement": "cue-arm detection beats the random baseline with non-overlapping 95% Wilson intervals (paired scenarios)",
+      "verdict": "PASS"
+    },
+    "G4": {
+      "statement": "no recorded headline benchmark metric regressed beyond tolerance (offline 5-case standard)",
+      "verdict": "PASS"
+    }
+  },
+  "overall": "PASS",
+  "properties": [
+    {
+      "property": "P1",
+      "statement": "case_events event_seq is exactly 1..N after any mutation sequence (advisory-lock contract)",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P2",
+      "statement": "replay_case reproduces the live state (event-sourcing round trip: evidence, hypotheses, contradictions)",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P3",
+      "statement": "counterfactual removal keeps confidences in [0,1] with bounded movement",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P4",
+      "statement": "every pipeline-produced confidence/quality/weight lies in [0,1]",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P5",
+      "statement": "scope and temporal gates are symmetric (pure)",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P6",
+      "statement": "supersede chains walk to a root without cycling",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P7",
+      "statement": "near-duplicate ingestion never adds an independent lineage group",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "property": "P8",
+      "statement": "the offline pipeline is deterministic on identical input",
+      "trials": 6,
+      "failures": 0,
+      "pass_rate": 1.0,
+      "ci95": [
+        0.6097,
+        1.0
+      ],
+      "failure_examples": [],
+      "verdict": "PASS"
+    }
+  ],
+  "metamorphic": [
+    {
+      "metamorphic": "M1",
+      "relation": "duplicate injection: planted-pair verdict unchanged, independence not inflated",
+      "trials": 6,
+      "failures": 0,
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "metamorphic": "M2",
+      "relation": "removing supporting evidence never raises that hypothesis's confidence (counterfactual contract)",
+      "trials": 6,
+      "failures": 0,
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "metamorphic": "M3",
+      "relation": "ingestion-order permutation: same claim multiset, same detected contradiction pairs",
+      "trials": 6,
+      "failures": 0,
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "metamorphic": "M4",
+      "relation": "paraphrase (cue-preserving): detector verdict unchanged",
+      "trials": 6,
+      "failures": 0,
+      "failure_examples": [],
+      "verdict": "PASS"
+    },
+    {
+      "metamorphic": "M5",
+      "relation": "disjoint scopes: cross-context pair never auto-detected",
+      "trials": 6,
+      "failures": 0,
+      "failure_examples": [],
+      "verdict": "PASS"
+    }
+  ],
+  "study": {
+    "by_arm": {
+      "cue": {
+        "n": 20,
+        "engine_detection": {
+          "k": 19,
+          "rate": 0.95,
+          "ci95": [
+            0.7639,
+            0.9911
+          ]
+        },
+        "random_baseline": {
+          "k": 0,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "lexical_baseline": {
+          "k": 20,
+          "rate": 1.0,
+          "ci95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "top_overlap_baseline": {
+          "k": 2,
+          "rate": 0.1,
+          "ci95": [
+            0.0279,
+            0.301
+          ]
+        },
+        "vs_top_overlap": {
+          "mcnemar_b": 17,
+          "mcnemar_c": 0,
+          "mcnemar_p": 2e-05,
+          "permutation_p": 0.0002,
+          "mean_diff": 0.85
+        },
+        "leading_root_cause": {
+          "k": 17,
+          "rate": 0.85,
+          "ci95": [
+            0.6396,
+            0.9476
+          ]
+        },
+        "root_cause_mean_rank": 1.25,
+        "calibration_ece": 0.09,
+        "mean_leading_confidence": 0.7382,
+        "mean_claims": 11.4,
+        "mean_candidates": 21.1,
+        "mean_contradictions": 1.0
+      },
+      "nocue": {
+        "n": 20,
+        "engine_detection": {
+          "k": 0,
+          "rate": 0.0,
+          "ci95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "random_baseline": {
+          "k": 1,
+          "rate": 0.05,
+          "ci95": [
+            0.0089,
+            0.2361
+          ]
+        },
+        "lexical_baseline": {
+          "k": 20,
+          "rate": 1.0,
+          "ci95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "top_overlap_baseline": {
+          "k": 12,
+          "rate": 0.6,
+          "ci95": [
+            0.3866,
+            0.7812
+          ]
+        },
+        "vs_top_overlap": {
+          "mcnemar_b": 0,
+          "mcnemar_c": 12,
+          "mcnemar_p": 0.00049,
+          "permutation_p": 1.0,
+          "mean_diff": -0.6
+        },
+        "leading_root_cause": {
+          "k": 13,
+          "rate": 0.65,
+          "ci95": [
+            0.4329,
+            0.8188
+          ]
+        },
+        "root_cause_mean_rank": 1.29,
+        "calibration_ece": 0.19,
+        "mean_leading_confidence": 0.7001,
+        "mean_claims": 11.7,
+        "mean_candidates": 24.7,
+        "mean_contradictions": 0.0
+      }
+    }
+  },
+  "dose_response": {
+    "doses": {
+      "0": {
+        "k": 10,
+        "n": 10,
+        "rate": 1.0,
+        "ci95": [
+          0.7225,
+          1.0
+        ]
+      },
+      "4": {
+        "k": 10,
+        "n": 10,
+        "rate": 1.0,
+        "ci95": [
+          0.7225,
+          1.0
+        ]
+      },
+      "8": {
+        "k": 10,
+        "n": 10,
+        "rate": 1.0,
+        "ci95": [
+          0.7225,
+          1.0
+        ]
+      },
+      "12": {
+        "k": 10,
+        "n": 10,
+        "rate": 1.0,
+        "ci95": [
+          0.7225,
+          1.0
+        ]
+      }
+    },
+    "slope": 0.0,
+    "interpretation": "flat-to-slightly-negative slope expected: detection is driven by the cue pair, not by corpus size; a strongly negative slope would mean the candidate prefilter crowds the planted pair out as noise grows"
+  },
+  "recorded_comparison": {
+    "hypothesis_top1_accuracy": {
+      "recorded": 0.0,
+      "current": 0.0,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "hypothesis_fault_class_accuracy": {
+      "recorded": 0.0,
+      "current": 0.0,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "hypothesis_top3_accuracy": {
+      "recorded": 0.0,
+      "current": 0.0,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "contradiction_precision": {
+      "recorded": 0.0,
+      "current": 0.0,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "contradiction_recall": {
+      "recorded": 0.0,
+      "current": 0.0,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "decision_correctness": {
+      "recorded": 0.4,
+      "current": 0.4,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    },
+    "calibration_error": {
+      "recorded": 0.86,
+      "current": 0.86,
+      "delta": 0.0,
+      "verdict": "UNCHANGED",
+      "recorded_source": "offline_20261207T065302Z.json"
+    }
+  },
+  "standards": {
+    "recorded_baseline": {
+      "metrics_compared": 7,
+      "regressions": [],
+      "improvements": [],
+      "verdict": "PASS"
+    },
+    "statistical_baselines": {
+      "arms": {
+        "cue": {
+          "engine_rate": 0.95,
+          "random_rate": 0.0,
+          "engine_ci_above_random_ci": true
+        },
+        "nocue": {
+          "engine_rate": 0.0,
+          "random_rate": 0.05,
+          "engine_ci_above_random_ci": false
+        }
+      },
+      "verdict": "FAIL"
+    },
+    "external_standard": {
+      "standard": "RCAEval-class public incident datasets (root-cause analysis)",
+      "status": "NOT_VENDORED",
+      "protocol": "place case folders (case.json + hidden_resolution.json, the benchmark/cases schema) under ice/evalsuite/data/; run.py picks them up and scores them with the same planted-ground-truth pipeline as the dynamic scenarios",
+      "vendored_cases": [],
+      "note": "no external dataset is vendored in this repository; the slot reports NOT_VENDORED rather than estimating numbers that were never measured"
+    }
+  },
+  "external_standard": {
+    "standard": "RCAEval-class public incident datasets (root-cause analysis)",
+    "status": "NOT_VENDORED",
+    "protocol": "place case folders (case.json + hidden_resolution.json, the benchmark/cases schema) under ice/evalsuite/data/; run.py picks them up and scores them with the same planted-ground-truth pipeline as the dynamic scenarios",
+    "vendored_cases": [],
+    "note": "no external dataset is vendored in this repository; the slot reports NOT_VENDORED rather than estimating numbers that were never measured"
+  },
+  "findings": [
+    "Offline floor (no LLM): the nocue arm's 0 detection rate is the documented engine limit \u2014 the antonym-cue detector has no signal without a cue word; the LLM judge is the quality path and its arms are wired but unrun (no provider keys in this environment).",
+    "The dynamic scenarios are STRUCTURED (template incidents); the recorded 5 cases are real incident prose. The study's higher rates (root-cause, ECE) measure the mechanism's response to controlled signal, not real-world difficulty \u2014 both are reported, neither is hidden.",
+    "The lexical baseline pairs any claims with Jaccard >= 0.5 without a conflict check \u2014 it measures TOPICAL pairing, not contradiction semantics (it would also 'detect' two copies of the same statement). Its 1.0 rate on generated scenarios is a property of the scenario family, not evidence it is the better detector; the paired McNemar comparison uses the top-overlap baseline, which is the strongest trivial conflict-blind candidate.",
+    "Induction leaves hypotheses at their initial confidence until a recompute trigger fires (cycle/executor/benchmark call it; raw induction does not) while replay_without_evidence recomputes unconditionally \u2014 M2 aligns the bases and documents the gap.",
+    "The recorded-baseline comparison is ROLLING: 'recorded' is the most recent prior offline_*.json run (pre-change, same environment for this report); each evalsuite run writes a new one, so future runs gate against this run. On the 5 real prose cases the offline path is degenerate (top-1 0.0 in both arms) \u2014 the calibration change shows in the dynamic suite's ECE (0.09 cue arm) rather than the 5-case number (0.86, driven by all-zero correctness at high confidence)."
+  ]
+}

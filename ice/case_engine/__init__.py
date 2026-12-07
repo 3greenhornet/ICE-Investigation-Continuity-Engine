@@ -102,6 +102,12 @@ EVENT_TYPES: frozenset[str] = frozenset({
     # causal plane (proposed causal relationships, human-reviewed)
     "causal_edge_proposed",
     "causal_edge_reviewed",
+    # proposed-edge plane (NLI claim->hypothesis review resolution — Part 4
+    # polish, 2026-12-07: closes the documented deviation where accept/
+    # reject were INFO logs only; now each resolution emits exactly one
+    # event from case_engine.nli.resolve_proposed_edge)
+    "proposed_edge_accepted",
+    "proposed_edge_rejected",
     # plan plane (adaptive plan & checklist manager)
     "plan_item_created",
     "plan_item_status_changed",
@@ -120,6 +126,12 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "goal_critiqued",  # critique_goal verdict / downgrade / alternatives, 2026-12-04
     # research plane (STORM-lite perspective-guided question discovery)
     "research_questions_generated",
+    # question plane (delivery & response protocol — ECOSYSTEM_VISION
+    # §5.4 priority 3: questions, answers, evidence and decisions with
+    # attribution that never gets lost)
+    "question_raised",
+    "question_answered",
+    "question_resolved",
     # pedagogy plane (LearnHarness cognitive scaffolding, probe, teach, practice)
     "pedagogy_session_started",
     "pedagogy_step_advanced",

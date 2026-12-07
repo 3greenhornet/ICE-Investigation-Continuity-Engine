@@ -88,6 +88,9 @@ _ICE_MIGRATIONS_IDEMPOTENT = [
     "db/migrations/021_project_goals.sql",
     "db/migrations/022_goal_attributes.sql",
     "db/migrations/023_lab_propose_action.sql",
+    "db/migrations/024_external_llm_source.sql",
+    "db/migrations/026_agent_provenance.sql",
+    "db/migrations/027_case_questions.sql",
 ]
 _schema_ready = False
 
@@ -193,8 +196,16 @@ def postgres_container():
         pytest.skip("asyncpg/pgvector not installed — run: pip install -e '.[dev]'")
     if not _TESTCONTAINERS_AVAILABLE:
         pytest.skip("testcontainers not installed — run: pip install -e '.[dev]'")
-    with PostgresContainer("pgvector/pgvector:pg16") as pg:
-        yield pg
+    try:
+        with PostgresContainer("pgvector/pgvector:pg16") as pg:
+            yield pg
+    except Exception as exc:  # Docker daemon unreachable/permission-denied
+        # Same policy as the two guards above: an environment gap is a SKIP
+        # with a reason, never a fixture ERROR. Without this, machines with
+        # testcontainers installed but no reachable Docker daemon (shared
+        # CI runners, contributor laptops without Docker Desktop) error at
+        # setup instead of skipping.
+        pytest.skip(f"Postgres test container unavailable: {str(exc)[:120]}")
 
 
 @pytest.fixture

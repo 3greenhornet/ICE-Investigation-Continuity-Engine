@@ -555,6 +555,61 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         "next_recommended_action": summary.get("next_action"),
         "help_requests": [n for n in agent_notes if n.startswith("[agent_help_request")],
     }
+
+    # §5.3 gap 2 — "Generating ≠ asking": the briefing carries the case's
+    # open questions (queue first, legacy open_question goals as fallback),
+    # EV-ranked, deduped, with routing hints so the reader knows whom each
+    # question is for. Questions the ledger already marked as hurt
+    # (dismissed angles) are suppressed — economy of presence.
+    open_questions: list[dict[str, Any]] = []
+    try:
+        from case_engine.questions import list_questions, next_questions_for_briefing
+
+        queued = await list_questions(case_id, limit=50)
+        open_questions = next_questions_for_briefing(queued, limit=5)
+    except Exception:
+        queued = []
+    queued_norm = {
+        re.sub(r"\s+", " ", (q.get("question") or "").strip().lower())
+        for q in open_questions
+    }
+    dismissed_norm: set[str] = set()
+    try:
+        from case_engine.outcome_ledger import read_outcomes
+
+        for row in read_outcomes(mechanism="question_queue", case_id=case_id, limit=30):
+            if row.get("outcome") == "hurt":
+                st = str((row.get("metadata") or {}).get("question") or "")
+                if st:
+                    dismissed_norm.add(re.sub(r"\s+", " ", st.strip().lower()))
+    except Exception:
+        pass
+    if len(open_questions) < 5:
+        # legacy open_question goals (created before the queue, or by
+        # paths that bypass it) still reach the briefing
+        for g in goals:
+            if len(open_questions) >= 5:
+                break
+            if g.get("kind") != "open_question" or g.get("status") in ("satisfied", "abandoned", "superseded"):
+                continue
+            stmt = g.get("statement", "")
+            norm = re.sub(r"\s+", " ", stmt.strip().lower())
+            if norm in queued_norm or norm in dismissed_norm:
+                continue
+            queued_norm.add(norm)
+            open_questions.append({
+                "question_id": g["goal_id"],
+                "question": stmt[:240],
+                "why": (g.get("rationale") or "")[:200] or None,
+                "recipient": "user",
+                "routing_hint": "ask the developer (intent, preference, authority)",
+                "expected_value": None,
+                "urgency": "normal",
+                "created_by": g.get("origin"),
+                "asked_at": g.get("created_at"),
+                "legacy_goal": True,
+            })
+
     return {
         "case_id": case_id,
         "title": summary.get("title"),
@@ -562,6 +617,195 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         "found": found,
         "unsure": unsure,
         "needs_you": needs_you,
+        "open_questions": open_questions,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Proactive inquiry — the general project interviewer (§5.3 gap 1).
+# Works BEFORE any repository exists: driven by the intent profile, the
+# case objective and the goal graph — not gated on a repo, a re-index or
+# an autonomy level. §5.5's rule holds: templates generate candidates,
+# contextual triage decides which matter, and silence is legitimate.
+# ---------------------------------------------------------------------------
+
+_INQUIRY_SLOT_RECIPIENTS = {
+    # intent slots are questions for the developer (only they can answer
+    # intent/preference/authority questions — §5.5 'whom to ask')
+    "problem": "user",
+    "users": "user",
+    "outcomes": "user",
+    "scenarios": "user",
+    "quality_objectives": "user",
+    "constraints": "user",
+    "assumptions": "ice",       # an assumption can be checked against memory
+    "open_decisions": "user",
+}
+
+_INQUIRY_SLOT_EV = {
+    # could the answer change what gets built? (§5.5 expected value)
+    "problem": 0.9,
+    "users": 0.8,
+    "outcomes": 0.85,
+    "scenarios": 0.6,
+    "quality_objectives": 0.6,
+    "constraints": 0.7,
+    "assumptions": 0.5,
+    "open_decisions": 0.75,
+}
+
+
+def _objective_overlap(question: str, objective: str) -> float:
+    """How much a candidate question touches the case's stated objective.
+
+    Contextual triage signal (deterministic): a question about words the
+    developer actually used ranks above a generic one. 0.5 baseline,
+    +0.5 max bonus for token overlap.
+    """
+    stop = {
+        "the", "a", "an", "of", "to", "for", "and", "or", "is", "are", "be",
+        "what", "which", "who", "how", "why", "when", "should", "would",
+        "project", "system", "build", "building", "make", "do", "does",
+    }
+    q_tokens = {t for t in re.split(r"\W+", (question or "").lower()) if len(t) > 3 and t not in stop}
+    o_tokens = {t for t in re.split(r"\W+", (objective or "").lower()) if len(t) > 3 and t not in stop}
+    if not q_tokens or not o_tokens:
+        return 0.5
+    return 0.5 + 0.5 * (len(q_tokens & o_tokens) / min(len(q_tokens), len(o_tokens)))
+
+
+async def proactive_inquiry_probe(
+    case_id: str,
+    max_questions: int = 5,
+) -> dict[str, Any]:
+    """Interview the project's intent: ask what a competent engineer would ask.
+
+    The pre-repo interviewer ECOSYSTEM_VISION §5.3 gap 1 asks for: not the
+    repo-gated workflow probe, but a general interviewer for a vague idea
+    before code exists. Cycle (§5.4, lite): observe (intent profile,
+    objective, goals) -> understand (which slots are open, which goals
+    conflict) -> question (candidates from the profile + GORE-style
+    doubts) -> triage (dedup, dismissal memory, EV scoring, routing) ->
+    queue for delivery. Deterministic offline; an LLM pass may rephrase
+    when available but never invents questions from nothing.
+    """
+    from case_engine.case import get_case
+    from case_engine.goals import intent_profile, list_goals
+    from case_engine.questions import create_question, list_questions
+
+    case_obj = await get_case(case_id)
+    objective = getattr(case_obj, "objective", "") or ""
+    profile = await intent_profile(case_id)
+    goals = await list_goals(case_id, include_superseded=False)
+
+    # --- 1. candidate generation (templates; triage decides) -----------
+    candidates: list[dict[str, Any]] = []
+    for slot in profile.get("slots", []):
+        if slot.get("filled"):
+            continue  # already answered by a recorded goal — never ask what we know
+        question = slot.get("question")
+        if not question:
+            continue
+        candidates.append({
+            "question": question,
+            "reason": f"the '{slot['slot']}' dimension of the project's intent is unknown",
+            "scope": f"intent/{slot['slot']}",
+            "trigger": "intent profile has an open slot",
+            "recipient": _INQUIRY_SLOT_RECIPIENTS.get(slot["slot"], "user"),
+            "answerability": "user" if _INQUIRY_SLOT_RECIPIENTS.get(slot["slot"]) == "user" else "memory",
+            "ev": _INQUIRY_SLOT_EV.get(slot["slot"], 0.5),
+            "assumption": "the project's intent can still be shaped by the answer",
+            "consequence": "what gets built first, and for whom, depends on this",
+        })
+
+    # commitment goals at low clarity deserve the GORE-lite doubts too
+    for g in goals:
+        if g.get("kind") in ("goal", "need", "milestone") and int(g.get("clarity_level") or 1) <= 2:
+            stmt = (g.get("statement") or "")[:160]
+            candidates.append({
+                "question": f"What would count as evidence that this is met: {stmt}?",
+                "reason": f"a clarity-{g.get('clarity_level')} {g.get('kind')} has no success criteria yet",
+                "scope": "intent/success_criteria",
+                "trigger": f"vague {g.get('kind')} in the goal graph",
+                "recipient": "user",
+                "answerability": "user",
+                "ev": 0.65,
+                "assumption": "the goal is verifiable once specified",
+                "consequence": "without a success criterion the goal cannot be tested or satisfied",
+            })
+
+    # --- 2. triage: dedup against open queue + goal statements ----------
+    existing_norm = {
+        re.sub(r"\s+", " ", (q.get("question") or "").strip().lower())
+        for q in await list_questions(case_id, limit=100)
+    }
+    goal_norm = {
+        re.sub(r"\s+", " ", (g.get("statement") or "").strip().lower())
+        for g in goals
+    }
+    dismissed_norm: set[str] = set()
+    try:
+        from case_engine.outcome_ledger import read_outcomes
+
+        for row in read_outcomes(mechanism="question_queue", case_id=case_id, limit=30):
+            if row.get("outcome") == "hurt":
+                st = str((row.get("metadata") or {}).get("question") or "")
+                if st:
+                    dismissed_norm.add(re.sub(r"\s+", " ", st.strip().lower()))
+    except Exception:
+        pass
+
+    scored: list[dict[str, Any]] = []
+    for cand in candidates:
+        norm = re.sub(r"\s+", " ", cand["question"].strip().lower())
+        if norm in existing_norm or norm in goal_norm or norm in dismissed_norm:
+            continue
+        ev = cand["ev"] * _objective_overlap(cand["question"], objective)
+        scored.append({**cand, "score": round(ev, 4)})
+    scored.sort(key=lambda c: -c["score"])
+
+    # --- 3. queue the best for delivery (silence is legitimate) ---------
+    raised: list[dict[str, Any]] = []
+    for cand in scored[: max(0, int(max_questions))]:
+        try:
+            q = await create_question(
+                case_id=case_id,
+                question=cand["question"],
+                reason=cand["reason"],
+                scope=cand["scope"],
+                trigger=cand["trigger"],
+                assumption=cand["assumption"],
+                consequence=cand["consequence"],
+                recipient=cand["recipient"],
+                answerability=cand["answerability"],
+                expected_value=round(min(cand["score"], 1.0), 3),
+                urgency="high" if cand["score"] >= 0.6 else "normal",
+                created_by="ice",
+            )
+            raised.append(q)
+        except Exception as exc:
+            logger.debug("proactive_inquiry_probe queue write skipped: %s", exc)
+
+    return {
+        "case_id": case_id,
+        "intent_slots_filled": profile.get("summary", {}).get("slots_filled"),
+        "candidates_considered": len(candidates),
+        "candidates_suppressed": len(candidates) - len(scored),
+        "raised": [
+            {
+                "question_id": q["question_id"],
+                "question": q["question"],
+                "recipient": q["recipient"],
+                "expected_value": q["expected_value"],
+                "urgency": q["urgency"],
+            }
+            for q in raised
+        ],
+        "note": (
+            "Questions enter the case's delivery queue; the briefing and "
+            "ice_list_open_questions surface them. Works before any "
+            "repository exists."
+        ),
     }
 
 
@@ -716,6 +960,28 @@ async def commonsense_workflow_probe(
                 metadata={"source": "commonsense_probe"},
             )
             created.append(g)
+            # §5.4 priority 3 — generating is not asking: every surfaced
+            # question also enters the case's delivery queue with its
+            # reason and routing, so the briefing (and any agent reading
+            # it) is guaranteed to see it.
+            try:
+                from case_engine.questions import create_question
+
+                await create_question(
+                    case_id=case_id,
+                    question=q,
+                    reason=rat,
+                    scope="workflow/operations",
+                    trigger="commonsense workflow probe",
+                    recipient="agent" if client else "user",
+                    answerability="tool" if client else "user",
+                    expected_value=0.5,
+                    urgency="normal",
+                    created_by="ice",
+                    source_goal_id=g["goal_id"],
+                )
+            except Exception:
+                pass  # the goal node remains; the queue is delivery, not truth
     except LLMUnavailableError:
         pass
     except Exception as exc:

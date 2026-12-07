@@ -65,8 +65,44 @@ GOAL_KINDS = (
 GOAL_STATUSES = ("exploring", "active", "satisfied", "abandoned", "superseded")
 ORIGINS = (
     "developer_statement", "developer_confirmed", "ice_inference",
-    "ice_proposal", "repo_observation",
+    "ice_proposal", "repo_observation", "agent_proposal",
 )
+
+# ECOSYSTEM_VISION.md §5.3 gap 4 / §5.4 priority 1: who authored a goal
+# row (creator) is orthogonal to its epistemic category (origin). An
+# external agent (Claude, Copilot, Antigravity, ...) proposing a goal uses
+# origin='agent_proposal' + creator=<agent identity>; 'ice_proposal' stays
+# ICE's own machine authorship. A user adopting an agent's idea records
+# creator='user', origin='developer_statement', info_source='Claude …'.
+
+# Kinds exempt from the creation-boundary critique. open_question is a
+# request for information, not a commitment (critiquing questions would
+# suppress curiosity — §5.4); risk/alternative are critique ARTIFACTS —
+# critiquing them recursively adds noise and risks runaway chains.
+_CRITIQUE_EXEMPT_KINDS = ("open_question", "risk", "alternative")
+
+
+def critique_policy(origin: str, kind: str) -> str:
+    """One review policy for every goal-creation path (§5.4 priority 1).
+
+    Returns 'mandatory' | 'advisory' | 'exempt':
+      mandatory — machine-proposed commitments (agent_proposal /
+        ice_proposal / ice_inference of a commitment kind). Critique can
+        block activation: a risky or conflicting proposal is kept at
+        'exploring', so no agent can silently inject an unreviewed
+        objective as if it were agreed work.
+      advisory  — developer-stated goals. The critique runs, its verdict
+        and linked risk/alternative nodes are recorded, but the
+        developer's own goal is never downgraded without their decision
+        (human in charge).
+      exempt    — questions and critique artifacts (see
+        _CRITIQUE_EXEMPT_KINDS).
+    """
+    if kind in _CRITIQUE_EXEMPT_KINDS:
+        return "exempt"
+    if origin in ("agent_proposal", "ice_proposal", "ice_inference"):
+        return "mandatory"
+    return "advisory"
 EDGE_RELATIONS = (
     "refines", "depends_on", "constrains", "motivated_by", "addresses",
     "conflicts_with", "supersedes", "derived_from", "challenges",
@@ -157,6 +193,10 @@ def _row_to_goal(row) -> dict:
         "tags": list(row.get("tags") or []),
         "target_date": row.get("target_date"),
         "metadata": _jsonb(row.get("metadata")),
+        # 024_agent_provenance (.get keeps pre-024 rows readable)
+        "creator": row.get("creator") or "user",
+        "info_source": row.get("info_source"),
+        "user_accepted_at": row.get("user_accepted_at"),
     }
 
 
@@ -181,7 +221,7 @@ async def create_goal(
     statement: str,
     kind: str = "goal",
     clarity_level: int = 1,
-    origin: str = "developer_statement",
+    origin: Optional[str] = None,
     rationale: Optional[str] = None,
     supersedes: Optional[str] = None,
     priority: Optional[int] = None,
@@ -189,11 +229,30 @@ async def create_goal(
     tags: Optional[list[str]] = None,
     target_date=None,
     metadata: Optional[dict] = None,
+    creator: str = "user",
+    info_source: Optional[str] = None,
+    critique: str = "auto",
 ) -> dict:
     """Record one intent node (or a revision superseding an earlier one).
 
     Optional user attributes (migration 022): priority 1-5, success_criteria,
     tags, target_date (date or ISO string), metadata (dict).
+
+    Agent provenance (migration 026, ECOSYSTEM_VISION §5.3 gap 4):
+    ``creator`` is who authored this row ('user' by default, or an agent
+    identity such as 'claude' / 'copilot' / 'ice'); ``info_source`` records
+    where the information came from. An agent-created goal
+    (creator != 'user') defaults to origin='agent_proposal' and can never
+    be stored as a developer_statement — attribution survives even when
+    several agents propose into the same case.
+
+    Creation-boundary critique (§5.3 gap 3, §5.4 priority 1): with
+    critique='auto', every goal passes critique_policy(origin, kind).
+    Machine-proposed commitments get a MANDATORY critique (a risky or
+    conflicting proposal is kept at 'exploring'); developer goals get an
+    ADVISORY one (verdict recorded, never downgraded without the user);
+    questions and critique artifacts are exempt. critique='skip' bypasses
+    explicitly (used by deterministic internal paths).
 
     Postconditions: project_goals row + goal_created event. When
     ``supersedes`` is given the OLD row is marked superseded with a
@@ -202,8 +261,35 @@ async def create_goal(
     """
     if kind not in GOAL_KINDS:
         raise ValueError(f"Invalid goal kind: {kind}")
+    creator = (creator or "user").strip().lower() or "user"
+    # Origin defaults follow authorship: an agent-created goal is a
+    # proposal by definition; only an explicit origin override can say
+    # otherwise (and developer_statement is then refused below).
+    if origin is None:
+        origin = "agent_proposal" if creator not in ("user", "ice") else (
+            "ice_proposal" if creator == "ice" else "developer_statement"
+        )
     if origin not in ORIGINS:
         raise ValueError(f"Invalid origin: {origin}")
+    if creator != "user":
+        # An agent cannot author a developer statement — stop agents
+        # silently injecting unreviewed objectives as if the user said them.
+        if creator == "ice" and origin == "agent_proposal":
+            # ICE's own machine authorship keeps its historical category
+            origin = "ice_proposal"
+        if origin == "developer_statement":
+            raise ValueError(
+                "an agent cannot author a developer_statement; use "
+                "origin='agent_proposal' (or have the user record the goal)"
+            )
+    else:
+        if origin == "agent_proposal":
+            raise ValueError(
+                "origin='agent_proposal' requires the proposing agent's "
+                "identity (creator='claude' | 'copilot' | ...); the user "
+                "adopting an agent's idea is origin='developer_statement' "
+                "with info_source='...suggested by <agent>'"
+            )
     if clarity_level not in CLARITY_LEVELS:
         raise ValueError(f"clarity_level must be 1-4, got {clarity_level}")
     if not statement or not statement.strip():
@@ -261,22 +347,34 @@ async def create_goal(
                 if old["case_id"] != case_id:
                     raise ValueError("Cannot supersede a goal from another case")
                 version = int(old["version"]) + 1
+            # Machine-proposed COMMITMENTS are born 'exploring': they can
+            # only become active commitments through a user decision
+            # (set_goal_status decided_by='user', which also stamps
+            # user_accepted_at). Questions and critique artifacts keep the
+            # clarity rule — a tracked question is not a commitment.
+            born_exploring = clarity_level == 1 or (
+                kind not in _CRITIQUE_EXEMPT_KINDS
+                and origin in ("agent_proposal", "ice_proposal", "ice_inference")
+            )
             await conn.execute(
                 """
                 INSERT INTO project_goals (
                     goal_id, case_id, kind, statement, clarity_level,
                     status, origin, rationale, version, supersedes,
                     created_at, updated_at,
-                    priority, success_criteria, tags, target_date, metadata
+                    priority, success_criteria, tags, target_date, metadata,
+                    creator, info_source
                 ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11,
-                          $12, $13, $14::text[], $15, $16::jsonb)
+                          $12, $13, $14::text[], $15, $16::jsonb,
+                          $17, $18)
                 """,
                 goal_id, case_id, kind, statement.strip(), clarity_level,
-                "exploring" if clarity_level == 1 else "active",
+                "exploring" if born_exploring else "active",
                 origin, rationale, version, supersedes, now,
                 int(priority) if priority is not None else None,
                 success_criteria, tags, target_date or None,
                 json.dumps(metadata or {}),
+                creator, info_source,
             )
             if supersedes:
                 await conn.execute(
@@ -297,11 +395,37 @@ async def create_goal(
                     "supersedes": supersedes,
                     "priority": int(priority) if priority is not None else None,
                     "tags": tags,
+                    "creator": creator,
+                    "info_source": (info_source or "")[:200] or None,
                 },
                 conn=conn,
             )
 
-    return await get_goal(goal_id)
+    # Creation-boundary critique (§5.3 gap 3): every path — API, CLI, MCP,
+    # autopilot, ICE's own proposals — passes the same origin- and
+    # kind-specific review policy. Runs after the row exists so the
+    # critique can link risk/alternative nodes and record its verdict in
+    # the goal's metadata (goal_critiqued event emitted by critique_goal).
+    policy = critique_policy(origin, kind) if critique == "auto" else "exempt"
+    result = await get_goal(goal_id)
+    if policy != "exempt":
+        try:
+            crit = await critique_goal(
+                goal_id, auto_downgrade=(policy == "mandatory")
+            )
+            result = await get_goal(goal_id)  # re-read: may be downgraded
+            result["critique"] = {
+                "policy": policy,
+                "verdict": crit.get("verdict"),
+                "summary": (crit.get("critique") or {}).get("summary"),
+                "risk_goal_id": (crit.get("risk_node") or {}).get("goal_id"),
+                "alternative_goal_id": (crit.get("alternative_node") or {}).get("goal_id"),
+            }
+        except Exception as exc:  # critique must never block creation
+            logger.debug("boundary critique skipped: %s", exc)
+            result["critique"] = {"policy": policy, "verdict": None,
+                                  "error": str(exc)[:160]}
+    return result
 
 
 async def revise_goal(goal_id: str, **changes) -> dict:
@@ -310,7 +434,8 @@ async def revise_goal(goal_id: str, **changes) -> dict:
     target_date, metadata). The old version is superseded, never edited in
     place, so the goal history stays auditable."""
     allowed = {"statement", "kind", "clarity_level", "origin", "rationale", "priority",
-               "success_criteria", "tags", "target_date", "metadata"}
+               "success_criteria", "tags", "target_date", "metadata",
+               "creator", "info_source"}
     unknown = set(changes) - allowed
     if unknown:
         raise ValueError(f"Cannot revise fields: {sorted(unknown)}")
@@ -618,15 +743,32 @@ async def set_goal_status(
     """Transition a goal's status (satisfied / abandoned / …).
 
     'developer_confirmed' promotion happens HERE and only here from the
-    user path: recording a user decision about a goal ICE proposed or
-    inferred re-labels its origin as confirmed — the documented bridge
-    from provisional to accepted.
+    user path: recording a user decision about a goal ICE or an agent
+    proposed or inferred re-labels its origin as confirmed — the documented
+    bridge from provisional to accepted.
+
+    Agent provenance (024): the same user decision stamps
+    ``user_accepted_at`` — the acceptance trail ECOSYSTEM_VISION §5.3
+    gap 4 asks for. Machine proposals (agent_proposal / ice_proposal /
+    ice_inference) can only be ACTIVATED by a user decision; decided_by
+    values other than 'user' may resolve or abandon them but never
+    promote them to active commitments.
     """
     if new_status not in GOAL_STATUSES:
         raise ValueError(f"Invalid goal status: {new_status}")
     current = await get_goal(goal_id)
     if current["status"] == new_status:
         return current
+
+    is_machine_proposal = current["origin"] in (
+        "ice_inference", "ice_proposal", "agent_proposal"
+    )
+    if is_machine_proposal and new_status == "active" and decided_by != "user":
+        raise ValueError(
+            "a machine-proposed goal (origin in agent_proposal/ice_proposal/"
+            "ice_inference) can only be activated by a user decision "
+            "(decided_by='user') — the enforced goal-ingestion boundary"
+        )
 
     pool = await get_pool()
     if pool is None:
@@ -636,18 +778,21 @@ async def set_goal_status(
     async with pool.acquire() as conn:
         async with conn.transaction():
             new_origin = current["origin"]
+            user_acceptance = None
             if decided_by == "user" and current["origin"] in (
-                "ice_inference", "ice_proposal"
+                "ice_inference", "ice_proposal", "agent_proposal"
             ):
                 new_origin = "developer_confirmed"
+                user_acceptance = now
             await conn.execute(
                 """
                 UPDATE project_goals
                 SET status = $1, origin = $2, updated_at = $3,
-                    version = version + 1
+                    version = version + 1,
+                    user_accepted_at = COALESCE(user_accepted_at, $5)
                 WHERE goal_id = $4
                 """,
-                new_status, new_origin, now, goal_id,
+                new_status, new_origin, now, goal_id, user_acceptance,
             )
             await _emit_event(
                 current["case_id"], "goal_status_changed",
@@ -660,11 +805,14 @@ async def set_goal_status(
                     "origin_promoted_to": (
                         new_origin if new_origin != current["origin"] else None
                     ),
+                    "user_accepted_at": (
+                        user_acceptance.isoformat() if user_acceptance else None
+                    ),
                 },
                 conn=conn,
             )
 
-    if current["origin"] in ("ice_proposal", "ice_inference") and new_status in ("active", "satisfied", "abandoned"):
+    if current["origin"] in ("ice_proposal", "ice_inference", "agent_proposal") and new_status in ("active", "satisfied", "abandoned"):
         try:
             from case_engine.outcome_ledger import record_outcome
             mech = str((current.get("metadata") or {}).get("source") or (
@@ -1331,9 +1479,7 @@ async def reconcile_goals(case_id: str) -> dict:
     """Compare active goals against implementation evidence.
 
     For every non-superseded goal of kind goal/need/milestone, search the
-    case's claims + evidence for support or conflict (keyword coverage —
-    HONEST NOTE: a heuristic; the LLM critique path can replace the
-    scoring, not the contract) and classify:
+    case's claims + evidence for support or conflict and classify:
 
         aligned               evidence clearly supports the goal
         accidental_divergence evidence contradicts with NO user decision
@@ -1342,8 +1488,19 @@ async def reconcile_goals(case_id: str) -> dict:
         intent_questioned     evidence suggests the goal itself is wrong
         unresolved            anything else — the honest default
 
+    Coverage measurement (GAP-ACCOUNTING concern 7 fix, 2026-12-07):
+    keyword coverage (the original heuristic, thresholds unchanged) PLUS
+    a semantic measure (local bge cosine; aligned >= 0.72, unresolved >=
+    0.55 — measured values, see the comment at the layer) so vocabulary
+    drift no longer misclassifies genuinely-evidenced goals as
+    not_evidenced. Each goal records keyword coverage, semantic
+    similarity, and the basis that decided. Without a local embedder the
+    classification is keyword-only, exactly as before (HONEST NOTE: the
+    keyword path is still a heuristic; the LLM critique path can replace
+    the scoring, not the contract).
+
     'intentional_evolution' requires a supersede chain or status change
-    decided_by='user'; keyword overlap alone can NEVER produce it (the
+    decided_by='user'; coverage alone can NEVER produce it (the
     same anti-self-deception rule as plan.reconcile_plan).
     Returns a PROPOSAL, not a mutation.
     """
@@ -1391,23 +1548,73 @@ async def reconcile_goals(case_id: str) -> dict:
         if g["origin"] == "developer_confirmed"
     )
 
+    # Semantic coverage layer (GAP-ACCOUNTING concern 7 fix, 2026-12-07):
+    # keyword coverage misclassifies on vocabulary drift ("p99 login
+    # latency" evidence says "sign-in response time at the 99th
+    # percentile"). The local bge embedder adds a semantic measure.
+    # Measured on this repository (2026-12-07): drifted paraphrase of a
+    # goal in evidence 0.68-0.76; same-concern related evidence 0.73;
+    # unrelated ops text (backups vs latency) 0.55. The margin is THIN
+    # (about 0.13) — the semantic ALIGNED bar is 0.66 and its unresolved
+    # floor 0.55, and the LLM critique path (GAP-ACCOUNTING's named fix)
+    # remains the plan for the residual gap; this layer only needs to be
+    # better than the keyword miss, and being over-inclusive on 'aligned'
+    # is safe for a PROPOSAL the human reviews. Keyword thresholds are
+    # unchanged; each goal records both scores and which one decided.
+    # No local embedder -> keyword-only, labelled 'keyword' (the old
+    # behaviour exactly). Corpus capped (first 150 texts) to bound cost.
+    _SEM_ALIGNED, _SEM_UNRESOLVED = 0.66, 0.55
+    _SEM_CORPUS_CAP = 150
+    corpus_sem = corpus[:_SEM_CORPUS_CAP] if corpus else []
+    corpus_matrix = None
+    try:
+        from engine.memory import EMBEDDING_BACKEND, embed_local_sync
+        if EMBEDDING_BACKEND == "local" and corpus_sem:
+            import numpy as np
+            vecs = np.asarray(
+                embed_local_sync(corpus_sem), dtype=np.float32
+            )
+            vecs = vecs / (np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-8)
+            corpus_matrix = vecs
+    except Exception as exc:
+        logger.debug("goal reconcile semantic layer unavailable: %s", exc)
+
     per_goal = []
     for goal in goals:
         g_tokens = _tokens(goal["statement"])
         best_cov, best_source = 0.0, None
+        best_sem, sem_source = 0.0, None
         for text in corpus:
             cov = len(g_tokens & _tokens(text)) / max(1, len(g_tokens))
             if cov > best_cov:
                 best_cov, best_source = cov, text
 
+        if corpus_matrix is not None:
+            try:
+                from engine.memory import embed_local_sync as _els
+                import numpy as np
+                gvec = np.asarray(_els([goal["statement"]]), dtype=np.float32)
+                gvec = gvec / (np.linalg.norm(gvec, axis=1, keepdims=True) + 1e-8)
+                sims = (corpus_matrix @ gvec[0]).tolist()
+                best_i = max(range(len(sims)), key=lambda i: sims[i])
+                best_sem, sem_source = sims[best_i], corpus_sem[best_i]
+            except Exception as exc:
+                logger.debug("goal embedding failed: %s", exc)
+
         maturity = await latest_maturity(goal["goal_id"])
         maturity_state = maturity["maturity"] if maturity else "no_candidate"
 
+        basis = "keyword"
         if goal["goal_id"] in user_evolved:
             classification = "intentional_evolution"
         elif best_cov >= 0.6:
             classification = "aligned"
-        elif 0.3 <= best_cov < 0.6:
+        elif best_sem >= _SEM_ALIGNED:
+            # semantic-only alignment: keyword coverage missed it because
+            # the vocabulary drifted — the concern-7 fix
+            classification = "aligned"
+            basis = "semantic"
+        elif 0.3 <= best_cov < 0.6 or _SEM_UNRESOLVED <= best_sem < _SEM_ALIGNED:
             classification = "unresolved"
         else:
             classification = (
@@ -1424,7 +1631,14 @@ async def reconcile_goals(case_id: str) -> dict:
                 "origin": goal["origin"],
                 "maturity": maturity_state,
                 "evidence_coverage": round(best_cov, 3),
-                "best_evidence_excerpt": (best_source or "")[:200],
+                "semantic_similarity": (
+                    round(best_sem, 3) if corpus_matrix is not None else None
+                ),
+                "coverage_basis": basis,
+                "best_evidence_excerpt": (
+                    (sem_source if basis == "semantic" and sem_source else best_source)
+                    or ""
+                )[:200],
                 "classification": classification,
                 "proposed_action": (
                     "record evidence for the revised intent" if

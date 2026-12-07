@@ -314,6 +314,121 @@ def _claim_tokens(statement: str) -> set[str]:
     }
 
 
+# ---------------------------------------------------------------------------
+# Semantic grounding matcher (Part 4 polish; the calibration fix named in
+# GAP-ACCOUNTING concern 2 — "token-overlap grounding overlinks generic
+# support", calibration error 0.66 offline)
+# ---------------------------------------------------------------------------
+# The old matcher picked the claim with the highest TOKEN overlap with the
+# observation and used that overlap (saturated at 1.0 for boilerplate) as
+# the edge weight, so generic support inflated hypothesis confidence. The
+# matcher below embeds every case claim ONCE per induction call with the
+# local bge-base model and matches each observation by cosine similarity:
+# a paraphrase still matches (semantic ~0.9), generic support scores
+# 0.3-0.5 and no longer clears the bar. Token overlap stays as the
+# labelled fallback when the embedder is unavailable (no
+# sentence-transformers, or a non-local embedding backend whose quota
+# grounding must not spend). The edge metadata records BOTH scores and the
+# method used — silent scoring is forbidden (Part 3 §0 rule 11).
+# Empirically placed on bge-base-en-v1.5 (measured 2026-12-07, this
+# repository): an observation that IS the claim (possibly truncated or
+# paraphrased) scores 0.86-1.0; a same-topic different claim 0.6-0.75; a
+# generic state sentence ("the system was running normally overall")
+# 0.51-0.62; an absent-topic observation 0.45-0.58. 0.65 separates
+# grounding from generic support. Selection, not weight, is what moves
+# calibration: claim->hypothesis edges contribute claim.confidence x
+# min(1, group_strength) to recompute_hypothesis_confidence — the edge
+# weight is review/ablation metadata — so refusing generic links is what
+# stops wrong hypotheses from accumulating unearned support.
+_GROUNDING_SEMANTIC_MIN = 0.65
+
+
+def _embed_matrix(texts: list[str]):
+    """Embed a batch of texts with the LOCAL backend; None when unavailable.
+
+    Returns a normalized (n, d) float32 numpy array, or None when the
+    local embedder is not usable (import failure, non-local backend) —
+    the caller then falls back to token overlap, labelled as such.
+    """
+    try:
+        from engine.memory import EMBEDDING_BACKEND, embed_local_sync
+        if EMBEDDING_BACKEND != "local":
+            return None  # grounding must not spend remote embedding quota
+        import numpy as np
+        vecs = np.asarray(embed_local_sync(texts), dtype=np.float32)
+        norms = np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-8
+        return vecs / norms
+    except Exception as exc:  # transformers absent, model load failed, ...
+        logger.info("semantic grounding unavailable: %s", exc)
+        return None
+
+
+def _cosine_row(matrix, query_vec) -> list[float]:
+    import numpy as np
+    q = np.asarray(query_vec, dtype=np.float32)
+    q = q / (np.linalg.norm(q) + 1e-8)
+    return (matrix @ q).tolist()
+
+
+def _match_observation_to_claim(
+    obs: str,
+    obs_tokens: set,
+    claim_texts: list,
+    claim_ids: list,
+    claim_matrix,
+):
+    """Ground one supporting observation to the claim it came from.
+
+    Returns (claim_id, weight, method, semantic, overlap) or None.
+
+    Selection + weight (Part 4 polish, calibration fix):
+      - semantic path (local embedder available): the claim with the
+        highest cosine similarity; links when it clears
+        _GROUNDING_SEMANTIC_MIN; the edge WEIGHT is that similarity, so
+        generic support (0.3-0.5) no longer inflates hypothesis
+        confidence the way saturated token overlap did;
+      - token path (no embedder): the previous behaviour exactly —
+        min-normalized token overlap, threshold 0.5, weight = overlap —
+        labelled 'token' in the edge metadata.
+    Both scores are returned for the factor breakdown; the method is
+    recorded on every edge (silent scoring is forbidden).
+    """
+    if not claim_texts or not obs_tokens:
+        return None
+
+    # token overlap against every claim (kept for metadata + fallback)
+    overlaps: list[float] = []
+    for text in claim_texts:
+        ctokens = _claim_tokens(text)
+        if not ctokens:
+            overlaps.append(0.0)
+            continue
+        overlaps.append(len(obs_tokens & ctokens) / min(len(obs_tokens), len(ctokens)))
+
+    if claim_matrix is not None:
+        obs_matrix = _embed_matrix([obs])
+        if obs_matrix is not None:
+            sims = _cosine_row(claim_matrix, obs_matrix[0])
+            best_i = max(range(len(sims)), key=lambda i: sims[i])
+            if sims[best_i] >= _GROUNDING_SEMANTIC_MIN:
+                return (
+                    claim_ids[best_i],
+                    sims[best_i],
+                    "semantic",
+                    sims[best_i],
+                    overlaps[best_i],
+                )
+            # semantic below the bar — do NOT fall through to the weaker
+            # token link: the point of the fix is that generic support
+            # must not be linked just because tokens saturate.
+            return None
+
+    best_i = max(range(len(overlaps)), key=lambda i: overlaps[i])
+    if overlaps[best_i] >= 0.5:
+        return (claim_ids[best_i], overlaps[best_i], "token", None, overlaps[best_i])
+    return None
+
+
 def _deterministic_candidates(claims: list[dict], objective: str) -> list[HypothesisCandidate]:
     """Instantiate fault-class templates grounded in the observed claims.
 
@@ -755,11 +870,14 @@ async def induce_hypotheses(
         from case_engine.predictions import create_prediction
         from case_engine.evidence_graph import add_edge, EdgeRelation
 
-        # claim index for grounding the supporting-observation links
-        claim_by_tokens = {
-            frozenset(_claim_tokens(c["statement"])): c["claim_id"]
-            for c in claims
-        }
+        # claim index for grounding the supporting-observation links.
+        # Semantic matcher (Part 4 polish, calibration fix): every case
+        # claim is embedded ONCE with the local bge model; each
+        # observation is then matched by cosine similarity, with token
+        # overlap as the labelled fallback when no embedder exists.
+        claim_texts = [c["statement"] for c in claims]
+        claim_ids_ordered = [c["claim_id"] for c in claims]
+        claim_matrix = _embed_matrix(claim_texts) if claim_texts else None
 
         for cand in ranked[:max_candidates]:
             if _overlaps_existing(cand.statement, existing_tokens):
@@ -792,40 +910,46 @@ async def induce_hypotheses(
             # is arbitrary — "supporting observations" must be edges, not
             # just a text field, for recompute_hypothesis_confidence to
             # differentiate the explanations.
+            # Part 4 polish: the matcher is SEMANTIC (local embeddings)
+            # with token overlap as the labelled fallback, and the edge
+            # weight is the matcher's own score — generic support (cosine
+            # 0.3-0.5) no longer inflates confidence via saturated token
+            # overlap (the calibration fix; see _match_observation_to_claim).
             # -----------------------------------------------------------
             linked_claims = 0
             for obs in cand.supporting_observations[:6]:
                 obs_tokens = set(_claim_tokens(obs))
-                best_claim_id, best_overlap = None, 0.0
-                for ctokens, claim_id in claim_by_tokens.items():
-                    if not ctokens or not obs_tokens:
-                        continue
-                    overlap = len(obs_tokens & ctokens) / min(
-                        len(obs_tokens), len(ctokens)
+                matched = _match_observation_to_claim(
+                    obs, obs_tokens, claim_texts, claim_ids_ordered, claim_matrix
+                )
+                if matched is None:
+                    continue
+                best_claim_id, best_score, method, semantic, overlap = matched
+                try:
+                    await add_edge(
+                        case_id=case_id,
+                        from_node=best_claim_id,
+                        from_type="claim",
+                        to_node=hyp.hypothesis_id,
+                        to_type="hypothesis",
+                        relation=EdgeRelation.SUPPORTS,
+                        weight=round(best_score, 3),
+                        metadata={
+                            "origin": "ice_induction",
+                            "candidate_origin": cand.origin,
+                            "overlap": round(overlap, 3),
+                            "semantic": (
+                                round(semantic, 3)
+                                if semantic is not None else None
+                            ),
+                            "method": method,
+                        },
                     )
-                    if overlap > best_overlap:
-                        best_claim_id, best_overlap = claim_id, overlap
-                if best_claim_id is not None and best_overlap >= 0.5:
-                    try:
-                        await add_edge(
-                            case_id=case_id,
-                            from_node=best_claim_id,
-                            from_type="claim",
-                            to_node=hyp.hypothesis_id,
-                            to_type="hypothesis",
-                            relation=EdgeRelation.SUPPORTS,
-                            weight=round(best_overlap, 3),
-                            metadata={
-                                "origin": "ice_induction",
-                                "candidate_origin": cand.origin,
-                                "overlap": round(best_overlap, 3),
-                            },
-                        )
-                        linked_claims += 1
-                    except Exception as exc:
-                        logger.debug(
-                            "induction support edge failed: %s", exc
-                        )
+                    linked_claims += 1
+                except Exception as exc:
+                    logger.debug(
+                        "induction support edge failed: %s", exc
+                    )
             for pred in cand.predictions[:3]:
                 try:
                     rec = await create_prediction(

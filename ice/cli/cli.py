@@ -493,6 +493,49 @@ def build_parser() -> argparse.ArgumentParser:
     p = rs_sub.add_parser("mechanisms")
     p.add_argument("--decision", default=None)
 
+    # ---- questions group (delivery & response protocol) ----
+    qs = sub.add_parser("questions")
+    qs_sub = qs.add_subparsers(dest="cmd", required=True)
+
+    p = qs_sub.add_parser("list")
+    p.add_argument("case_id")
+    p.add_argument("--recipient", default=None)
+    p.add_argument("--status", default=None, help="comma-separated statuses")
+    p.add_argument("--limit", type=int, default=10)
+
+    p = qs_sub.add_parser("raise")
+    p.add_argument("case_id")
+    p.add_argument("question")
+    p.add_argument("--reason", default=None)
+    p.add_argument("--recipient", default="user",
+                   choices=["user", "agent", "ice", "repointel", "external"])
+    p.add_argument("--answerability", default="user",
+                   choices=["tool", "memory", "user"])
+    p.add_argument("--ev", type=float, default=None, help="expected value 0..1")
+    p.add_argument("--urgency", default="normal", choices=["low", "normal", "high"])
+    p.add_argument("--created-by", default="user")
+
+    p = qs_sub.add_parser("answer")
+    p.add_argument("question_id")
+    p.add_argument("answer")
+    p.add_argument("--answered-by", default="user")
+    p.add_argument("--evidence-id", default=None)
+
+    p = qs_sub.add_parser("resolve")
+    p.add_argument("question_id")
+    p.add_argument("--resolution", default="resolved",
+                   choices=["resolved", "deferred", "dismissed"])
+    p.add_argument("--outcome", default=None, choices=["helped", "neutral", "hurt"])
+    p.add_argument("--note", default="")
+
+    p = qs_sub.add_parser("interview")
+    p.add_argument("case_id")
+    p.add_argument("--max-questions", type=int, default=5)
+    p.add_argument("--repo", default=None)
+
+    p = qs_sub.add_parser("briefing")
+    p.add_argument("case_id")
+
     # ---- goals group (Evolving Project Model — goal system phase) ----
     gl = sub.add_parser("goals")
     gl_sub = gl.add_subparsers(dest="cmd", required=True)
@@ -1443,6 +1486,48 @@ async def _dispatch_goals(args, parser) -> int:
 # Research group (STORM-lite research mode)
 # ---------------------------------------------------------------------------
 
+async def _dispatch_questions(args, parser) -> int:
+    if args.cmd == "list":
+        from case_engine.questions import list_questions
+
+        statuses = [x.strip() for x in args.status.split(",")] if args.status else None
+        result = await list_questions(args.case_id, statuses=statuses,
+                                      recipient=args.recipient, limit=args.limit)
+    elif args.cmd == "raise":
+        from case_engine.questions import create_question
+
+        result = await create_question(
+            args.case_id, args.question, reason=args.reason,
+            recipient=args.recipient, answerability=args.answerability,
+            expected_value=args.ev, urgency=args.urgency, created_by=args.created_by,
+        )
+    elif args.cmd == "answer":
+        from case_engine.questions import answer_question
+
+        result = await answer_question(args.question_id, args.answer,
+                                       answered_by=args.answered_by,
+                                       evidence_id=args.evidence_id)
+    elif args.cmd == "resolve":
+        from case_engine.questions import resolve_question
+
+        result = await resolve_question(args.question_id, resolution=args.resolution,
+                                        outcome=args.outcome, outcome_note=args.note)
+    elif args.cmd == "interview":
+        from case_engine.collaboration import proactive_inquiry_probe
+
+        result = await proactive_inquiry_probe(args.case_id,
+                                               max_questions=args.max_questions)
+    elif args.cmd == "briefing":
+        from case_engine.collaboration import build_case_briefing
+
+        result = await build_case_briefing(args.case_id)
+    else:
+        parser.error("Unknown command")
+        return 2
+    print(_dump_json(result))
+    return 0
+
+
 async def _dispatch_research(args, parser) -> int:
     if args.cmd == "perspectives":
         from case_engine.research import discover_perspectives
@@ -1547,6 +1632,7 @@ _DISPATCHERS = {
     "export": _dispatch_export,
     "benchmark": _dispatch_benchmark,
     "goals": _dispatch_goals,
+    "questions": _dispatch_questions,
     "research": _dispatch_research,
     "repointel": _dispatch_repointel,
 }

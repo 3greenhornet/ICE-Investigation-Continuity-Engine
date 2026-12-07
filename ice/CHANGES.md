@@ -25,6 +25,117 @@ deviation is listed here (the fixes-doc convention).
   (`evidence.metadata.mechanism_id`). No schema change, no new event type.
 - Tests: `tests/unit/test_autopilot_live.py` (trace scoping, RepoIntel instrumentation, wording).
 
+## Merge of the two 2026-12-07 passes (proactive-inquiry + Part 4 evalsuite)
+
+Two work streams were built independently on `main` @ `edd678a` and are
+delivered as one branch. Migration numbering: the evalsuite pass's
+`024_external_llm_source.sql` keeps its number; the proactive-inquiry
+pass's migrations are renumbered **024→026** (`026_agent_provenance.sql`)
+and **025→027** (`027_case_questions.sql`). No semantic change — all three
+are independent and idempotent. Both entries below are preserved as
+written by their authors; both suites re-verified green on the merged tree.
+
+---
+
+## Proactive-inquiry pass: agent provenance, enforced critique boundary, question protocol, pre-repo interviewer (2026-12-07, GitHub-based collaborator agent)
+
+Implements the four verified gaps of `docs/plan/ECOSYSTEM_VISION.md` §5.3 and
+priorities 1–3 of §5.4 (the active focus's dogfooding fixes in PLAN.md §4).
+Full report with the measured results and standards comparison:
+`PROACTIVE-INQUIRY-REPORT.md` (repo root).
+
+**Migration 026 (`026_agent_provenance.sql`):** `project_goals` gains
+`creator` (who authored the row: 'user' by default, or an agent identity),
+`info_source`, `user_accepted_at`; the origin vocabulary gains
+`agent_proposal` (an external agent's proposal — `ice_proposal` stays ICE's
+own machine authorship). Authorship and epistemic category are orthogonal:
+a user can adopt an agent's idea (creator='user', origin
+'developer_statement', info_source='…suggested by Claude') and an agent can
+record the user's words; both stay traceable.
+
+**`create_goal` is the single validation boundary** (§5.3 gap 3): every path
+— REST, CLI, MCP, autopilot, ICE's own proposals — passes
+`critique_policy(origin, kind)`:
+- *mandatory* for machine-proposed commitments (agent_proposal /
+  ice_proposal / ice_inference of a commitment kind): critique can block
+  activation — a risky or conflicting proposal is kept at 'exploring';
+- *advisory* for developer-stated commitments: verdict + linked risk /
+  alternative nodes recorded, never downgraded without the user;
+- *exempt* for `open_question`, `risk`, `alternative` (questions are
+  requests for information; risk/alternative are critique artifacts —
+  exempting them also prevents recursive critique chains).
+`critique='skip'` remains as an explicit bypass for deterministic internal
+paths. Two pre-existing tests were updated because they encoded the OLD
+contract (the MCP wrapper double-critique; metadata roundtrip purity before
+the boundary) — the same precedent as the outcome/counterfactual contract
+updates of 2026-11-16.
+
+**Machine proposals are born 'exploring'** (commitment kinds): only
+`set_goal_status(decided_by='user')` activates them, which stamps
+`user_accepted_at` and promotes the origin to `developer_confirmed` (the
+documented acceptance bridge, extended from ice_inference/ice_proposal to
+agent_proposal). Non-user deciders can resolve or abandon but never
+activate. The MCP `ice_create_goal` now delegates to the boundary (no more
+wrapper-only critique bypass) and defaults `creator='agent'` — default-deny:
+a tool caller IS an agent; humans pass creator='user' explicitly.
+
+**Migration 027 (`027_case_questions.sql`) + `case_engine/questions.py`:**
+the question delivery & response protocol (§5.4 priority 3) — §5.5's
+question record verbatim (scope, trigger, question, reason, evidence,
+assumption, consequence, recipient, answerability, expected_value, urgency,
+status, outcome) with `created_by` / `answered_by` attribution end to end.
+Duplicate sightings coalesce (seen_count bump, the evidence-coalescing
+contract). Answers are event-logged exchanges (re-answers refine the row;
+every version keeps attribution in `case_events`). Resolutions with an
+outcome feed the SHARED outcome ledger (mechanism `question_queue`) — no new
+learner, no new JSONL (§5.0). Routing hints implement §5.5's whom-to-ask
+table. 3 new allow-listed events: `question_raised`, `question_answered`,
+`question_resolved`.
+
+**Briefing carries `open_questions`** (§5.3 gap 2): queue first, legacy
+`open_question` goals as fallback, EV-ranked with urgency, deduped, routed,
+dismissed (ledger-hurt) angles suppressed — economy of presence. The MCP
+briefing description updated to "4-section digest".
+
+**`proactive_inquiry_probe`** (§5.3 gap 1): the pre-repo project
+interviewer — no repository, re-index or autonomy gate. Open intent slots
+become queued questions (filled slots never re-asked), low-clarity
+commitments get GORE-style success-criteria doubts, dismissal memory from
+the ledger, EV scored with objective-token overlap, routed by recipient.
+`commonsense_workflow_probe` additionally feeds every surfaced question
+into the queue (generating ≠ asking).
+
+**Surfaces:** 5 REST routes (`app/routes/questions.py`, incl.
+`POST /cases/{id}/proactive-inquiry`), 6 MCP tools (`ice_raise_question`,
+`ice_list_open_questions`, `ice_answer_question`, `ice_resolve_question`,
+`ice_proactive_inquiry`, briefing), `questions` CLI group (list / raise /
+answer / resolve / interview / briefing).
+
+**`benchmark/inquiry_eval.py`:** the dynamic evaluation instrument — seeded
+random universes (tuning 000–029 / held-out 030–059), planted
+conflicts/destructive proposals, clean controls where silence is correct,
+§5.5's metrics (never question count), a `--mutate` break-it-on-purpose
+mode, a baseline arm replaying the pre-change injection path, and honest
+`NOT-COVERED-OFFLINE` markers for the scenarios needing RepoIntel/LLM arms.
+Measured: gated 30/30 detection, 0 active leaks, all gates pass on tuning
+AND held-out; baseline 0/30 detection with 16 risky proposals landing as
+ACTIVE pseudo-developer commitments; 5/5 mutations caught. Results:
+`benchmark/results/inquiry_eval_20261207.json` (+ mutations file).
+
+**Harness portability fixes (pre-existing):** five unit tests hard-depended
+on a machine-local RepoIntel DB (KeyError failures on any other machine) —
+now skipif-guarded with the reason; `postgres_container` errored instead of
+skipping when testcontainers is installed but no Docker daemon is reachable
+— now skips. conftest registers migrations 024/025 in the idempotent list.
+
+**Tests:** unit 394 passed / 7 skipped (6 new incl. a randomized ranking
+test that caught a real bug — `status` missing from the briefing output);
+integration 147 passed against real Postgres 16 + pgvector (15 new:
+`test_agent_provenance.py`, `test_question_protocol.py`). One known
+pre-existing quirk noted, not fixed: running `tests/unit` WITH a live
+DATABASE_URL (a hybrid mode neither README nor CI uses) fails 2 tests that
+insert `case_events` for a non-existent case.
+
 ---
 
 ## Autopilot visible and pausable; torch thread cap (2026-12-07, Claude)
@@ -71,6 +182,119 @@ the measured stalls. Options: an async facade on `RepoIntelClient`, or run the a
 process (`scripts/autopilot_run.py` exists).
 
 ---
+
+---
+
+## Part 4 polish + the evalsuite (2026-12-07, Claude)
+
+The documented deferred items shipped as code, plus the separate evaluation
+package the repository lacked. Everything below is offline-verifiable (unit +
+integration, 418 + 142 green, the pre-existing 9 environment-dependent failures
+unchanged: streamlit not installed, no local RepoIntel SQLite, discovery
+fixtures).
+
+- **Consolidation programme executed** (GAP-ACCOUNTING §H, "the highest-value
+  non-code deliverable"): `docs/CONSOLIDATION.md` — the implementation audit
+  (capability inventory with evidence per row), the six missing architecture
+  sections (identity/ownership, temporal/lifecycle, trust/security,
+  reliability/recovery, resource economics, capability evaluation), the
+  capability/dependency matrix, the dependency-ordered roadmap, and the
+  12-dimension gap analysis (4 named dimensions from the source; 8 marked
+  [R] reconstructed, honestly).
+- **Induction grounding is semantic** (`induction.py`, GAP-ACCOUNTING
+  concern 2 — "token-overlap grounding overlinks generic support"):
+  `_match_observation_to_claim` embeds all case claims once with the local bge
+  model and matches each supporting observation by cosine (threshold 0.65,
+  empirically placed and documented in the module); token overlap remains the
+  labelled fallback (`method` in edge metadata records which one decided, with
+  both scores — silent scoring is forbidden). Selection, not edge weight, is
+  what moves calibration: generic support (cosine 0.51-0.62) is refused instead
+  of linked.
+- **Contradiction temporal gate abstains on unresolved relative time**
+  (`contradiction.py`, REPORT_CARD 2026-12-04 open FP class 2): an unbounded
+  prose claim carrying a relative-time cue ("after the rollback") versus a
+  point measurement (valid_from == valid_until, the table-row shape) is now
+  `compatible=False` with an "Unresolved relative time" reason — auto-detection
+  abstains, human review keeps the pair. Docstring records the widened False
+  semantics (disjoint OR not-comparable; the reason string says which).
+- **Calibrated external-LLM evidence weight** (new `case_engine/calibration.py`,
+  doc Part 2 §12 shortcut #1): per-LLM reliability measured from resolved
+  outcomes (claim SUPPORTS/CONTRADICTS a hypothesis that ended CONFIRMED/
+  FALSIFIED), Bayesian shrinkage toward the 0.4 placeholder (prior strength
+  10), replaces it only at n >= ICE_LLM_WEIGHT_MIN_SAMPLES (default 20);
+  `ICE_LLM_WEIGHT_CALIBRATION` off|auto. `_evidence_weight` consults it with
+  the placeholder as the failure fallback, so with no resolved-outcome data
+  (every fresh test fixture) the weight is exactly 0.4 as before.
+- **EXTERNAL_LLM is its own source type** (doc Part 2 §12 shortcut #8, migration
+  `024_external_llm_source.sql` idempotent — drops/re-adds the CHECK only when
+  the value is missing): `ingest_external_analysis` now types the source row
+  EXTERNAL_LLM (the producer) with `metadata.filed_by='user'` (the human who
+  brought it in) instead of conflating both roles in one HUMAN row.
+  `docs/PROV.md` mapping updated; pre-024 rows keep HUMAN + source_llm.
+  Migration lists updated: conftest, run_benchmark_offline (apply_ice_
+  migrations globs and needed no change).
+- **proposed_edge_accepted / proposed_edge_rejected are real events** (doc
+  Part 2 §10.4 option 2 deviation CLOSED): two new EVENT_TYPES entries, and
+  the whole resolution moved into `case_engine.nli.resolve_proposed_edge`
+  (four-plane rule 1 — the accept/reject mutations previously lived in the
+  app routes with INFO logs only). One event per resolution; the graph edge
+  commit on accept carries `metadata.origin='nli_proposal'`. Routes now call
+  the engine function and map ValueError to the same 404/400 semantics.
+  Payload tables (the §7-style register):
+  - `proposed_edge_accepted`: `{edge_id, relation, from_node, to_node,
+    confidence, model_used, graph_edge_id, resolved_status}`
+  - `proposed_edge_rejected`: `{edge_id, relation, from_node, to_node,
+    confidence, model_used, graph_edge_id: null, resolved_status}`
+- **Goal reconciliation has a semantic layer** (`goals.py::reconcile_goals`,
+  GAP-ACCOUNTING concern 7 — keyword coverage misclassifies on vocabulary
+  drift): local bge cosine beside keyword coverage (semantic aligned >= 0.66,
+  unresolved >= 0.55; the thin ~0.13 margin is documented in the code); each
+  goal records keyword coverage, semantic similarity and the basis that
+  decided. Keyword path and thresholds unchanged; LLM critique remains the
+  named plan for the residual gap.
+- **Thread↔action matching is semantic** (`next_best_action.py`, doc Part 2
+  §12 shortcut #3 CLOSED): `compute_thread_debt_bonus` matches action targets
+  to thread questions by local bge cosine >= 0.6 (word overlap stays the
+  labelled fallback; `ICE_SEMANTIC_THREAD_MATCH=0` pins the deterministic path
+  for hermetic unit runs and B-baselines). Match details logged at DEBUG.
+- **Judge rubric carries the "real but not planted" class**
+  (`benchmark/card_pipeline.py`, REPORT_CARD 2026-12-04 next item): one judge
+  call per detected pair returns {gold, real}; `real_unplanted_semantic`
+  aggregates genuine conflicts the answer key does not contain, separately
+  from `false_positives_semantic` (12 calls instead of the previous 24).
+  LLM-only path; `test_card_judge_classes.py` pins the aggregation offline.
+- **`evalsuite/` — the separate, intelligent, dynamic evaluation package**
+  (the repository's testing was fixed-fixture heuristics + the 5 recorded
+  cases): seeded scenario generation with planted ground truth the engine
+  never sees (`generator.py`); property-based invariants P1–P8 on random
+  inputs (`properties.py`); metamorphic relations M1–M5 (`metamorphic.py`);
+  the dynamic detection study with Wilson CIs, ECE, dose-response and paired
+  McNemar/permutation tests against random/lexical/top-overlap baselines
+  (`study.py`, `metrics.py`); comparison with the recorded repo baselines
+  (rolling regression gate), the statistical baselines and the honest
+  external-standard slot (`standards.py`); the human spot-check protocol with
+  Cohen's kappa (`spotcheck.py`); one command `python -m evalsuite.run`
+  writing JSON + Markdown with gate verdicts and exit code (`run.py`).
+  Full run 2026-12-07: G1–G4 PASS (cue-arm detection 0.95 [0.76, 0.99] vs
+  random 0.0 [0, 0.16]; McNemar vs top-overlap b=17 c=0 p=2e-05; dose-
+  response flat; no recorded-baseline regression). Provisions its own
+  disposable `ice_evalsuite_*` database — never touches a working database.
+
+Deviations and honest notes:
+- The semantic thresholds (0.65 grounding, 0.6 thread match, 0.66/0.55 goal
+  reconcile) are empirically placed on bge-base-en-v1.5 in THIS repository
+  (measurements in the code comments); they are not calibrated constants.
+- The evalsuite's recorded-baseline gate is ROLLING (the most recent prior
+  offline_*.json run); the comparison is same-environment pre-change vs
+  post-change for this pass. Its findings section records what the suite
+  will not gate on: the nocue offline floor (0 detection — the antonym-cue
+  detector has no signal without a cue), the structured-vs-real-prose
+  scenario gap, and the induction-recompute trigger gap (raw induction
+  leaves confidence at the initial value until a cycle/executor/benchmark
+  recompute fires; replay_without_evidence recomputes unconditionally).
+- No LLM ran in this environment (no provider keys); every LLM-path claim
+  above is code-reviewed and offline-tested, not live-verified.
+
 
 ## Review and repair of the 2026-12-03/04 loop work (2026-12-04, Claude)
 

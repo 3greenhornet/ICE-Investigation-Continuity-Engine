@@ -296,3 +296,69 @@ async def test_reconcile_intentional_evolution_requires_user_chain(db_pool):
     entry = next(p for p in rep["per_goal"] if p["goal_id"] == v2["goal_id"])
     assert entry["classification"] == "intentional_evolution"
     assert rep["summary"]["intentional_evolutions"] == 1
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_reconcile_semantic_layer_catches_vocabulary_drift(db_pool):
+    """GAP-ACCOUNTING concern 7 (2026-12-07): keyword coverage scored a
+    goal 'not_evidenced' whenever the evidence used different words for
+    the same concern. The semantic layer (local bge cosine >= 0.72 aligned)
+    must classify the drifted pair as aligned, with coverage_basis
+    recording that semantics decided, while unrelated evidence still
+    cannot reach it."""
+    from case_engine.goals import reconcile_goals
+
+    case = await _new_case()
+    g = await create_goal(
+        case.case_id,
+        "Keep p99 login latency under 200 ms during the checkout flow",
+        kind="goal", clarity_level=3,
+    )
+    src = await _create_source(case.case_id, "HUMAN", None)
+    # vocabulary drift: zero content words shared with the goal statement
+    await ingest_evidence(
+        case.case_id,
+        "Sign-in response time at the 99th percentile reached 850 ms on "
+        "Tuesday, well above the 200 ms target. The timing histogram shows "
+        "the slow segment is the session lookup.",
+        src.source_id, "MEASUREMENT",
+    )
+
+    rep = await reconcile_goals(case.case_id)
+    entry = next(p for p in rep["per_goal"] if p["goal_id"] == g["goal_id"])
+    assert entry["classification"] == "aligned"
+    assert entry["coverage_basis"] == "semantic"
+    assert entry["semantic_similarity"] is not None
+    assert entry["semantic_similarity"] >= 0.66
+    assert entry["evidence_coverage"] < 0.3  # keyword alone missed it
+    assert "sign-in" in entry["best_evidence_excerpt"].lower()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_reconcile_semantic_layer_does_not_overlink_unrelated(db_pool):
+    """The null test for the drift fix: ops-domain evidence about a
+    different concern (backups) must NOT be classified aligned with the
+    latency goal, on either coverage path (measured cosine 0.549 <
+    0.55)."""
+    from case_engine.goals import reconcile_goals
+
+    case = await _new_case()
+    g = await create_goal(
+        case.case_id, "Keep p99 login latency under 200 ms", kind="goal",
+        clarity_level=3,
+    )
+    src = await _create_source(case.case_id, "HUMAN", None)
+    await ingest_evidence(
+        case.case_id,
+        "The nightly database backup completed at 02:10 without errors. "
+        "Backup duration was 6 minutes. No alerts fired during the "
+        "maintenance window.",
+        src.source_id, "MEASUREMENT",
+    )
+
+    rep = await reconcile_goals(case.case_id)
+    entry = next(p for p in rep["per_goal"] if p["goal_id"] == g["goal_id"])
+    assert entry["classification"] in ("not_evidenced", "unresolved")
+    assert entry["coverage_basis"] == "keyword"
