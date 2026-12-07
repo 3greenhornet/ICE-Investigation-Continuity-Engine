@@ -77,8 +77,38 @@ class TestExternalLLMWeight:
 
     @pytest.mark.unit
     @pytest.mark.asyncio
+    async def test_calibrated_entry_capped_at_placeholder_by_default(self, monkeypatch):
+        monkeypatch.setenv("ICE_LLM_WEIGHT_CALIBRATION", "auto")
+        monkeypatch.delenv("ICE_LLM_WEIGHT_MAX", raising=False)
+        cal._cache["computed"] = True
+        cal._cache["computed_at"] = cal.time.monotonic()
+        cal._cache["table"] = {
+            "gpt-4o": {"n": 50, "hits": 45, "weight": 0.8182, "method": "calibrated"}
+        }
+        w, factors = await external_llm_weight("gpt-4o")
+        assert w == PLACEHOLDER_WEIGHT
+        assert factors["capped"] is True
+        assert factors["uncapped_weight"] == pytest.approx(0.8182, abs=1e-3)
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
+    async def test_calibrated_entry_may_lower_the_weight(self, monkeypatch):
+        monkeypatch.setenv("ICE_LLM_WEIGHT_CALIBRATION", "auto")
+        monkeypatch.delenv("ICE_LLM_WEIGHT_MAX", raising=False)
+        cal._cache["computed"] = True
+        cal._cache["computed_at"] = cal.time.monotonic()
+        cal._cache["table"] = {
+            "weak-llm": {"n": 50, "hits": 2, "weight": 0.0667, "method": "calibrated"}
+        }
+        w, factors = await external_llm_weight("weak-llm")
+        assert w == pytest.approx(0.0667, abs=1e-3)
+        assert factors["capped"] is False
+
+    @pytest.mark.unit
+    @pytest.mark.asyncio
     async def test_calibrated_entry_used_when_cached(self, monkeypatch):
         monkeypatch.setenv("ICE_LLM_WEIGHT_CALIBRATION", "auto")
+        monkeypatch.setenv("ICE_LLM_WEIGHT_MAX", "1.0")  # explicit opt-in to raising
         cal._cache["computed"] = True
         cal._cache["computed_at"] = cal.time.monotonic()
         cal._cache["table"] = {

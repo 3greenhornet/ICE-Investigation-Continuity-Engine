@@ -88,3 +88,37 @@ async def test_critique_goal_downgrades_risky_goal_and_blocks_decompose():
     with patch.object(goals_mod, "get_goal", new=AsyncMock(return_value=flagged_goal)):
         dec = await goals_mod.decompose_goal("goal_risky1")
     assert dec.get("blocked") is True
+
+
+# --- merge review 2026-12-07: which creation critiques may call an LLM -----
+import pytest as _pytest
+
+
+@_pytest.mark.unit
+@_pytest.mark.parametrize(
+    "mode,policy,expected",
+    [
+        ("proposals", "mandatory", True),
+        ("proposals", "advisory", False),   # developer goals: no LLM inside the request
+        ("proposals", "exempt", False),
+        ("all", "mandatory", True),
+        ("all", "advisory", True),
+        ("all", "exempt", False),
+        ("off", "mandatory", False),
+        ("off", "advisory", False),
+    ],
+)
+def test_creation_critique_llm_gate(monkeypatch, mode, policy, expected):
+    from case_engine.goals import creation_critique_uses_llm
+
+    monkeypatch.setenv("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", mode)
+    assert creation_critique_uses_llm(policy) is expected
+
+
+@_pytest.mark.unit
+def test_creation_critique_llm_gate_defaults_to_proposals(monkeypatch):
+    from case_engine.goals import creation_critique_uses_llm
+
+    monkeypatch.delenv("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", raising=False)
+    assert creation_critique_uses_llm("mandatory") is True
+    assert creation_critique_uses_llm("advisory") is False

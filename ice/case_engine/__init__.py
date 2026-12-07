@@ -105,7 +105,7 @@ EVENT_TYPES: frozenset[str] = frozenset({
     # proposed-edge plane (NLI claim->hypothesis review resolution — Part 4
     # polish, 2026-12-07: closes the documented deviation where accept/
     # reject were INFO logs only; now each resolution emits exactly one
-    # event from case_engine.nli.resolve_proposed_edge)
+    # event from case_engine.proposed_edges.resolve_proposed_edge)
     "proposed_edge_accepted",
     "proposed_edge_rejected",
     # plan plane (adaptive plan & checklist manager)

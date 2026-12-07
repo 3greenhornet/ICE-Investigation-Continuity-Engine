@@ -49,6 +49,8 @@ IDEMPOTENT_MIGRATIONS = [
     "db/migrations/022_goal_attributes.sql",
     "db/migrations/023_lab_propose_action.sql",
     "db/migrations/024_external_llm_source.sql",
+    "db/migrations/026_agent_provenance.sql",
+    "db/migrations/027_case_questions.sql",
 ]
 
 

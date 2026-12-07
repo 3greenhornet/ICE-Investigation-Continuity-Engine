@@ -18,6 +18,10 @@ MIGRATIONS = [
     "020_llm_ledger_and_mechanism_lab",
     "021_project_goals",
     "022_goal_attributes",
+    "023_lab_propose_action",
+    "024_external_llm_source",
+    "026_agent_provenance",
+    "027_case_questions",
 ]
 
 

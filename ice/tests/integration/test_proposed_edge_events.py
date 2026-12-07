@@ -1,5 +1,5 @@
 """Integration tests for proposed-edge resolution events
-(case_engine/nli.py::resolve_proposed_edge, Part 4 polish 2026-12-07).
+(case_engine/proposed_edges.py::resolve_proposed_edge, Part 4 polish 2026-12-07).
 
 Closes the documented deviation (doc Part 2 §10.4 option 2): accept and
 reject of an NLI-proposed claim->hypothesis edge used to be app-route
@@ -17,7 +17,7 @@ from case_engine.case import create_case
 from case_engine.claim import create_claim
 from case_engine.evidence import _create_source, ingest_evidence
 from case_engine.hypothesis import create_hypothesis
-from case_engine.nli import resolve_proposed_edge
+from case_engine.proposed_edges import resolve_proposed_edge
 from db.connection import get_pool
 
 _seq = 0

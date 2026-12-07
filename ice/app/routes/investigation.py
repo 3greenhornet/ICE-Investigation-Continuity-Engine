@@ -40,7 +40,7 @@ from app.schemas import (
 )
 from case_engine.cycle import run_investigation_cycle  # renamed from case_engine.investigation (merge spec Part 3 §0.6)
 from case_engine.endogenous import collect_case_endogenous_candidates
-# EdgeRelation/add_edge moved into case_engine.nli.resolve_proposed_edge
+# EdgeRelation/add_edge moved into case_engine.proposed_edges.resolve_proposed_edge
 # (Part 4 polish, 2026-12-07); this route layer no longer touches the graph.
 from case_engine.exceptions import DatabaseUnavailableError
 from case_engine.investigation_thread import InvestigationThreadRegistry
@@ -167,7 +167,7 @@ async def accept_proposed_edge_route(edge_id: str):
     """Accept a proposed edge: write the real evidence_graph_edges row.
 
     Part 4 polish (2026-12-07): the mutation lives in
-    case_engine.nli.resolve_proposed_edge (four-plane rule 1) and emits
+    case_engine.proposed_edges.resolve_proposed_edge (four-plane rule 1) and emits
     exactly one proposed_edge_accepted event — closing the documented
     deviation where accept/reject were route-level mutations with INFO
     logs only.
@@ -176,7 +176,7 @@ async def accept_proposed_edge_route(edge_id: str):
     DATABASE_UNAVAILABLE via ERROR_MAP). Missing/non-pending edges raise
     ValueError from the engine, mapped here to the doc's plain 404/400.
     """
-    from case_engine.nli import resolve_proposed_edge
+    from case_engine.proposed_edges import resolve_proposed_edge
 
     try:
         result = await resolve_proposed_edge(edge_id, accept=True)
@@ -192,9 +192,9 @@ async def reject_proposed_edge_route(edge_id: str):
     """Reject a proposed edge: mark it rejected without touching the graph.
 
     See accept route: the mutation + its proposed_edge_rejected event are
-    emitted by case_engine.nli.resolve_proposed_edge.
+    emitted by case_engine.proposed_edges.resolve_proposed_edge.
     """
-    from case_engine.nli import resolve_proposed_edge
+    from case_engine.proposed_edges import resolve_proposed_edge
 
     try:
         result = await resolve_proposed_edge(edge_id, accept=False)

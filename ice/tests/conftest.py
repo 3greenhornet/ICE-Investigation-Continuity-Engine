@@ -10,6 +10,12 @@ _os.environ.setdefault("ICE_NLI_CONTRADICTION_PREFILTER", "0")
 # fallback (Part 4 polish made it semantic by default); tests that
 # exercise the semantic matcher opt in explicitly.
 _os.environ.setdefault("ICE_SEMANTIC_THREAD_MATCH", "0")
+# Tests never call a real LLM from the goal-creation critique (on a machine
+# with provider keys in the environment the boundary critique otherwise ran
+# live, added risk/alternative nodes and broke three integration tests,
+# 2026-12-07). Tests that exercise the LLM critique call critique_goal() with
+# a stubbed _call_llm_json, or opt in by setting this variable.
+_os.environ.setdefault("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", "off")
 # Unit tests never read the real research library on this machine.
 _os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file__), "_no_library_in_unit_tests"))
 # ...and never write the real field-bandit state (data/discovery_fields.json).

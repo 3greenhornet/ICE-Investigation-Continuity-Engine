@@ -10,6 +10,49 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Merge review of the other agent's 2026-12-07 passes: four tightenings (2026-12-07, Claude)
+
+The branch `collab/proactive-inquiry` (bundle `d0af3ab`; the two entries below) was merged into
+`main` and then tightened. Evaluation with evidence: workspace `docs/OTHER_AGENT_EVAL.md`.
+
+1. **Goal-creation critique no longer calls an LLM inside every create request.**
+   - Observed: with provider keys in the environment, `create_goal(critique="auto")` ran the LLM
+     critique for every developer goal. That took 10–40 s per request, while RepoIntel's
+     `IceClient` times out at 8 s (the goal is saved, but the dashboard reports a failure). It also
+     broke 3 integration tests by adding live risk/alternative nodes.
+   - Now `ICE_GOAL_CRITIQUE_LLM_ON_CREATE` (`proposals` default | `all` | `off`) decides which
+     creation critiques may call an LLM. The default allows it only for the mandatory boundary
+     (machine-proposed commitments). Developer goals get the deterministic advisory check inline;
+     the full review stays available at `POST /goals/{id}/critique`.
+   - `critique_goal(use_llm=...)` is new, and the critique record says which method decided
+     (`deterministic` / `llm+deterministic`), so a deterministic "sound" is never read as a
+     reviewed one.
+   - `tests/conftest.py` pins the setting to `off`, so tests stay hermetic on keyed machines.
+2. **The calibrated external-LLM weight can only lower the 0.4 placeholder by default.**
+   - The contract says the placeholder must not be raised. The outcomes are also self-referential
+     (hypothesis statuses that this weight helps decide), so upward drift is the dangerous
+     direction.
+   - `ICE_LLM_WEIGHT_MAX` (default 0.4) caps the weight both in the table and at read time. The
+     factors report `capped` and `uncapped_weight`, so the evidence stays visible. Raising the
+     weight needs an explicit setting.
+3. **Proposed-edge resolution moved from `nli.py` to `case_engine/proposed_edges.py`.**
+   - The contract: NLI only writes `proposed_edges`, never the evidence graph.
+   - The move made it race-safe. The pending row is claimed with a conditional `UPDATE … WHERE
+     status='pending' RETURNING`, so two simultaneous accepts cannot add two edges. If the graph
+     write fails after the claim, the claim is reset to pending and no event is emitted.
+   - The module uses explicit columns and `_row_to_proposed_edge`. The routes and
+     `test_proposed_edge_events.py` import from the new module.
+4. **Migration lists completed.** `023`/`024`/`026`/`027` were added to `scripts/api_smoke.py` and
+   `scripts/run_verify.py` (top level), and `026`/`027` to `ice/scripts/run_benchmark_offline.py`.
+   The repo CLAUDE.md requires these lists to match. Migration number `025` stays unused (a
+   renumbering leftover); the next migration is `028`.
+
+Live database: `ice_cognitive` was backed up to the workspace
+(`.cache/backups/ice_cognitive_20261207_pre_proactive_inquiry.sql`), then migrated: 023, 024, 026
+and 027 applied, and all 108 existing goals kept (`creator='user'`).
+
+---
+
 ## Live run log, dashboard-started runs, runtime autonomy, per-case mechanism cards (2026-12-07, Claude)
 
 - `case_engine/run_trace.py` (new): a ContextVar-scoped, best-effort log of one run. Fed by the

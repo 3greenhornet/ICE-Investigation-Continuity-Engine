@@ -411,12 +411,15 @@ async def create_goal(
     if policy != "exempt":
         try:
             crit = await critique_goal(
-                goal_id, auto_downgrade=(policy == "mandatory")
+                goal_id,
+                auto_downgrade=(policy == "mandatory"),
+                use_llm=creation_critique_uses_llm(policy),
             )
             result = await get_goal(goal_id)  # re-read: may be downgraded
             result["critique"] = {
                 "policy": policy,
                 "verdict": crit.get("verdict"),
+                "method": (crit.get("critique") or {}).get("method"),
                 "summary": (crit.get("critique") or {}).get("summary"),
                 "risk_goal_id": (crit.get("risk_node") or {}).get("goal_id"),
                 "alternative_goal_id": (crit.get("alternative_node") or {}).get("goal_id"),
@@ -1711,16 +1714,47 @@ def _check_goal_deterministic_risks(statement: str, existing_goals: list[dict]) 
     return {"conflicts": conflicts, "risks": risks}
 
 
+class _SkipLLMCritique(Exception):
+    """Internal control flow: critique_goal(use_llm=False) skips the LLM pass."""
+
+
+def creation_critique_uses_llm(policy: str) -> bool:
+    """Whether the creation-time critique of ``policy`` may call an LLM.
+
+    ICE_GOAL_CRITIQUE_LLM_ON_CREATE (read per call so tests can pin it):
+      proposals (default) — LLM only for MANDATORY critiques (machine-proposed
+          commitments: the safety boundary). Developer goals get the
+          deterministic advisory check inline; the full LLM review stays one
+          call away (POST /goals/{id}/critique). Reason: an LLM call inside
+          the create request took 10-40 s here and RepoIntel's IceClient
+          times out at 8 s (goal saved, dashboard shows a failure).
+      all — LLM for every non-exempt critique (the original 2026-12-07 design).
+      off — no LLM at creation; deterministic checks only (tests, offline).
+    """
+    mode = os.getenv("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", "proposals").strip().lower()
+    if mode in ("off", "0", "false", "no", "none"):
+        return False
+    if mode == "all":
+        return policy in ("mandatory", "advisory")
+    return policy == "mandatory"
+
+
 async def critique_goal(
     goal_id: str,
     repo: Optional[str] = None,
     auto_downgrade: bool = True,
+    use_llm: bool = True,
 ) -> dict:
     """Critique a goal against constraints, case evidence, and RepoIntel impact.
 
     Flags risky or conflicting goals, creates linked `risk` (`conflicts_with`) and
     `alternative` (`refines`) proposal nodes, and optionally downgrades unconfirmed
     `active` goals to `exploring` so autopilot/decompose_goal won't blindly pursue them.
+
+    ``use_llm=False`` runs only the deterministic checks (constraint conflicts,
+    risky-pattern flags): no model call, no latency. The record says which
+    method decided (``critique.method``) so a deterministic "sound" is never
+    mistaken for a reviewed one.
     """
     goal = await get_goal(goal_id)
     case_id = goal["case_id"]
@@ -1761,8 +1795,11 @@ async def critique_goal(
     conflicts = list(det["conflicts"])
     improved_alternative: Optional[str] = None
     alternative_rationale: Optional[str] = None
+    method = "deterministic"
 
     try:
+        if not use_llm:
+            raise _SkipLLMCritique()
         from case_engine.llm import _call_llm_json
         from case_engine.exceptions import LLMUnavailableError
 
@@ -1788,6 +1825,7 @@ async def critique_goal(
                 temperature=0.1,
             )
             if isinstance(data, dict):
+                method = "llm+deterministic"
                 llm_verdict = str(data.get("verdict") or "sound").strip().lower()
                 if llm_verdict in ("sound", "needs_refinement", "risky", "conflicts"):
                     # Deterministic flags cannot be downgraded to "sound" by the LLM.
@@ -1811,11 +1849,14 @@ async def critique_goal(
                     alternative_rationale = str(data.get("alternative_rationale") or summary).strip()[:300]
         except LLMUnavailableError:
             pass
+    except _SkipLLMCritique:
+        pass
     except Exception as exc:
         logger.debug("critique_goal LLM pass skipped: %s", exc)
 
     critique_record = {
         "verdict": verdict,
+        "method": method,
         "summary": summary,
         "risks": risks[:5],
         "conflicts": conflicts[:5],

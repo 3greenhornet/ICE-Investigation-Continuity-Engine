@@ -92,7 +92,26 @@ def _calibration_env(monkeypatch):
 
 @pytest.mark.integration
 @pytest.mark.asyncio
-async def test_confirmed_llm_analyses_raise_the_weight(db_pool):
+async def test_confirmed_llm_analyses_are_capped_at_placeholder_by_default(db_pool):
+    """Contract (AGENTS/CLAUDE.md): the 0.4 placeholder must not be RAISED
+    without an explicit decision. Default ceiling = the placeholder; the
+    uncapped value is still reported so the evidence is not hidden."""
+    await _seed_outcome("capped-llm", "CONFIRMED", n=4)
+    report = await compute_external_llm_reliability()
+    entry = report["per_llm"]["capped-llm"]
+    assert entry["method"] == "calibrated"
+    assert entry["capped"] is True
+    assert entry["uncapped_weight"] == pytest.approx(0.5714, abs=1e-3)
+    assert entry["weight"] == PLACEHOLDER_WEIGHT
+    w, factors = await external_llm_weight("capped-llm")
+    assert w == PLACEHOLDER_WEIGHT
+    assert factors["capped"] is True
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_confirmed_llm_analyses_raise_the_weight(db_pool, monkeypatch):
+    monkeypatch.setenv("ICE_LLM_WEIGHT_MAX", "1.0")  # explicit opt-in to raising
     await _seed_outcome("claude-3.5-sonnet", "CONFIRMED", n=4)
     report = await compute_external_llm_reliability()
     entry = report["per_llm"]["claude-3.5-sonnet"]

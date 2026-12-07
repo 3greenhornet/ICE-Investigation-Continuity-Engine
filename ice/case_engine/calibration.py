@@ -80,6 +80,24 @@ def _mode() -> str:
     return (os.getenv("ICE_LLM_WEIGHT_CALIBRATION", "auto") or "auto").strip().lower()
 
 
+def _max_weight() -> float:
+    """Ceiling for a calibrated weight (default: the 0.4 placeholder itself).
+
+    Merge review 2026-12-07: the AGENTS/CLAUDE contract says the external-LLM
+    weight is a deliberate placeholder that must not be RAISED. Calibration
+    is also self-referential (outcomes are hypothesis statuses that this
+    weight helps decide), so an upward-only feedback loop is the dangerous
+    direction. By default calibration may therefore only LOWER the weight
+    for an LLM whose analyses keep disagreeing with the conclusions; raising
+    it needs an explicit, recorded decision (ICE_LLM_WEIGHT_MAX > 0.4).
+    """
+    try:
+        cap = float(os.getenv("ICE_LLM_WEIGHT_MAX", str(PLACEHOLDER_WEIGHT)))
+    except ValueError:
+        cap = PLACEHOLDER_WEIGHT
+    return min(1.0, max(0.0, cap))
+
+
 def _cache_fresh() -> bool:
     return _cache["computed"] and (time.monotonic() - _cache["computed_at"]) < _ttl()
 
@@ -143,12 +161,17 @@ async def compute_external_llm_reliability() -> dict:
             stats["hits"] += n
 
     min_samples = _min_samples()
+    cap = _max_weight()
     table: dict = {}
     for llm, stats in per_llm.items():
         n, hits = stats["n"], stats["hits"]
+        capped = False
+        uncapped = None
         if n >= min_samples:
             weight = _shrunk_weight(n, hits)
             method = "calibrated"
+            if weight > cap:
+                uncapped, weight, capped = weight, cap, True
         else:
             weight = PLACEHOLDER_WEIGHT
             method = "placeholder_insufficient_samples"
@@ -157,6 +180,8 @@ async def compute_external_llm_reliability() -> dict:
             "hits": hits,
             "weight": round(min(1.0, max(0.0, weight)), 4),
             "method": method,
+            "capped": capped,
+            "uncapped_weight": round(uncapped, 4) if uncapped is not None else None,
         }
 
     _cache["computed"] = True
@@ -206,10 +231,17 @@ async def external_llm_weight(source_llm: str) -> tuple:
             "n": entry["n"],
             "hits": entry["hits"],
         }
-    return entry["weight"], {
+    weight = entry["weight"]
+    capped = entry.get("capped", False)
+    cap = _max_weight()
+    if weight > cap:  # defense in depth: a table computed under another cap
+        weight, capped = cap, True
+    return weight, {
         "method": "calibrated",
         "n": entry["n"],
         "hits": entry["hits"],
+        "capped": capped,
+        "uncapped_weight": entry.get("uncapped_weight") or (entry["weight"] if capped else None),
     }
 
 
