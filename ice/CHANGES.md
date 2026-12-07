@@ -123,6 +123,19 @@ insert `case_events` for a non-existent case.
 
 ---
 
+## Autopilot visible and pausable; torch thread cap (2026-12-07, Claude)
+
+- `case_engine/autopilot.py`: `live()` reports what runs now (case, mechanism, why), whether the loop
+  is paused, the interval and `next_run_at`; `status()` includes it. `set_paused()` makes the loop wait
+  without stepping. New routes `POST /api/v1/autopilot/pause` and `/resume` (RepoIntel's dashboard
+  calls them through its allow-listed proxy).
+- `engine/memory.py`: `_cap_torch_threads()` limits torch intra-op threads to `ICE_TORCH_THREADS`
+  (default 2, 0 = no cap) before the local embedding model loads, so embedding during autopilot steps
+  no longer takes every core of a laptop.
+- Tests: `tests/unit/test_autopilot_live.py`.
+
+---
+
 ## Event loop kept responsive under the autopilot (2026-12-07, Claude)
 
 **Problem (measured live, `PYTHONASYNCIODEBUG=1`, 35 liveness probes):** `GET /api/v1/health`

@@ -730,12 +730,16 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
     c = cands[0]
     s, ks, mem = c["case"], c["ks"], state["cases"][c["case"].case_id]
     t0, started = time.monotonic(), datetime.now(timezone.utc)
+    _LIVE["running"] = {"at": started.isoformat(timespec="seconds"), "case": s.case_id, "title": s.title,
+                        "mechanism": ks.name, "why": c["why"]}
     try:
         detail = await ks.run(s, mem)
         error = None
     except Exception as exc:  # a failing mechanism is a measured outcome, not a crash
         detail, error = {}, f"{type(exc).__name__}: {exc}"[:300]
         logger.warning("autopilot %s on %s failed: %s", ks.name, s.case_id, error)
+    finally:
+        _LIVE["running"] = None
     events = await _progress_since(s.case_id, s.event_seq)
     after = await snapshot(s.case_id, mem.get("claim_cursor"))
     progress = sum(n for e, n in events.items() if e in PROGRESS_EVENTS)
@@ -803,12 +807,29 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
         {"case": x["case"].title, "mechanism": x["ks"].name, "score": round(x["score"], 3)} for x in cands[1:6]]}
 
 
+# What the background loop is doing right now, for the dashboard's Activity page. Process-local and
+# not persisted: it describes this API process, not the learned state in the state file.
+_LIVE: dict = {"running": None, "paused": False, "loop": False, "next_run_at": None, "interval_s": None,
+               "idle_s": None}
+
+
+def set_paused(paused: bool) -> dict:
+    """Pause or resume the background loop (a step already running finishes first)."""
+    _LIVE["paused"] = bool(paused)
+    logger.info("autopilot %s", "paused" if paused else "resumed")
+    return live()
+
+
+def live() -> dict:
+    return dict(_LIVE)
+
+
 def status() -> dict:
     state = _load()
     stats = sorted(({"mechanism": k.split("|")[0], "case_type": k.split("|")[1], "runs": round(a + b - 2),
                      "mean_reward": round(a / (a + b), 3)} for k, (a, b) in state["stats"].items()),
                    key=lambda x: -x["mean_reward"])
-    return {"stats": stats, "recent": state["journal"][-20:][::-1]}
+    return {"stats": stats, "recent": state["journal"][-20:][::-1], "live": live()}
 
 
 # --------------------------------------------------------------------------- background loop
@@ -835,14 +856,22 @@ class Autopilot:
                 pass
 
     async def _run(self) -> None:
-        await asyncio.sleep(float(os.getenv("ICE_AUTOPILOT_START_DELAY", "30")))
+        delay = float(os.getenv("ICE_AUTOPILOT_START_DELAY", "30"))
+        _LIVE.update(loop=True, interval_s=self.interval_s, idle_s=self.idle_s,
+                     next_run_at=(datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat(timespec="seconds"))
+        await asyncio.sleep(delay)
         while not self._stop.is_set():
-            try:
-                out = await step()
-                wait = self.interval_s if out.get("status") == "ran" else self.idle_s
-            except Exception as exc:
-                logger.warning("autopilot step failed: %s", exc)
-                wait = self.idle_s
+            if _LIVE["paused"]:
+                wait = 5.0  # re-check soon so "resume" takes effect within seconds
+            else:
+                try:
+                    out = await step()
+                    wait = self.interval_s if out.get("status") == "ran" else self.idle_s
+                except Exception as exc:
+                    logger.warning("autopilot step failed: %s", exc)
+                    wait = self.idle_s
+            _LIVE["next_run_at"] = (None if _LIVE["paused"] else
+                                    (datetime.now(timezone.utc) + timedelta(seconds=wait)).isoformat(timespec="seconds"))
             try:
                 await asyncio.wait_for(self._stop.wait(), timeout=wait)
             except asyncio.TimeoutError:

@@ -23,6 +23,22 @@ async def autopilot_status() -> dict:
     return {"autonomy_level": get_autonomy_level(), **status()}
 
 
+@router.post("/autopilot/pause")
+async def autopilot_pause() -> dict:
+    """Pause the background loop. A step already running finishes; manual steps still work."""
+    from case_engine.autopilot import set_paused
+
+    return set_paused(True)
+
+
+@router.post("/autopilot/resume")
+async def autopilot_resume() -> dict:
+    """Resume the background loop (the next step starts within about 5 seconds)."""
+    from case_engine.autopilot import set_paused
+
+    return set_paused(False)
+
+
 @router.post("/autopilot/step")
 async def autopilot_step(payload: Optional[StepRequest] = None) -> dict:
     """Run one autopilot step now (it also runs on its own in the background)."""
