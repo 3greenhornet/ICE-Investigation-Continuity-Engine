@@ -266,8 +266,15 @@ def _attention_score(
     """Attention score with factor breakdown (silent scoring forbidden).
 
     Factors: urgency (source-computed), novelty (inverse of surfacing
-    count — brand-new thoughts get a bump), refractory decay, and optional
-    case-level coherence/completion pressure (with satiation when 0).
+    count — brand-new thoughts get a bump), refractory decay, and the
+    case-level drive pressures (with satiation when 0). Drive mapping
+    (§5 G, 2026-12-07 centralisation pass): exploration/speculation
+    candidates ride coherence + curiosity (learning-progress-gated);
+    maintenance candidates ride the maintenance pressure; development
+    candidates ride completion + care (what the user cares about);
+    everything else rides completion. Rest (economy of presence)
+    dampens all scores modestly when every other drive is quiet — the
+    workspace stops inventing work, it does not starve.
     """
     urgency = float(candidate.get("urgency", 0.5))
     surfacing_count = int(candidate.get("surfacing_count", 0))
@@ -285,8 +292,17 @@ def _attention_score(
 
     cat = candidate.get("category") or _category_for(candidate.get("item_type", "thought"))
     item_type = candidate.get("item_type", "thought")
+    coherence_p = float(pressures.get("coherence", 0.0))
+    curiosity_p = float(pressures.get("curiosity", 0.0))
+    maintenance_p = float(pressures.get("maintenance", 0.0))
+    care_p = float(pressures.get("care", 0.0))
+    rest_p = float(pressures.get("rest", 0.0))
     if cat in ("exploration", "speculation"):
-        pressure_boost = float(pressures.get("coherence", 0.0))
+        pressure_boost = max(coherence_p, curiosity_p)
+    elif cat == "maintenance":
+        pressure_boost = maintenance_p
+    elif cat == "development":
+        pressure_boost = max(float(pressures.get("completion", 0.0)), care_p)
     else:
         pressure_boost = float(pressures.get("completion", 0.0))
     # Optimization hierarchy (Truth -> Coherence -> Task -> Diversity -> Novelty):
@@ -294,10 +310,13 @@ def _attention_score(
     hierarchy = (
         0.08
         if item_type in ("contradiction_revisit", "prediction_due", "contrarian_candidate")
-        and float(pressures.get("coherence", 0.0)) > 0.0
+        and coherence_p > 0.0
         else 0.0
     )
     score = 0.60 * urgency * refractory + 0.25 * novelty + 0.15 * pressure_boost + hierarchy
+    # economy of presence: a quiet case surfaces less (never zero — the
+    # portfolio still needs candidates to choose among)
+    score *= (1.0 - 0.25 * rest_p)
     factors = {
         "urgency": round(urgency, 3),
         "novelty": round(novelty, 3),
@@ -305,6 +324,7 @@ def _attention_score(
         "refractory": round(refractory, 3),
         "pressure": round(pressure_boost, 3),
         "hierarchy": round(hierarchy, 3),
+        "rest_damp": round(0.25 * rest_p, 3),
     }
     return round(min(1.0, max(0.0, score)), 4), factors
 
@@ -388,7 +408,11 @@ async def run_workspace_cycle(
         for r in rows:
             history[r["candidate_key"]] = dict(r)
 
-    pressures = await compute_case_pressures(case_id)
+    # all six drives (coherence/completion keep their formulas; the
+    # drives module adds maintenance, ledger-gated curiosity, care, rest)
+    from case_engine.drives import compute_case_drives
+
+    pressures = await compute_case_drives(case_id)
 
     scored: list[dict] = []
     for c in candidates:

@@ -46,6 +46,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+from typing import Optional
 
 from db.connection import get_pool
 from case_engine import _emit_event
@@ -556,9 +557,137 @@ async def research_brief(case_id: str, max_gaps: int = 6) -> dict:
     perspectives = await discover_perspectives(case_id)
     questions = await generate_research_questions(case_id, max_gaps=max_gaps)
     outline = await research_synthesis_outline(case_id)
+    # GAP-ACCOUNTING §D ("fully grounded synthesis with citations and
+    # uncertainty — PARTIAL: outline is grounded, prose not built"):
+    # the prose pass is now generated deterministically from the outline.
+    prose = research_prose(outline)
+    # §5.0 item 3 (memory read path): what ICE already knows about this
+    # research topic — past lessons/patterns recalled BEFORE the brief
+    # is assembled, so research adds to memory instead of restarting it.
+    recalled: list[dict] = []
+    try:
+        from case_engine.knowledge import recall_for_need
+
+        topic_text = " ".join(
+            p.get("perspective", "") if isinstance(p, dict) else str(p)
+            for p in (perspectives.get("perspectives") or [])[:6]
+        ) or (prose.get("markdown") or "")[:400]
+        if topic_text.strip():
+            recalled = await recall_for_need(
+                topic_text[:400], kinds=["lesson", "pattern", "interest"], case_id=case_id, limit=3
+            )
+    except Exception:
+        recalled = []
     return {
         "case_id": case_id,
         "perspectives": perspectives,
         "questions": questions,
         "synthesis": outline,
+        "prose": prose,
+        "known": [
+            {"card_id": c.get("card_id"), "kind": c.get("kind"), "title": c.get("title")}
+            for c in recalled
+        ],
+    }
+
+
+def _tier_phrase(confidence: Optional[float], tier: str) -> str:
+    """Honest uncertainty phrasing per tier (never invented confidence)."""
+    if tier == "established":
+        if confidence is None:
+            return "The evidence establishes that"
+        if confidence >= 0.8:
+            return "The evidence consistently establishes that"
+        if confidence >= 0.5:
+            return "The evidence indicates that"
+        return "Limited evidence suggests that"
+    if tier == "contested":
+        return "Evidence currently disagrees on whether"
+    return "One interpretation, not yet established, is that"
+
+
+def research_prose(outline: dict) -> dict:
+    """Deterministic prose synthesis from the outline (GAP §D completion).
+
+    Every sentence is generated FROM a tier entry and carries its claim
+    id inline — [claim:xyz] — so the prose is auditable line by line.
+    Uncertainty phrasing follows the tier + confidence, per the
+    document's exact distinction ("distinguish established findings
+    from plausible interpretations"). No LLM: this is assembly, not
+    generation; nothing appears that the outline does not contain.
+    """
+    established = outline.get("established") or []
+    contested = outline.get("contested") or []
+    interpreted = outline.get("interpreted") or []
+    open_gaps = outline.get("open") or []
+
+    sections: list[str] = []
+
+    if established:
+        lines = []
+        for e in established[:8]:
+            conf = e.get("confidence")
+            conf = float(conf) if conf is not None else None
+            lines.append(
+                f"- {_tier_phrase(conf, 'established')} "
+                f"{(e.get('statement') or '').strip().rstrip('.')} "
+                f"[claim:{e.get('claim_id')}]"
+            )
+        sections.append("Established findings\n" + "\n".join(lines))
+    else:
+        sections.append(
+            "Established findings\n- No observation or measurement claim "
+            "is currently established on this case."
+        )
+
+    if contested:
+        lines = []
+        for e in contested[:6]:
+            ct = ", ".join(f"contradiction:{x}" for x in (e.get("contradiction_context") or [])[:2])
+            lines.append(
+                f"- {_tier_phrase(None, 'contested')} "
+                f"{(e.get('statement') or '').strip().rstrip('.')} — the "
+                f"disagreement itself is data ({ct}) [claim:{e.get('claim_id')}]"
+            )
+        sections.append("Contested claims\n" + "\n".join(lines))
+
+    if interpreted:
+        lines = []
+        for e in interpreted[:6]:
+            lines.append(
+                f"- {_tier_phrase(None, 'interpreted')} "
+                f"{(e.get('statement') or '').strip().rstrip('.')} "
+                f"[claim:{e.get('claim_id')}]"
+            )
+        sections.append(
+            "Plausible interpretations (not established)\n" + "\n".join(lines)
+        )
+
+    if open_gaps:
+        lines = [
+            f"- {(g.get('needed_evidence') or '').strip()} "
+            f"(priority {round(float(g.get('priority') or 0.0), 2)}) [gap:{g.get('gap_id')}]"
+            for g in open_gaps[:6]
+        ]
+        sections.append("Where more research could change the picture\n" + "\n".join(lines))
+
+    summary = outline.get("summary") or {}
+    closing = (
+        f"Marginal value: {summary.get('marginal_value_signal', 'unknown')} "
+        f"(open gaps to established claims ratio: {summary.get('open_to_established_ratio', 'n/a')}). "
+        "Citations are claim/gap ids; tier separation is the contract — "
+        "interpretations never render as established findings."
+    )
+    sections.append(closing)
+
+    return {
+        "case_id": outline.get("case_id"),
+        "markdown": "\n\n".join(sections),
+        "grounding": {
+            "established_cited": len(established),
+            "contested_cited": len(contested),
+            "interpreted_cited": len(interpreted),
+            "gaps_cited": len(open_gaps),
+            "generated_by": "deterministic assembly from research_synthesis_outline (no LLM)",
+        },
     }

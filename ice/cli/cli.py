@@ -536,6 +536,51 @@ def build_parser() -> argparse.ArgumentParser:
     p = qs_sub.add_parser("briefing")
     p.add_argument("case_id")
 
+    # ---- knowledge group (the one knowledge index, §5.0) ----
+    kn = sub.add_parser("knowledge")
+    kn_sub = kn.add_subparsers(dest="cmd", required=True)
+
+    p = kn_sub.add_parser("recall")
+    p.add_argument("need", help="what is about to be done (the memory read path)")
+    p.add_argument("--case-id", default=None)
+    p.add_argument("--kinds", default=None, help="comma-separated card kinds")
+    p.add_argument("--limit", type=int, default=5)
+
+    p = kn_sub.add_parser("cards")
+    p.add_argument("--kind", default=None)
+    p.add_argument("--topic", default=None)
+    p.add_argument("--case-id", default=None)
+    p.add_argument("--limit", type=int, default=20)
+
+    p = kn_sub.add_parser("consolidate")
+    p.add_argument("--case-id", default=None,
+                   help="run the ecology chain for one case (global laws run always)")
+
+    # ---- requests group (the ONE request queue, §5.0) ----
+    rq = sub.add_parser("requests")
+    rq_sub = rq.add_subparsers(dest="cmd", required=True)
+
+    p = rq_sub.add_parser("list")
+    p.add_argument("--status", default="open")
+    p.add_argument("--kind", default=None)
+    p.add_argument("--case-id", default=None)
+    p.add_argument("--limit", type=int, default=20)
+
+    p = rq_sub.add_parser("decide")
+    p.add_argument("request_id")
+    p.add_argument("--decision", default="approved",
+                   choices=["approved", "rejected", "done", "expired"])
+    p.add_argument("--decided-by", default="user")
+    p.add_argument("--note", default="")
+
+    # ---- drives group (the six Hari drives) ----
+    dr = sub.add_parser("drives")
+    dr.add_argument("case_id")
+
+    # ---- cost group (per-case spend, §2.5) ----
+    co = sub.add_parser("cost")
+    co.add_argument("case_id")
+
     # ---- goals group (Evolving Project Model — goal system phase) ----
     gl = sub.add_parser("goals")
     gl_sub = gl.add_subparsers(dest="cmd", required=True)
@@ -1555,6 +1600,57 @@ async def _dispatch_research(args, parser) -> int:
     return 0
 
 
+async def _dispatch_knowledge(args, parser) -> int:
+    if args.cmd == "recall":
+        from case_engine.knowledge import recall_for_need
+
+        kinds = [k.strip() for k in (args.kinds or "").split(",") if k.strip()] or None
+        result = await recall_for_need(args.need, kinds=kinds, case_id=args.case_id, limit=args.limit)
+    elif args.cmd == "cards":
+        from case_engine.knowledge import list_cards
+
+        result = {"cards": await list_cards(kind=args.kind, topic=args.topic, case_id=args.case_id, limit=args.limit)}
+    elif args.cmd == "consolidate":
+        from case_engine.consolidation_laws import run_consolidation
+
+        result = await run_consolidation(case_id=args.case_id)
+    else:
+        parser.error("Unknown command")
+        return 2
+    print(_dump_json(result))
+    return 0
+
+
+async def _dispatch_requests(args, parser) -> int:
+    if args.cmd == "list":
+        from case_engine.request_queue import list_requests
+
+        result = {"requests": await list_requests(status=args.status, kind=args.kind, case_id=args.case_id, limit=args.limit)}
+    elif args.cmd == "decide":
+        from case_engine.request_queue import decide_request
+
+        result = await decide_request(args.request_id, decision=args.decision, decided_by=args.decided_by, note=args.note or None)
+    else:
+        parser.error("Unknown command")
+        return 2
+    print(_dump_json(result))
+    return 0
+
+
+async def _dispatch_drives(args, parser) -> int:
+    from case_engine.drives import compute_case_drives
+
+    print(_dump_json(await compute_case_drives(args.case_id)))
+    return 0
+
+
+async def _dispatch_cost(args, parser) -> int:
+    from case_engine.cost import cost_report
+
+    print(_dump_json(await cost_report(args.case_id)))
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # RepoIntel group (AST, call graph, and maturity checks)
 # ---------------------------------------------------------------------------
@@ -1634,6 +1730,10 @@ _DISPATCHERS = {
     "goals": _dispatch_goals,
     "questions": _dispatch_questions,
     "research": _dispatch_research,
+    "knowledge": _dispatch_knowledge,
+    "requests": _dispatch_requests,
+    "drives": _dispatch_drives,
+    "cost": _dispatch_cost,
     "repointel": _dispatch_repointel,
 }
 

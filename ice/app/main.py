@@ -25,8 +25,8 @@ from app.errors import register_exception_handlers
 from app.routes import autopilot as autopilot_routes
 from app.routes import (
     actions, cases, claims, contradictions, decisions, discovery, evidence, gaps,
-    goals, guide, health, hypotheses, investigation, questions, reasoning, repointel,
-    replay,
+    goals, guide, health, hypotheses, investigation, knowledge, questions, reasoning,
+    repointel, replay, requests, drives,
 )
 from db.connection import close_db, init_db
 
@@ -104,6 +104,12 @@ app.include_router(reasoning.router, prefix=PREFIX, tags=["reasoning"])
 # profile) + STORM-lite research mode.
 app.include_router(goals.router, prefix=PREFIX, tags=["goals"])
 app.include_router(questions.router, prefix=PREFIX, tags=["questions"])
+# 2026-12-07 centralisation pass: the one knowledge index + memory read
+# path (§5.0 items 2-3), the ONE request queue (item 4), the six Hari
+# drives (§5 G) and the per-case cost report (CONSOLIDATION §2.5).
+app.include_router(knowledge.router, prefix=PREFIX, tags=["knowledge"])
+app.include_router(requests.router, prefix=PREFIX, tags=["requests"])
+app.include_router(drives.router, prefix=PREFIX, tags=["drives"])
 # Cross-domain mechanism discovery (abstract -> diverse fields -> cited cards).
 app.include_router(discovery.router, prefix=PREFIX, tags=["discovery"])
 # RepoIntel domain integration: selective AST, call graph, and maturity checks
