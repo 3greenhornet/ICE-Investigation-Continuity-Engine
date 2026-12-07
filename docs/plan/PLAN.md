@@ -782,6 +782,15 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   torch thread cap. Priorities fixed (≈14 min → 91 s cold, 0.5 s cached). Verified with Playwright
   screenshots (dark + light), no console errors. Next: Tour page, warm priorities in the background,
   demo mode for the LinkedIn video, the 15 remaining sync RepoIntelClient calls in ICE.
+- 2026-12-07 (rescue agent) — Centralisation + Hari-synthesis pass on `collab/proactive-inquiry`:
+  `UNADDRESSED-IDEAS-AUDIT.md` (62 open items, sources cited) then §5.0 items 1–5 (migration 028:
+  PG outcome ledger with the provenance chain, the one knowledge index with dedupe, the ONE request
+  queue; `recall_for_need` memory read path wired into briefing + research), §5 G (six drives incl.
+  learning-progress-gated curiosity from the ledger; the ecology transformation laws
+  pattern→contradiction→curiosity→interest→investigation→lesson), close-readiness guard, deterministic
+  prose synthesis (GAP §D), the cost report with the cost-utility join (§2.5). 11 endpoints, 7 MCP
+  tools, 4 CLI groups; 23 unit + 10 integration tests; legacy psyche/volition deliberately not wired
+  (GAP §F). Local-only: not pushed (payload limits); delivered as zip.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
