@@ -1445,13 +1445,13 @@ async def ice_list_requests(
 async def ice_decide_request(
     request_id: str = "",
     decision: str = "approved",
-    decided_by: str = "agent",
+    decided_by: Optional[str] = None,
     note: str = "",
 ) -> Dict[str, Any]:
-    """Record a decision on an open request (approved/rejected/done/expired) with attribution. Approvals never auto-execute anything."""
+    """Record a decision on an open request (approved/rejected/done/expired) with attribution. Approvals never auto-execute anything; downloads, clones, running code, Lab changes and needs-you items can only be approved by the user."""
     from case_engine.request_queue import decide_request
 
-    return await decide_request(request_id, decision=decision, decided_by=decided_by, note=note or None)
+    return await decide_request(request_id, decision=decision, decided_by=decided_by or _mcp_agent(), note=note or None)
 
 
 @_safe

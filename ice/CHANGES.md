@@ -9,6 +9,64 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Merge review of the centralisation pass (2026-12-07, merged into main)
+
+The centralisation pass below (8890a60, 6912a2f) was built in a separate
+checkout on top of 9cba3e1 and merged as 20c17e0. Review fixes and
+tightenings made during the merge:
+
+**Bugs fixed**
+- `drives.compute_case_drives`: queried `evidence.created_at`, which does
+  not exist (`recorded_at` does) — every drives call failed. It also took
+  the age of the OLDEST evidence, which grows forever on an active case;
+  "unchanged evidence days" is now days since the NEWEST evidence.
+- `outcome_ledger.read_outcomes_pg`: asyncpg returns jsonb as text (no
+  codec is registered), so `metadata.get(...)` raised and the callers'
+  `except` swallowed it. The interviewer therefore forgot dismissed
+  angles and re-raised them. Metadata is now decoded (`_decode_metadata`).
+- `goals.set_goal_status` still wrote the user's accept/reject verdict to
+  the JSONL ledger only; it now uses `record_outcome_pg` with
+  `judged_by` and `action_ref`.
+
+**Tightened**
+- `request_queue.USER_APPROVAL_KINDS` (paper_download, repo_clone,
+  run_code, lab_change, needs_user): only `decided_by='user'` may
+  APPROVE these (agents/ICE may still reject, mark done or expire). The
+  workspace rule "nothing is downloaded, cloned or run without the
+  user's yes" is now enforced in the control plane, not just by habit.
+  `ValueError` -> HTTP 422. MCP `ice_decide_request` defaults
+  `decided_by` to `ICE_MCP_AGENT` instead of a fixed string.
+- `consolidation_laws.curiosity_from_contradictions` (Law 3): capped per
+  run by `ICE_CURIOSITY_MAX_PER_RUN` (default 10), most severe first, so
+  a case with many open contradictions cannot flood the question queue.
+- Outcome ledger: `record_outcome` assigns `ledger_id` once and
+  `record_outcome_pg` reuses it, so the JSONL mirror and Postgres row
+  share an id. New `backfill_jsonl_to_pg()` +
+  `scripts/backfill_outcome_ledger.py` move the pre-028 JSONL history
+  into Postgres: idempotent (`ON CONFLICT DO NOTHING`, deterministic ids
+  for legacy lines), orphan case ids stored as NULL with
+  `metadata.orphan_case_id`, the file is never modified.
+- Contract: `SELECT *` replaced with explicit column lists in
+  `knowledge.py`, `request_queue.py` and `outcome_ledger.py`.
+- Migration 028 added to the hardcoded lists in `scripts/api_smoke.py`,
+  `scripts/run_verify.py` and `ice/scripts/run_benchmark_offline.py`
+  (it was missing from them).
+
+**Tests added** (`tests/integration/test_centralisation_db.py`):
+`test_only_the_user_approves_downloads_runs_and_clones`,
+`test_outcome_backfill_is_idempotent_and_never_double_counts`.
+
+**Test hygiene.** `test_consolidation_forms_pattern_and_question` said its
+contradiction registered "without any LLM call", but `detect_contradiction`
+asks a model to classify the pair. With the workspace Ollama running, the
+test reached it (~30 s) and left an `llm_ledger` row, which made
+`test_llm_usage_report_offline` fail in a full run. The test now routes the
+classifier through `_deterministic_implication_check`, and
+`tests/conftest.py` sets `LOCAL_LLM_FALLBACK=0` (setdefault), so no test
+reaches the local model unless it opts in.
+
+---
+
 ## Centralisation + Hari synthesis: §5.0 one-memory/one-signal/one-queue, the six drives, the ecology laws, close-readiness, prose synthesis, cost report (2026-12-07, later pass)
 
 Implements the user-named subset of `UNADDRESSED-IDEAS-AUDIT.md` (repo

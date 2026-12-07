@@ -69,8 +69,15 @@ def record_outcome(
     outcome.
     """
     norm_outcome = _normalize_outcome(outcome)
+    ts = datetime.now(timezone.utc).isoformat()
     entry: dict[str, Any] = {
-        "ts": datetime.now(timezone.utc).isoformat(),
+        # One id shared by the JSONL line and the Postgres row (merge
+        # review 2026-12-07): backfilling the file into Postgres can then
+        # never double-count a row that was already written to both.
+        "ledger_id": "ol_" + hashlib.sha1(
+            f"{ts}|{mechanism}|{target_key}|{os.urandom(8).hex()}".encode()
+        ).hexdigest()[:16],
+        "ts": ts,
         "mechanism": mechanism,
         "case_id": case_id,
         "target_key": target_key,
@@ -135,9 +142,7 @@ async def record_outcome_pg(
         pool = await get_pool()
         if pool is None:
             return entry
-        ledger_id = "ol_" + hashlib.sha1(
-            f"{entry['ts']}|{mechanism}|{target_key}|{os.urandom(8).hex()}".encode()
-        ).hexdigest()[:16]
+        ledger_id = entry["ledger_id"]
         async with pool.acquire() as conn:
             await conn.execute(
                 """
@@ -194,6 +199,27 @@ def read_outcomes(
     return out
 
 
+_LEDGER_COLUMNS = (
+    "ledger_id, ts, mechanism, case_id, target_key, outcome, delta, cost, "
+    "judged_by, need, source, source_version, result_ref, insight_ref, "
+    "action_ref, metadata"
+)
+
+
+def _decode_metadata(raw: Any) -> dict[str, Any]:
+    """asyncpg returns jsonb as text unless a codec is registered (none is
+    in db/connection.py): decode it, so readers can .get() keys."""
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, (str, bytes)) and raw:
+        try:
+            val = json.loads(raw)
+            return val if isinstance(val, dict) else {}
+        except ValueError:
+            return {}
+    return {}
+
+
 async def read_outcomes_pg(
     mechanism: Optional[str] = None,
     case_id: Optional[str] = None,
@@ -218,7 +244,7 @@ async def read_outcomes_pg(
                 clauses.append(f"target_key = ${len(args)}")
             args.append(int(limit))
             rows = await pool.fetch(
-                "SELECT * FROM outcome_ledger WHERE "
+                "SELECT " + _LEDGER_COLUMNS + " FROM outcome_ledger WHERE "
                 + " AND ".join(clauses)
                 + f" ORDER BY ts DESC LIMIT ${len(args)}",
                 *args,
@@ -227,7 +253,7 @@ async def read_outcomes_pg(
             for r in reversed(rows):
                 d = dict(r)
                 d["ts"] = d["ts"].isoformat() if hasattr(d["ts"], "isoformat") else str(d["ts"])
-                d["metadata"] = d.get("metadata") or {}
+                d["metadata"] = _decode_metadata(d.get("metadata"))
                 out.append(d)
             return out
     except Exception as exc:
@@ -285,3 +311,90 @@ async def mechanism_helped_rate(mechanism: str, limit: int = 200) -> Optional[fl
     """Postgres-backed helped rate for one mechanism (curiosity gate)."""
     rows = await read_outcomes_pg(mechanism=mechanism, limit=limit)
     return helped_rate(rows)
+
+
+def _legacy_ledger_id(line: str) -> str:
+    """Deterministic id for a JSONL line written before ledger_id existed."""
+    return "ol_legacy_" + hashlib.sha1(line.strip().encode("utf-8")).hexdigest()[:16]
+
+
+async def backfill_jsonl_to_pg(path: Optional[Path] = None) -> dict[str, Any]:
+    """Copy the JSONL ledger into Postgres, idempotently (merge review 2026-12-07).
+
+    Migration 028 made Postgres the system of record, but the outcome
+    history (the JSONL file since 2026-12-03, plus every row written while
+    the DB was down) stayed in the file — learners reading Postgres would
+    start from zero. This copies it:
+      * rows that carry a ``ledger_id`` keep it (rows written to both stores
+        are skipped by ON CONFLICT — never double-counted);
+      * older rows get a deterministic id from their line, so re-running
+        is a no-op;
+      * a case_id that no longer exists in ``cases`` is kept in metadata
+        (``orphan_case_id``) and stored as NULL, instead of failing the FK.
+    Never deletes or rewrites the JSONL file.
+    """
+    from db.connection import get_pool
+    from case_engine.exceptions import DatabaseUnavailableError
+
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("no DB pool for outcome-ledger backfill")
+    src = path or _ledger_path()
+    try:
+        lines = src.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return {"read": 0, "inserted": 0, "skipped_existing": 0, "bad_lines": 0,
+                "orphan_cases": 0, "path": str(src)}
+
+    async with pool.acquire() as conn:
+        known_cases = {r["case_id"] for r in await conn.fetch("SELECT case_id FROM cases")}
+        read = inserted = skipped = bad = orphans = 0
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                bad += 1
+                continue
+            if not isinstance(row, dict) or not row.get("mechanism") or not row.get("target_key"):
+                bad += 1
+                continue
+            read += 1
+            ledger_id = row.get("ledger_id") or _legacy_ledger_id(line)
+            metadata = dict(row.get("metadata") or {})
+            case_id = row.get("case_id")
+            if case_id and case_id not in known_cases:
+                metadata["orphan_case_id"] = case_id
+                case_id = None
+                orphans += 1
+            try:
+                ts = datetime.fromisoformat(str(row.get("ts")))
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+            except ValueError:
+                ts = datetime.now(timezone.utc)
+                metadata["ts_unparsed"] = str(row.get("ts"))
+            status = await conn.execute(
+                """
+                INSERT INTO outcome_ledger (
+                    ledger_id, ts, mechanism, case_id, target_key, outcome,
+                    delta, cost, judged_by, need, source, source_version,
+                    result_ref, insight_ref, action_ref, metadata
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)
+                ON CONFLICT (ledger_id) DO NOTHING
+                """,
+                ledger_id, ts, str(row["mechanism"]), case_id, str(row["target_key"]),
+                _normalize_outcome(str(row.get("outcome") or "neutral")),
+                round(float(row.get("delta") or 0.0), 4), int(row.get("cost") or 0),
+                str(row.get("judged_by") or "system"),
+                row.get("need"), row.get("source"), row.get("source_version"),
+                row.get("result_ref"), row.get("insight_ref"), row.get("action_ref"),
+                json.dumps(metadata, default=str),
+            )
+            if status.endswith(" 1"):
+                inserted += 1
+            else:
+                skipped += 1
+    return {"read": read, "inserted": inserted, "skipped_existing": skipped,
+            "bad_lines": bad, "orphan_cases": orphans, "path": str(src)}

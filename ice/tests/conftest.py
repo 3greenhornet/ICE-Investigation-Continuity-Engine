@@ -16,6 +16,11 @@ _os.environ.setdefault("ICE_SEMANTIC_THREAD_MATCH", "0")
 # 2026-12-07). Tests that exercise the LLM critique call critique_goal() with
 # a stubbed _call_llm_json, or opt in by setting this variable.
 _os.environ.setdefault("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", "off")
+# Nor from the workspace's local Ollama (:11435): when it is running, it is
+# appended as the last fallback model, so an unstubbed call path silently
+# reached it, took ~30 s and left an llm_ledger row (2026-12-07, merge
+# review of the centralisation pass). Tests that need it opt in.
+_os.environ.setdefault("LOCAL_LLM_FALLBACK", "0")
 # Unit tests never read the real research library on this machine.
 _os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file__), "_no_library_in_unit_tests"))
 # ...and never write the real field-bandit state (data/discovery_fields.json).

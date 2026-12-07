@@ -157,7 +157,10 @@ async def compute_case_drives(case_id: str) -> dict[str, float]:
               (SELECT COUNT(*) FROM project_goals
                 WHERE case_id = $1 AND status = 'active'
                   AND updated_at < NOW() - INTERVAL '14 days') AS stale_goals,
-              (SELECT COALESCE(MAX(extract(EPOCH FROM (NOW() - created_at)) / 86400.0), 0.0)
+              -- days since the NEWEST evidence (evidence has recorded_at,
+              -- not created_at); the oldest item's age would grow forever
+              -- even on an active case
+              (SELECT COALESCE(extract(EPOCH FROM (NOW() - MAX(recorded_at))) / 86400.0, 0.0)
                  FROM evidence WHERE case_id = $1) AS evidence_age_days,
               (SELECT COALESCE(MAX(priority), 0.0) FROM information_gaps
                 WHERE case_id = $1 AND resolved_at IS NULL) AS max_gap_priority,

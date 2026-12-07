@@ -40,7 +40,23 @@ QUEUE_KINDS = frozenset(
     }
 )
 QUEUE_STATUSES = frozenset({"open", "approved", "rejected", "done", "expired"})
+# Kinds only the USER may approve (merge review 2026-12-07). Workspace
+# rules: nothing is downloaded, cloned, run or changed in code without the
+# user's yes, and needs-you items are the user's by definition. Agents and
+# ICE may still reject them or mark them done/expired; questions and
+# help-wanted items may be approved by whoever handles them.
+USER_APPROVAL_KINDS = frozenset(
+    {"paper_download", "repo_clone", "run_code", "lab_change", "needs_user"}
+)
 _URGENCIES = frozenset({"low", "normal", "high"})
+
+
+# explicit columns (contract: no SELECT * feeding _row_to_*)
+_REQUEST_COLUMNS = (
+    "request_id, kind, case_id, source_type, source_id, title, detail, "
+    "priority, urgency, status, requested_by, decided_by, decided_at, "
+    "decision_note, created_at, updated_at"
+)
 
 
 def _row_to_request(row) -> dict[str, Any]:
@@ -104,7 +120,7 @@ async def enqueue_request(
                         title.strip(), detail, now, requested_by,
                     )
                     row = await conn.fetchrow(
-                        "SELECT * FROM request_queue WHERE request_id = $1",
+                        "SELECT " + _REQUEST_COLUMNS + " FROM request_queue WHERE request_id = $1",
                         existing["request_id"],
                     )
                     out = _row_to_request(row)
@@ -143,7 +159,7 @@ async def enqueue_request(
 
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT * FROM request_queue WHERE request_id = $1", request_id
+            "SELECT " + _REQUEST_COLUMNS + " FROM request_queue WHERE request_id = $1", request_id
         )
     return _row_to_request(row)
 
@@ -170,7 +186,7 @@ async def list_requests(
     args.append(int(limit))
     urgency_rank = "CASE urgency WHEN 'high' THEN 2 WHEN 'normal' THEN 1 ELSE 0 END"
     rows = await pool.fetch(
-        "SELECT * FROM request_queue WHERE " + " AND ".join(clauses)
+        "SELECT " + _REQUEST_COLUMNS + " FROM request_queue WHERE " + " AND ".join(clauses)
         + f" ORDER BY {urgency_rank} DESC, priority DESC NULLS LAST, created_at ASC"
         + f" LIMIT ${len(args)}",
         *args,
@@ -194,6 +210,7 @@ async def decide_request(
     """
     if decision not in ("approved", "rejected", "done", "expired"):
         raise ValueError(f"Invalid decision: {decision}")
+    decided_by = (decided_by or "user").strip().lower() or "user"
     pool = await get_pool()
     if pool is None:
         raise DatabaseUnavailableError("no DB pool")
@@ -202,7 +219,7 @@ async def decide_request(
     async with pool.acquire() as conn:
         async with conn.transaction():
             current = await conn.fetchrow(
-                "SELECT * FROM request_queue WHERE request_id = $1", request_id
+                "SELECT " + _REQUEST_COLUMNS + " FROM request_queue WHERE request_id = $1", request_id
             )
             if current is None:
                 raise ValueError(f"request {request_id} not found")
@@ -210,6 +227,16 @@ async def decide_request(
                 raise ValueError(
                     f"request {request_id} is already {current['status']} — "
                     "decisions are recorded once (the event log keeps history)"
+                )
+            if (
+                decision == "approved"
+                and current["kind"] in USER_APPROVAL_KINDS
+                and decided_by != "user"
+            ):
+                raise ValueError(
+                    f"a {current['kind']} request needs a user decision to be "
+                    f"approved (decided_by='user'); {decided_by!r} may reject "
+                    "it or mark it done/expired, never approve it"
                 )
             await conn.execute(
                 "UPDATE request_queue SET status = $2, decided_by = $3, "
@@ -230,7 +257,7 @@ async def decide_request(
                     conn=conn,
                 )
             row = await conn.fetchrow(
-                "SELECT * FROM request_queue WHERE request_id = $1", request_id
+                "SELECT " + _REQUEST_COLUMNS + " FROM request_queue WHERE request_id = $1", request_id
             )
     return _row_to_request(row)
 

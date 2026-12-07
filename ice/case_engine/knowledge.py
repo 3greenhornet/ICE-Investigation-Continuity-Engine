@@ -56,6 +56,14 @@ def _tokens(text: str) -> set[str]:
     }
 
 
+# explicit columns (contract: no SELECT * feeding _row_to_*)
+_CARD_COLUMNS = (
+    "card_id, kind, title, content, topic, dedupe_key, source, "
+    "extractor_version, content_hash, seen_count, home_store, case_id, "
+    "status, provenance, created_at, updated_at"
+)
+
+
 def _row_to_card(row) -> dict[str, Any]:
     d = dict(row)
     for k in ("home_store", "provenance"):
@@ -117,7 +125,7 @@ async def record_card(
                     existing["card_id"], now,
                 )
                 row = await conn.fetchrow(
-                    "SELECT * FROM knowledge_cards WHERE card_id = $1",
+                    "SELECT " + _CARD_COLUMNS + " FROM knowledge_cards WHERE card_id = $1",
                     existing["card_id"],
                 )
                 out = _row_to_card(row)
@@ -159,7 +167,7 @@ async def record_card(
 
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT * FROM knowledge_cards WHERE card_id = $1", card_id
+            "SELECT " + _CARD_COLUMNS + " FROM knowledge_cards WHERE card_id = $1", card_id
         )
     return _row_to_card(row)
 
@@ -170,7 +178,7 @@ async def get_card(card_id: str) -> dict[str, Any]:
         raise DatabaseUnavailableError("no DB pool")
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
-            "SELECT * FROM knowledge_cards WHERE card_id = $1", card_id
+            "SELECT " + _CARD_COLUMNS + " FROM knowledge_cards WHERE card_id = $1", card_id
         )
     if row is None:
         from case_engine.exceptions import CaseEngineError
@@ -203,7 +211,7 @@ async def list_cards(
         clauses.append(f"case_id = ${len(args)}")
     args.append(int(limit))
     rows = await pool.fetch(
-        "SELECT * FROM knowledge_cards WHERE " + " AND ".join(clauses)
+        "SELECT " + _CARD_COLUMNS + " FROM knowledge_cards WHERE " + " AND ".join(clauses)
         + f" ORDER BY updated_at DESC LIMIT ${len(args)}",
         *args,
     )

@@ -138,7 +138,7 @@ async def test_drives_six_pressures(case_id):
     assert pressures["rest"] > 0.0
 
 
-async def test_consolidation_forms_pattern_and_question(case_id):
+async def test_consolidation_forms_pattern_and_question(case_id, monkeypatch):
     from case_engine.consolidation_laws import form_patterns, curiosity_from_contradictions
     from case_engine.questions import list_questions
 
@@ -154,10 +154,19 @@ async def test_consolidation_forms_pattern_and_question(case_id):
     assert len(patterns[0]["provenance"]["member_claim_ids"]) == 3
 
     # Law 3: an active contradiction without a question -> curiosity.
-    # Statements use a deterministic antonym-cue pair (rose/fell) so the
-    # contradiction registers without any LLM call.
+    # detect_contradiction asks an LLM to classify the pair; tests never
+    # call a real model (merge review: this test reached the local Ollama,
+    # took ~30 s and left an llm_ledger row that broke
+    # test_llm_usage_report_offline). Route the classifier through ICE's
+    # own deterministic antonym-cue check (rose/fell) instead.
+    import case_engine.contradiction as contra_mod
     from case_engine.claim import create_claim
     from case_engine.contradiction import detect_contradiction
+
+    async def _deterministic(a, b):
+        return contra_mod._deterministic_implication_check(a, b)
+
+    monkeypatch.setattr(contra_mod, "llm_implication_check", _deterministic)
 
     a = await create_claim(case_id, "error rate rose after the deploy",
                            claim_type="MEASUREMENT", confidence=0.9)
@@ -245,3 +254,67 @@ async def test_events_emitted_for_laws(case_id):
         case_id,
     )
     assert len(rows) >= 1
+
+
+# --- merge review 2026-12-07 ------------------------------------------------
+
+
+async def test_only_the_user_approves_downloads_runs_and_clones(case_id):
+    from case_engine.request_queue import decide_request, enqueue_request
+
+    for kind in ("paper_download", "run_code", "repo_clone", "lab_change", "needs_user"):
+        r = await enqueue_request(kind=kind, title=f"{kind} needs a yes", case_id=case_id,
+                                  source_type="test", source_id=f"{case_id}-{kind}")
+        with pytest.raises(ValueError, match="user decision"):
+            await decide_request(r["request_id"], "approved", decided_by="claude")
+        ok = await decide_request(r["request_id"], "approved", decided_by="user")
+        assert ok["status"] == "approved" and ok["decided_by"] == "user"
+    # agents may still reject those kinds, and approve help-wanted items
+    r = await enqueue_request(kind="paper_download", title="another paper", case_id=case_id,
+                              source_type="test", source_id=f"{case_id}-paper-2")
+    assert (await decide_request(r["request_id"], "rejected", decided_by="claude"))["status"] == "rejected"
+    h = await enqueue_request(kind="help_wanted", title="agent help", case_id=case_id,
+                              source_type="test", source_id=f"{case_id}-help")
+    assert (await decide_request(h["request_id"], "approved", decided_by="claude"))["status"] == "approved"
+
+
+async def test_outcome_backfill_is_idempotent_and_never_double_counts(case_id, tmp_path, monkeypatch):
+    import json as _json
+
+    from case_engine.outcome_ledger import backfill_jsonl_to_pg, record_outcome_pg
+    from db.connection import get_pool
+
+    ledger = tmp_path / "ledger.jsonl"
+    monkeypatch.setenv("ICE_OUTCOME_LEDGER", str(ledger))
+    # 1. a row written to BOTH stores (PG up) — carries its ledger_id
+    both = await record_outcome_pg("mech_backfill", case_id, f"t-both-{case_id}", "helped", 1.0)
+    assert both["pg"] is True and both["ledger_id"]
+    # 2. a legacy line (pre-ledger_id) and 3. an orphan-case line, file only
+    with ledger.open("a", encoding="utf-8") as fh:
+        fh.write(_json.dumps({"ts": "2026-12-03T10:00:00+00:00", "mechanism": "mech_backfill",
+                              "case_id": case_id, "target_key": f"t-legacy-{case_id}", "outcome": "hurt",
+                              "delta": -1.0, "cost": 0}) + "\n")
+        fh.write(_json.dumps({"ts": "2026-12-03T11:00:00+00:00", "mechanism": "mech_backfill",
+                              "case_id": "case_doesnotexist", "target_key": f"t-orphan-{case_id}",
+                              "outcome": "neutral"}) + "\n")
+        fh.write("not json\n")
+
+    first = await backfill_jsonl_to_pg()
+    assert first["read"] == 3 and first["bad_lines"] == 1
+    assert first["inserted"] == 2 and first["skipped_existing"] == 1   # the both-stores row
+    assert first["orphan_cases"] == 1
+    again = await backfill_jsonl_to_pg()
+    assert again["inserted"] == 0 and again["skipped_existing"] == 3   # re-run is a no-op
+
+    pool = await get_pool()
+    n = await pool.fetchval(
+        "SELECT COUNT(*) FROM outcome_ledger WHERE mechanism = 'mech_backfill' "
+        "AND target_key = ANY($1::text[])",
+        [f"t-both-{case_id}", f"t-legacy-{case_id}", f"t-orphan-{case_id}"])
+    assert n == 3
+    orphan = await pool.fetchrow(
+        "SELECT case_id, metadata FROM outcome_ledger WHERE target_key = $1 "
+        "AND mechanism = 'mech_backfill'", f"t-orphan-{case_id}")
+    assert orphan["case_id"] is None
+    meta = orphan["metadata"] if isinstance(orphan["metadata"], dict) else _json.loads(orphan["metadata"])
+    assert meta["orphan_case_id"] == "case_doesnotexist"

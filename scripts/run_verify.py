@@ -22,6 +22,7 @@ MIGRATIONS = [
     "024_external_llm_source",
     "026_agent_provenance",
     "027_case_questions",
+    "028_centralisation",
 ]
 
 

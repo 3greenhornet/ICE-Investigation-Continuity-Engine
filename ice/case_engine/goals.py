@@ -938,18 +938,21 @@ async def set_goal_status(
     self_activation = new_status == "active" and decided_by != "user"
     if (not self_activation) and current["origin"] in ("ice_proposal", "ice_inference", "agent_proposal") and new_status in ("active", "satisfied", "abandoned"):
         try:
-            from case_engine.outcome_ledger import record_outcome
+            # Postgres ledger (028) + JSONL mirror: the shared signal.
+            from case_engine.outcome_ledger import record_outcome_pg
             mech = str((current.get("metadata") or {}).get("source") or (
                 "critique_goal" if current.get("kind") in ("risk", "alternative") else "form_goals"
             ))
             helped = new_status in ("active", "satisfied")
-            record_outcome(
+            await record_outcome_pg(
                 mechanism=mech,
                 case_id=current["case_id"],
                 target_key=goal_id,
                 outcome="helped" if helped else "hurt",
                 delta=1.0 if helped else -1.0,
                 metadata={"kind": current.get("kind"), "statement": (current.get("statement") or "")[:140]},
+                judged_by=decided_by,
+                action_ref=f"goal_status:{new_status}",
             )
         except Exception:
             pass
