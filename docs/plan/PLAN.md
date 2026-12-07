@@ -788,6 +788,11 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   Found: the autopilot uses up the daily LLM budget, so later runs only show model-free mechanisms.
   Then a full wording pass on every page, plus FIX-UI-RISK (smell scores no longer swamp the Risk
   ranking). Commits: RepoIntel 3559447 (local, not pushed), ICE 7a79f05.
+- 2026-12-07 (Claude) — RepoIntel 1.12.0 "Learn as you go": level-aware "Explain this" (new / some /
+  expert) on findings, ideas, cases, answers and any selected text, with clickable basics and "when it
+  is fine"; "Ask about this" carries context into Ask; Dig-deeper citations of read lines fixed
+  (was "0 evidence"). Idea: wire ICE's learning plans (`/guide/plan`, foundational→advanced) into a
+  "Learn this codebase" path built from the same explain endpoint.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
