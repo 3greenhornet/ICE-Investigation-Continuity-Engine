@@ -4,8 +4,9 @@
 > and `MASTER_DIRECTIVE.md` (research directive). `ECOSYSTEM_VISION.md` holds the long-range
 > design ideas from the 2026-12-06 discussion (RepoIntel → ICE → dogfooding → HARI, ICE as its own
 > development environment, common sense, situated reasoning, Project Atlas); §6 rows point into it.
-> `UI_REDESIGN_PLAN.md` (2026-12-07) is the plan for one RepoIntel + ICE workbench UI: awaiting the
-> user's review (its §13), nothing built yet.
+> `UI_REDESIGN_PLAN.md` (2026-12-07) is the plan for one RepoIntel + ICE workbench UI. Built the
+> same day (RepoIntel 1.10.0, dark by default): self-drawing Map, Home, Glossary, ICE Goals / Cases /
+> Case / Discovery, Activity, Connections, Ctrl+K. Not built yet: Tour page, demo mode, priorities warm-up.
 > This file holds what we are trying to build, why,
 > what is true right now, the **one** thing being worked on, and every idea so it is not lost.
 >
@@ -775,6 +776,12 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   audience, self-drawing Map, ICE workbench, Activity, demo storyboard, phases P0–P5). Found the
   dashboard's "ICE offline" is really ICE saturated (machine at 100 % CPU, `/health` up to 10 s,
   RepoIntel's 8 s timeout opens the breaker) and that the ICE page never re-polls. Waiting on §13.
+- 2026-12-07 (Claude) — Built the workbench UI (RepoIntel CHANGELOG 1.10.0, FIX-UI-*; ICE CHANGES
+  "Autopilot visible and pausable"). New endpoints: `/api/v1/map/{repo}`, `/repos/{id}/freshness`,
+  allow-listed `/api/v1/ice/x/*` proxy; three-state ICE status; ICE autopilot pause/resume + live state;
+  torch thread cap. Priorities fixed (≈14 min → 91 s cold, 0.5 s cached). Verified with Playwright
+  screenshots (dark + light), no console errors. Next: Tour page, warm priorities in the background,
+  demo mode for the LinkedIn video, the 15 remaining sync RepoIntelClient calls in ICE.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
