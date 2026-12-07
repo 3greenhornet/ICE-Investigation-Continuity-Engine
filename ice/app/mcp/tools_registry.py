@@ -1235,10 +1235,134 @@ async def ice_consult_repointel(
 
 @_safe
 async def ice_case_briefing(case_id: str) -> Dict[str, Any]:
-    """Get a 3-section digest (found / unsure / needs_you) for humans and session-start agents."""
+    """Get a 4-section digest (found / unsure / needs_you / open_questions) for humans and session-start agents."""
     from case_engine.collaboration import build_case_briefing
 
     return await build_case_briefing(case_id)
+
+
+@_safe
+async def ice_raise_question(
+    case_id: Optional[str] = None,
+    question: str = "",
+    reason: str = "",
+    recipient: str = "user",
+    answerability: str = "user",
+    expected_value: Optional[float] = None,
+    urgency: str = "normal",
+    scope: Optional[str] = None,
+    assumption: Optional[str] = None,
+    consequence: Optional[str] = None,
+    evidence: Optional[List[Dict[str, Any]]] = None,
+    repo: Optional[str] = None,
+    created_by: str = "agent",
+) -> Dict[str, Any]:
+    """Raise a question in the case's delivery queue (agents pass created_by='<their identity>').
+
+    The question record keeps attribution end to end: scope, trigger,
+    reason, evidence refs, the assumption it tests, what changes depending
+    on the answer, whom to ask (user / agent / repointel / ice / external),
+    whether a tool or memory can answer it, and its expected value.
+    """
+    from case_engine.case import resolve_case_id
+    from case_engine.questions import create_question
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await create_question(
+        case_id=cid,
+        question=question,
+        reason=reason or None,
+        scope=scope,
+        trigger="agent session",
+        evidence=evidence,
+        assumption=assumption,
+        consequence=consequence,
+        recipient=recipient,
+        answerability=answerability,
+        expected_value=expected_value,
+        urgency=urgency,
+        created_by=created_by,
+    )
+
+
+@_safe
+async def ice_list_open_questions(
+    case_id: Optional[str] = None,
+    recipient: Optional[str] = None,
+    limit: int = 10,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """List the case's open questions, most valuable first, with routing hints (who should answer each)."""
+    from case_engine.case import resolve_case_id
+    from case_engine.questions import list_questions, next_questions_for_briefing
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    qs = await list_questions(cid, recipient=recipient, limit=max(limit, 50))
+    return {
+        "case_id": cid,
+        "open_questions": next_questions_for_briefing(qs, limit=limit),
+        "total_open": len([q for q in qs if q.get("status") in ("proposed", "investigating", "awaiting_answer")]),
+    }
+
+
+@_safe
+async def ice_answer_question(
+    question_id: str,
+    answer: str,
+    answered_by: str = "agent",
+    evidence_id: Optional[str] = None,
+    answer_evidence: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Answer a queued question with attribution (findings become externally attributed evidence refs)."""
+    from case_engine.questions import answer_question
+
+    return await answer_question(
+        question_id,
+        answer=answer,
+        answered_by=answered_by,
+        answer_evidence=answer_evidence,
+        evidence_id=evidence_id,
+    )
+
+
+@_safe
+async def ice_resolve_question(
+    question_id: str,
+    resolution: str = "resolved",
+    outcome: Optional[str] = None,
+    outcome_note: str = "",
+    decided_by: str = "user",
+) -> Dict[str, Any]:
+    """Close a question (resolved/deferred/dismissed); outcome (helped/neutral/hurt) feeds shared learning."""
+    from case_engine.questions import resolve_question
+
+    return await resolve_question(
+        question_id,
+        resolution=resolution,
+        outcome=outcome,
+        outcome_note=outcome_note,
+        decided_by=decided_by,
+    )
+
+
+@_safe
+async def ice_proactive_inquiry(
+    case_id: Optional[str] = None,
+    max_questions: int = 5,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Interview the project's intent: queue the questions a competent engineer would ask.
+
+    The pre-repo interviewer: driven by the intent profile (open slots),
+    the case objective and the goal graph — no repository, re-index or
+    autonomy level required. Deduplicates, remembers dismissed angles,
+    scores expected value and routes each question to the right recipient.
+    """
+    from case_engine.case import resolve_case_id
+    from case_engine.collaboration import proactive_inquiry_probe
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await proactive_inquiry_probe(cid, max_questions=max_questions)
 
 
 @_safe
@@ -1392,7 +1516,12 @@ TOOLS: Dict[str, Dict[str, Any]] = {
     "invoke_repointel_tool": {"fn": invoke_repointel_tool, "desc": "Invoke any RepoIntel tool dynamically by name"},
     "analyze_code_with_repointel": {"fn": analyze_code_with_repointel, "desc": "Ask RepoIntel to analyze code and auto-ingest into ICE evidence"},
     "ice_consult_repointel": {"fn": ice_consult_repointel, "desc": "Consult RepoIntel for a stuck goal/gap, interpret what it means for ICE, and update next steps"},
-    "ice_case_briefing": {"fn": ice_case_briefing, "desc": "Get shared 3-section digest (found / unsure / needs_you) for humans and session-start agents"},
+    "ice_case_briefing": {"fn": ice_case_briefing, "desc": "Get shared 4-section digest (found / unsure / needs_you / open_questions) for humans and session-start agents"},
+    "ice_raise_question": {"fn": ice_raise_question, "desc": "Raise a question in the case's delivery queue with full attribution (scope, reason, recipient, expected value)"},
+    "ice_list_open_questions": {"fn": ice_list_open_questions, "desc": "List the case's open questions, most valuable first, with routing hints for who should answer"},
+    "ice_answer_question": {"fn": ice_answer_question, "desc": "Answer a queued question with attribution and optional evidence references"},
+    "ice_resolve_question": {"fn": ice_resolve_question, "desc": "Close a queued question (resolved/deferred/dismissed); the outcome feeds shared learning"},
+    "ice_proactive_inquiry": {"fn": ice_proactive_inquiry, "desc": "Interview the project's intent (works before any repo exists): queues the questions worth asking, ranked and routed"},
     "ice_record_agent_note": {"fn": ice_record_agent_note, "desc": "Record an agent decision, dead end, or help request into ICE across sessions"},
     "ice_self_examine": {"fn": ice_self_examine, "desc": "Run external-referee self-examination on leading hypothesis and code claims"},
     "ice_commonsense_probe": {"fn": ice_commonsense_probe, "desc": "Ask practical 'what happens when...' workflow questions from charter + RepoIntel"},

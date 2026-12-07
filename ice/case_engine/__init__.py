@@ -120,6 +120,12 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "goal_critiqued",  # critique_goal verdict / downgrade / alternatives, 2026-12-04
     # research plane (STORM-lite perspective-guided question discovery)
     "research_questions_generated",
+    # question plane (delivery & response protocol — ECOSYSTEM_VISION
+    # §5.4 priority 3: questions, answers, evidence and decisions with
+    # attribution that never gets lost)
+    "question_raised",
+    "question_answered",
+    "question_resolved",
     # pedagogy plane (LearnHarness cognitive scaffolding, probe, teach, practice)
     "pedagogy_session_started",
     "pedagogy_step_advanced",
