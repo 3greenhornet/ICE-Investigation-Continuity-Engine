@@ -386,6 +386,13 @@ it), not only develop them and wait until they are "done".
    `2a27c72` fixes live, JS false positive, UI-maturity check), then the two small dogfooding fixes
    from `ECOSYSTEM_VISION.md` §5.3: an agent goal origin + critique at `create_goal()`, and an
    open-questions section in the briefing.
+   **Both done 2026-12-07 by merging the other agent's `collab/proactive-inquiry` work (ICE merge
+   commit on `main`, see `docs/OTHER_AGENT_EVAL.md`):** agent provenance + one critique policy at
+   `create_goal()` (migration 026), the per-case question queue + briefing section (027), plus
+   evalsuite/inquiry_eval. Tightened on merge: the critique on creation calls an LLM only for machine
+   proposals (`ICE_GOAL_CRITIQUE_LLM_ON_CREATE`), the LLM weight can only go down (`ICE_LLM_WEIGHT_MAX`),
+   proposed-edge review moved out of `nli.py` and made race-safe. Live DB migrated after a backup.
+   Rest of Phase 0 still open.
 3. Then Phase 1 baselines (Dhriti friction log, E0, E1).
 
 **Proposed v2 (2026-12-03), waiting for the user's yes: "Prove and perfect what exists, on a real
@@ -723,6 +730,8 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
 | 2026-12-06 | **Situated Reasoning Engine:** ICE should also answer, connect, introduce ideas, synthesise, solve and teach, not only ask (9 capabilities, 7-step loop) | User (correction) + ChatGPT | `ECOSYSTEM_VISION.md` §6; test as an E0 arm |
 | 2026-12-06 | **Living Project Model ("Project Atlas") + Project Observer:** hierarchical, commit-stamped, incrementally updated model of the whole project as a view on the §5.0 index; plan = intended, Atlas = actual | User + ChatGPT | `ECOSYSTEM_VISION.md` §7–§8; nothing like it exists (checked 2026-12-07) |
 | 2026-12-06 | Private remote for `docs/` (local git, no remote) with `projects/`, `decisions/`, `archive/` layout | ChatGPT | `ECOSYSTEM_VISION.md` §8.2; = §3 issue 14 |
+| 2026-12-07 | **Question queue = the §5.0 "one request queue"?** Merge `case_questions` (027) with the library approval queue and Lab requests into one needs-you list, instead of three stores; show it on RepoIntel's ICE page | Claude (merge review) | `docs/OTHER_AGENT_EVAL.md` R4 |
+| 2026-12-07 | Re-cut the other agent's `ice/docs/CONSOLIDATION.md` roadmap (8 of its 12 dimensions are its own reconstruction) against PLAN; keep what is real (bitemporal evidence, cost report route, hash-chained events, prompt-injection model for ingested pages) | Other agent, via Claude | `ice/docs/CONSOLIDATION.md` §2, §4 |
 
 ## 7. Decisions log
 
@@ -793,6 +802,11 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   is fine"; "Ask about this" carries context into Ask; Dig-deeper citations of read lines fixed
   (was "0 evidence"). Idea: wire ICE's learning plans (`/guide/plan`, foundational→advanced) into a
   "Learn this codebase" path built from the same explain endpoint.
+
+- 2026-12-07 (Claude) — Evaluated and merged the other agent's ICE work (rescue bundle `d0af3ab`, the
+  second folder `ICE-collab-proactive-inquiry-complete` is the same tree without history; the GitHub
+  branch was an incomplete upload). Four tightenings, tests, live migration 023/024/026/027 after a
+  backup; pushed `main`. Evaluation: `docs/OTHER_AGENT_EVAL.md`.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
