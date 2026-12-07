@@ -703,17 +703,75 @@ async def _active_cases() -> list[str]:
             if (not only or r["case_id"] in only) and not any(t in r["title"].lower() for t in SKIP_TITLES)]
 
 
-async def step(case_ids: Optional[list[str]] = None, focus: Optional[str] = None) -> dict:
-    """Observe every active case, pick the most promising (case, mechanism), run it, learn from it."""
+async def step(case_ids: Optional[list[str]] = None, focus: Optional[str] = None,
+               explore: bool = False, run_id: Optional[str] = None) -> dict:
+    """Observe every active case, pick the most promising (case, mechanism), run it, learn from it.
+
+    ``explore`` picks at random among the five best candidates instead of the best one (the
+    dashboard's "Surprise me"); learning is unchanged because every run is credited the same way.
+    """
     from case_engine.action import get_autonomy_level
     autonomy = get_autonomy_level()
     if autonomy < 1:
         return {"status": "off", "reason": "AUTONOMY_LEVEL is 0"}
     async with _get_step_lock():
-        return await _step_unlocked(case_ids=case_ids, focus=focus, autonomy=autonomy)
+        return await _step_unlocked(case_ids=case_ids, focus=focus, autonomy=autonomy, explore=explore,
+                                    run_id=run_id)
 
 
-async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], autonomy: int) -> dict:
+async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], autonomy: int,
+                         explore: bool = False, run_id: Optional[str] = None) -> dict:
+    from case_engine import run_trace
+    tr, token = run_trace.begin("autopilot step")
+    tr["run_id"] = run_id  # set for runs started from the dashboard, None for the background loop
+    _keep_run(tr)
+    _LIVE["trace"] = tr
+    try:
+        out = await _step_traced(case_ids, focus, autonomy, explore, run_trace)
+    except Exception as exc:
+        run_trace.note(f"Stopped: {type(exc).__name__}: {exc}"[:200], kind="warn")
+        raise
+    finally:
+        run_trace.end(token, tr)
+    tr["outcome"] = {k: out.get(k) for k in ("status", "reason", "case", "title", "mechanism", "reward", "why",
+                                              "events", "maturity_gain", "llm_calls", "seconds", "error")}
+    return out
+
+
+_PLAIN = {
+    "execute_readonly_actions": "run the read-only steps you already approved", "investigation_cycle": "run an investigation cycle",
+    "falsify_leading_hypothesis": "try to disprove the leading explanation", "form_goals": "propose goals",
+    "check_goal_maturity": "check goals against the code", "extract_claims": "pull claims out of new evidence",
+    "induce_hypotheses": "propose explanations", "consult_repointel": "ask RepoIntel about the code",
+    "check_contradictions": "look for contradictions", "check_predictions": "check earlier predictions",
+    "research_open_gap": "research an open question", "commonsense_probe": "sanity-check the leading explanation",
+    "decompose_vague_goal": "split a vague goal into smaller ones", "causal_links_from_timeline": "learn cause-and-effect links from the timeline",
+    "self_examine": "review its own recent work", "diagnose": "diagnose why the investigation is stuck",
+}
+
+
+def _plain(mechanism: str) -> str:
+    """'check goals against the code' for the run log; the raw name when there is no wording yet."""
+    return _PLAIN.get(mechanism, mechanism.replace("_", " "))
+
+
+def _events_text(events: dict, maturity_gain: int) -> str:
+    """'3 new pieces of evidence, 2 claims' from the case's event counts, for the run log."""
+    words = {"evidence_ingested": ("piece of evidence", "pieces of evidence"), "claim_extracted": ("claim", "claims"),
+             "hypothesis_created": ("new explanation", "new explanations"),
+             "hypothesis_scored": ("explanation re-scored", "explanations re-scored"),
+             "contradiction_detected": ("contradiction found", "contradictions found"),
+             "contradiction_resolved": ("contradiction resolved", "contradictions resolved"),
+             "gap_identified": ("open question", "open questions"), "gap_resolved": ("question answered", "questions answered"),
+             "action_proposed": ("step proposed", "steps proposed"), "action_executed": ("approved step carried out", "approved steps carried out"),
+             "goal_created": ("goal", "goals"), "hypothesis_prediction_resolved": ("prediction checked", "predictions checked")}
+    parts = [f"{n} {words[e][0] if n == 1 else words[e][1]}" for e, n in (events or {}).items() if n and e in words]
+    if maturity_gain:
+        parts.append(f"goal maturity +{maturity_gain}")
+    return ", ".join(parts)
+
+
+async def _step_traced(case_ids, focus, autonomy, explore, run_trace) -> dict:
     with _state_file_lock():
         state = _load()
     midnight = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -723,11 +781,20 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
         s = await snapshot(cid, state["cases"].get(cid, {}).get("claim_cursor"))
         if s is not None:
             snaps.append(s)
+    run_trace.note(f"Looked at {len(snaps)} open {'case' if len(snaps) == 1 else 'cases'}"
+                   + (f" ({llm_left} language-model calls left today)" if llm_left > 0 else
+                      " (today's language-model budget is used up, so only mechanisms without a model can run)"))
     cands = _candidates(snaps, state, autonomy, llm_left, focus=focus)
     if not cands:
+        run_trace.note("Nothing to do: no mechanism can add anything to these cases right now", kind="result")
         return {"status": "idle", "reason": "no mechanism can add anything to any case right now",
                 "cases": len(snaps), "llm_left_today": llm_left}
-    c = cands[0]
+    c = random.choice(cands[:5]) if explore else cands[0]
+    others = [x for x in cands[:4] if x is not c][:3]
+    run_trace.note(f"Chose to {_plain(c['ks'].name)} on “{c['case'].title}”, because: {c['why']}", kind="step",
+                   mechanism=c["ks"].name)
+    if others:
+        run_trace.note("Also considered: " + "; ".join(f"{_plain(x['ks'].name)} on “{x['case'].title}”" for x in others))
     s, ks, mem = c["case"], c["ks"], state["cases"][c["case"].case_id]
     t0, started = time.monotonic(), datetime.now(timezone.utc)
     _LIVE["running"] = {"at": started.isoformat(timespec="seconds"), "case": s.case_id, "title": s.title,
@@ -756,6 +823,13 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
         maturity_gain = 0  # a goal's first assessment is a measurement, not a rise
     llm_calls = await _llm_calls_since(started, s.case_id)
     r = 0.0 if error else reward(weighted, maturity_gain, llm_calls, useful_outcomes=useful)
+    if error:
+        run_trace.note(f"The mechanism failed: {error}", kind="warn")
+    changed = _events_text(events, maturity_gain)
+    run_trace.note(f"Result: {changed}" if changed else "Result: nothing new this time (ICE learns from that too)",
+                   kind="result")
+    run_trace.note(f"Learned: this kind of step scored {r:.2f} of 1 here, so ICE will "
+                   f"{'pick it more' if r >= 0.5 else 'pick it less'} often on {s.case_type} cases", kind="step")
     key = f"{ks.name}|{s.case_type}"
     # Delayed credit (an eligibility trace): planning mechanisms (falsification, the cycle) only
     # propose actions, so they earn nothing when they run. Remember which mechanism proposed each
@@ -810,7 +884,76 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
 # What the background loop is doing right now, for the dashboard's Activity page. Process-local and
 # not persisted: it describes this API process, not the learned state in the state file.
 _LIVE: dict = {"running": None, "paused": False, "loop": False, "next_run_at": None, "interval_s": None,
-               "idle_s": None}
+               "idle_s": None, "trace": None, "queued": None}
+_BACKGROUND: set = set()  # strong references to runs started from the dashboard
+
+
+def _keep_run(tr: dict) -> None:
+    """Keep the last few dashboard-started traces by run_id, so the page that started a run can
+    still show it after the background loop has moved on to its next step."""
+    if not tr.get("run_id"):
+        return
+    runs = _LIVE.setdefault("runs", {})
+    runs[tr["run_id"]] = tr
+    for k in list(runs)[:-5]:
+        runs.pop(k, None)
+
+
+def start_run(case_ids: Optional[list[str]] = None, focus: Optional[str] = None, explore: bool = False,
+              discover_problem: Optional[str] = None, repo: Optional[str] = None) -> dict:
+    """Start one run in the background and return at once; the dashboard follows it via live().
+
+    A step waits for any step already running (same lock as the loop). ``discover_problem`` runs
+    cross-domain discovery for the case instead of an autopilot step (it takes 1-2 minutes)."""
+    if _LIVE.get("queued"):
+        return {"started": False, "reason": "a run started from the dashboard is already waiting or running"}
+    label = "discovery" if discover_problem else ("surprise" if explore else "step")
+    run_id = f"run_{int(time.time() * 1000)}"
+    _LIVE["queued"] = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "kind": label, "run_id": run_id}
+
+    async def _go():
+        try:
+            if discover_problem:
+                await _discover_traced(discover_problem, (case_ids or [None])[0], repo, run_id)
+            else:
+                await step(case_ids=case_ids, focus=focus, explore=explore, run_id=run_id)
+        except Exception as exc:  # the trace already says what failed
+            logger.warning("dashboard run failed: %s", exc)
+        finally:
+            _LIVE["queued"] = None
+
+    task = asyncio.get_running_loop().create_task(_go())
+    _BACKGROUND.add(task)
+    task.add_done_callback(_BACKGROUND.discard)
+    return {"started": True, "kind": label, "run_id": run_id}
+
+
+async def _discover_traced(problem: str, case_id: Optional[str], repo: Optional[str],
+                           run_id: Optional[str] = None) -> dict:
+    from case_engine import run_trace
+    from case_engine.discovery import discover
+    tr, token = run_trace.begin("discovery")
+    tr["run_id"] = run_id
+    _keep_run(tr)
+    _LIVE["trace"] = tr
+    _LIVE["running"] = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "case": case_id,
+                        "title": repo or case_id or "", "mechanism": "discover",
+                        "why": "you asked for ideas from other fields"}
+    try:
+        run_trace.note(f"Restating the problem without jargon: “{problem[:120]}”")
+        out = await discover(problem, case_id=case_id, repo=repo)
+        cards = out.get("cards") or []
+        if out.get("error"):
+            run_trace.note(f"Discovery stopped: {out['error']}", kind="warn")
+        run_trace.note(f"Result: {len(cards)} mechanism {'card' if len(cards) == 1 else 'cards'}"
+                       + (f" from {', '.join(sorted({c.get('field', '?') for c in cards})[:4])}" if cards else ""),
+                       kind="result")
+        tr["outcome"] = {"status": "ran", "mechanism": "discover", "cards": len(cards), "case": case_id,
+                         "error": out.get("error")}
+        return out
+    finally:
+        _LIVE["running"] = None
+        run_trace.end(token, tr)
 
 
 def set_paused(paused: bool) -> dict:
@@ -821,7 +964,12 @@ def set_paused(paused: bool) -> dict:
 
 
 def live() -> dict:
-    return dict(_LIVE)
+    out = dict(_LIVE)
+    tr = out.get("trace")
+    if tr:  # a copy, so a reader never sees the list change mid-serialisation
+        out["trace"] = {**tr, "steps": list(tr.get("steps", []))}
+    out["runs"] = {k: {**v, "steps": list(v.get("steps", []))} for k, v in (_LIVE.get("runs") or {}).items()}
+    return out
 
 
 def status() -> dict:

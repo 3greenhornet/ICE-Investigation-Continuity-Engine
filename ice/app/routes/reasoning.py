@@ -251,14 +251,14 @@ async def llm_usage_route(case_id: str):
 
 
 @router.get("/mechanisms")
-async def mechanisms_route(decision: Optional[str] = None):
+async def mechanisms_route(decision: Optional[str] = None, case_id: Optional[str] = None):
     from case_engine.mechanism_lab import list_mechanisms, seed_mechanism_lab
 
     try:
         await seed_mechanism_lab()
     except Exception:
         pass
-    return await list_mechanisms(decision=decision)
+    return await list_mechanisms(decision=decision, case_id=case_id)
 
 
 @router.get("/evidence/{evidence_id}/credibility")

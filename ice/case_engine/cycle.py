@@ -46,6 +46,12 @@ from case_engine.next_best_action import select_next_best_action
 logger = logging.getLogger(__name__)
 
 
+def _trace(text: str) -> None:
+    """One line in the dashboard's live run log (a no-op outside an autopilot run)."""
+    from case_engine.run_trace import note
+    note(text)
+
+
 async def run_investigation_cycle(
     case_id: str,
     enable_next_best_action: bool = True,
@@ -148,6 +154,7 @@ async def run_investigation_cycle(
             pass
 
     # 2 — recompute all hypotheses.
+    _trace("Re-scored every explanation against the evidence")
     for h in await list_hypotheses_for_case(case_id):
         try:
             await recompute_hypothesis_confidence(h.hypothesis_id, cause_event_id="investigate")
@@ -203,6 +210,7 @@ async def run_investigation_cycle(
             workspace_result = {"error": str(exc)}
 
     # 3 — falsification loop (optional).
+    _trace("Looked for evidence that could disprove the leading explanation")
     new_actions: list = []
     if enable_falsification:
         try:
@@ -222,6 +230,7 @@ async def run_investigation_cycle(
             logger.warning("Falsification loop failed: %s", exc)
 
     # 4 — generate candidate actions (optional).
+    _trace("Proposed next steps")
     if enable_next_best_action:
         try:
             new_actions.extend(await generate_actions(case_id))
@@ -229,6 +238,7 @@ async def run_investigation_cycle(
             logger.warning("Action generation failed: %s", exc)
 
     # 5 — decide.
+    _trace("Decided: act, investigate further, or wait")
     decision = await decide(case_id)
 
     # 6 — gather hypothesis changes (only changed ones).
@@ -279,6 +289,7 @@ async def run_investigation_cycle(
             pass
 
     # 10 — next best action.
+    _trace("Picked the most useful next step")
     nba = await select_next_best_action(case_id)
     recommended: dict | None = None
     if nba is not None:

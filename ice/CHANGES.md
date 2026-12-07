@@ -10,6 +10,23 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Live run log, dashboard-started runs, runtime autonomy, per-case mechanism cards (2026-12-07, Claude)
+
+- `case_engine/run_trace.py` (new): a ContextVar-scoped, best-effort log of one run. Fed by the
+  autopilot (cases looked at, choice and why, alternatives, result, what it learned), by
+  `RepoIntelClient` (each mechanism called during a run, described in plain words, via
+  `instrument_repointel`), by `record_llm_call` (each model call), by discovery's phases and by the
+  investigation cycle's stages. Outside a run every hook is a no-op. Nothing is persisted.
+- `autopilot.start_run()` + `POST /api/v1/autopilot/run`: start a step (optionally `explore`, a
+  random pick among the five best) or a discovery in the background; `live()` exposes the current
+  trace and the last five dashboard runs by `run_id`.
+- `POST /api/v1/autonomy`: set the autonomy dial for this process (`set_autonomy_level`, existed).
+- `GET /mechanisms?case_id=`: only the cards discovery stored as that case's evidence
+  (`evidence.metadata.mechanism_id`). No schema change, no new event type.
+- Tests: `tests/unit/test_autopilot_live.py` (trace scoping, RepoIntel instrumentation, wording).
+
+---
+
 ## Autopilot visible and pausable; torch thread cap (2026-12-07, Claude)
 
 - `case_engine/autopilot.py`: `live()` reports what runs now (case, mechanism, why), whether the loop

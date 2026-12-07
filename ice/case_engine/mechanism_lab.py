@@ -466,15 +466,21 @@ async def seed_mechanism_lab() -> int:
     return inserted
 
 
-async def list_mechanisms(decision: Optional[str] = None) -> list[dict]:
-    """List catalogue entries (optionally by decision: reuse/adapt/reject/defer/revisit)."""
+async def list_mechanisms(decision: Optional[str] = None, case_id: Optional[str] = None) -> list[dict]:
+    """List catalogue entries (optionally by decision: reuse/adapt/reject/defer/revisit).
+
+    With ``case_id``, only the cards discovery stored as that case's evidence (the catalogue itself
+    is global; the link is the ``mechanism_id`` in the evidence metadata)."""
     pool = await get_pool()
     if pool is None:
         raise DatabaseUnavailableError("no DB pool")
-    if decision:
-        rows = await _fetch(pool, decision)
-    else:
-        rows = await _fetch(pool, None)
+    rows = await _fetch(pool, decision or None)
+    if case_id:
+        async with pool.acquire() as conn:
+            ids = {r["mid"] for r in await conn.fetch(
+                "SELECT DISTINCT metadata->>'mechanism_id' AS mid FROM evidence "
+                "WHERE case_id = $1::text AND metadata ? 'mechanism_id'", case_id)}
+        rows = [r for r in rows if r["mechanism_id"] in ids]
     return rows
 
 

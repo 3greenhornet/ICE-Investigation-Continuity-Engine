@@ -886,8 +886,20 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
     if not problem:
         return {"error": "empty problem"}
 
+    from case_engine.run_trace import note as _note
+    _phase = {"abstract": "Restated the problem in neutral terms",
+              "fields": "Listed fields that might solve the same kind of problem (OpenAlex census + language model)",
+              "select": "Picked diverse fields, away from the home field",
+              "sources": "Collected papers from those fields",
+              "fingerprint": "Ranked papers by what they compute, not the words they use",
+              "cards": "Wrote mechanism cards that cite their sources",
+              "verify": "Checked GitHub for implementations and RepoIntel for code that already does it",
+              "persist": "Saved the cards to the catalogue and as case evidence"}
+
     def lap(name: str) -> None:
         timings[name] = round(time.monotonic() - t0 - sum(timings.values()), 2)
+        if name in _phase:
+            _note(f"{_phase[name]} ({timings[name]:.0f} s)")
 
     abstract = await abstract_problem(problem, case_id)
     lap("abstract")

@@ -255,6 +255,13 @@ async def record_llm_call(
     usage: Optional[dict] = None,
 ) -> None:
     """Best-effort ledger write for one LLM operation (never raises)."""
+    try:  # live run log for the dashboard; a no-op outside an autopilot run
+        from case_engine.run_trace import note
+        note(f"Asked a language model to {operation.replace('_', ' ')}"
+             f"{'' if success else ' (failed, trying the next model)'} · {model.split('/')[-1]}",
+             kind="llm", ms=int(latency_ms))
+    except Exception:
+        pass
     if not _LEDGER_ENABLED:
         return
     try:

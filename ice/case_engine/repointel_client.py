@@ -1387,3 +1387,10 @@ class RepoIntelClient:
             return prs
         finally:
             conn.close()
+
+
+# Live run log (dashboard "Watch ICE work"): each RepoIntel mechanism ICE calls during an autopilot
+# run is described there in plain words. A no-op outside a run.
+from case_engine.run_trace import instrument_repointel as _instrument  # noqa: E402
+
+_instrument(RepoIntelClient)
