@@ -25,7 +25,8 @@ from app.errors import register_exception_handlers
 from app.routes import autopilot as autopilot_routes
 from app.routes import (
     actions, cases, claims, contradictions, decisions, discovery, evidence, gaps,
-    goals, guide, health, hypotheses, investigation, reasoning, repointel, replay,
+    goals, guide, health, hypotheses, investigation, questions, reasoning, repointel,
+    replay,
 )
 from db.connection import close_db, init_db
 
@@ -102,6 +103,7 @@ app.include_router(reasoning.router, prefix=PREFIX, tags=["reasoning"])
 # Model (goals, clarity, provenance, maturity, reconciliation, intent
 # profile) + STORM-lite research mode.
 app.include_router(goals.router, prefix=PREFIX, tags=["goals"])
+app.include_router(questions.router, prefix=PREFIX, tags=["questions"])
 # Cross-domain mechanism discovery (abstract -> diverse fields -> cited cards).
 app.include_router(discovery.router, prefix=PREFIX, tags=["discovery"])
 # RepoIntel domain integration: selective AST, call graph, and maturity checks
