@@ -43,6 +43,24 @@ _local_model = None
 _local_lock = None
 
 
+def _cap_torch_threads() -> None:
+    """Keep the local embedder from taking every core (ICE_TORCH_THREADS, default 2; 0 = no cap).
+
+    Torch defaults to one intra-op thread per core. On an 8-core laptop that saturated the CPU while
+    the autopilot embedded text, and the API's /health took up to 10 s (2026-12-07).
+    """
+    n = int(os.getenv("ICE_TORCH_THREADS", "2") or 0)
+    if n <= 0:
+        return
+    try:
+        import torch
+
+        if torch.get_num_threads() > n:
+            torch.set_num_threads(n)
+    except Exception as exc:  # torch missing or already in a parallel region: run uncapped
+        logger.debug("torch thread cap skipped: %s", exc)
+
+
 def _get_local_model():
     global _local_model, _local_lock
     import threading
@@ -52,6 +70,8 @@ def _get_local_model():
     with _local_lock:
         if _local_model is None:
             from sentence_transformers import SentenceTransformer
+
+            _cap_torch_threads()
 
             _local_model = SentenceTransformer(LOCAL_EMBEDDING_MODEL, device="cpu")
             dim = (getattr(_local_model, "get_embedding_dimension", None)
