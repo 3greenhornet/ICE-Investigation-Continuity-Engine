@@ -259,18 +259,34 @@ async def run_self_examination(
         return {"status": "disabled", "case_id": case_id}
 
     chosen = select_probe_angle(explicit=angle)
+    recalled_known: list[dict[str, Any]] = []
+    try:
+        from case_engine.knowledge import recall_for_need
+
+        recalled_known = await recall_for_need(
+            f"self_exam {chosen} {repo or ''}",
+            case_id=case_id,
+            limit=3,
+        )
+    except Exception:
+        pass
+
     verdict = await _check_external_referee(case_id, chosen, repo=repo)
     _update_bandit(chosen, bool(verdict.get("confirmed")))
 
-    # Formulate the grounded doubt (avoiding verbatim repeats from outcome ledger).
-    recent_doubts: list[str] = []
+    # Formulate the grounded doubt (avoiding verbatim repeats from outcome ledger + recalled cards).
+    recent_doubts: list[str] = [
+        str(c.get("title") or c.get("content") or "")[:140]
+        for c in recalled_known
+        if c.get("title") or c.get("content")
+    ]
     try:
         from case_engine.outcome_ledger import read_outcomes_pg
 
-        recent_doubts = [
+        recent_doubts.extend([
             str((r.get("metadata") or {}).get("doubt") or "")
             for r in await read_outcomes_pg(mechanism="self_exam", case_id=case_id, limit=10)
-        ]
+        ])
     except Exception:
         pass
     doubt = build_probe_doubt(

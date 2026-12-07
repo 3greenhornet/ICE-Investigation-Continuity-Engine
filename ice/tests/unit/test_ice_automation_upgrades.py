@@ -192,3 +192,34 @@ async def test_commonsense_probe_skips_already_handled_and_trims_cleanly():
     assert res["count"] == 0
     assert res["skipped_already_handled"] == 1
     assert created == []
+
+
+def test_autopilot_skips_dead_zero_reward_mechanism():
+    from case_engine import autopilot as ap
+
+    snap = ap.Snapshot(
+        case_id="c1", title="RepoIntel: ICE-improved", case_type="research", status="open",
+        repo="ICE-improved", evidence=3, evidence_unextracted=0,
+        claims=5, claims_after_cursor=0, hypotheses=1, contradictions_active=1, gaps_open=0,
+        predictions_open=0, actions_approved=0, goals=4, goals_vague=0,
+        goals_unchecked_24h=0, maturity_sum=0, causal_edges=0,
+        event_seq=10, last_event_at=datetime.now(timezone.utc),
+    )
+    dead_state = {"cases": {"c1": {}}, "stats": {"diagnose|research": [1.0, 33.0]}}
+    cands = ap._candidates([snap], dead_state, autonomy=3, llm_left=50)
+    assert all(c["ks"].name != "diagnose" for c in cands)
+    focused = ap._candidates([snap], dead_state, autonomy=3, llm_left=50, focus="diagnose")
+    assert any(c["ks"].name == "diagnose" for c in focused)
+
+
+@pytest.mark.asyncio
+async def test_self_exam_recalls_knowledge_cards_before_doubt():
+    from case_engine import self_exam as se
+
+    with patch("case_engine.knowledge.recall_for_need", new=AsyncMock(return_value=[{"title": "prior card"}])) as rec_mock, \
+         patch.object(se, "_check_external_referee", new=AsyncMock(return_value={"confirmed": False, "referee": "ok"})), \
+         patch.object(se, "_update_bandit"):
+        out = await se.run_self_examination("case_1", repo="ICE-improved", angle="code_reality")
+
+    assert out["status"] == "checked_clean"
+    rec_mock.assert_awaited_once()

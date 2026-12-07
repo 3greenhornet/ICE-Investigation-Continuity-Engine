@@ -681,6 +681,11 @@ def _candidates(
                 continue
             if not focus and mem.get("asleep", {}).get(ks.name, -1) >= s.event_seq:
                 continue
+            key_chk = f"{ks.name}|{s.case_type}"
+            a_chk, b_chk = state.get("stats", {}).get(key_chk, [1.0, 1.0])
+            runs_chk = (a_chk + b_chk) - 2.0
+            if not focus and runs_chk >= 20 and (a_chk / (a_chk + b_chk)) <= 0.05:
+                continue
             why = ks.trigger(s, mem)
             if not why:
                 continue

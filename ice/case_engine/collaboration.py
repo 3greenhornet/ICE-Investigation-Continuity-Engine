@@ -401,6 +401,22 @@ async def consult_repointel_for_need(
             state_changes["gap_id"] = gp.gap_id
 
     try:
+        from case_engine.knowledge import record_card
+
+        if interp.get("verdict") != "insufficient_code_evidence" and interp.get("insight"):
+            await record_card(
+                kind="insight",
+                title=f"RepoIntel consult ({interp['verdict']})",
+                content=interp["insight"],
+                topic=str(need.get("statement") or need.get("need_type") or "")[:120],
+                source="repointel:consult",
+                home_store={"claim_id": claim.claim_id, "evidence_id": ev.evidence_id, "repo_id": str(rid or "")},
+                case_id=case_id,
+            )
+    except Exception:
+        pass
+
+    try:
         from case_engine.outcome_ledger import record_outcome_pg
 
         await record_outcome_pg(
@@ -990,6 +1006,20 @@ async def commonsense_workflow_probe(
                 rationale=rat,
                 metadata={"source": "commonsense_probe"},
             )
+            if "[verified in " in rat:
+                try:
+                    from case_engine.knowledge import record_card
+                    await record_card(
+                        kind="insight",
+                        title=f"Commonsense workflow gap: {q[:80]}",
+                        content=f"{q} — {rat}",
+                        topic=str(repo or case_id)[:120],
+                        source="commonsense_probe",
+                        home_store={"goal_id": g["goal_id"]},
+                        case_id=case_id,
+                    )
+                except Exception:
+                    pass
             created.append(g)
             # §5.4 priority 3 — generating is not asking: every surfaced
             # question also enters the case's delivery queue with its
