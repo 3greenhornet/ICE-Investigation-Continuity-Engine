@@ -297,3 +297,39 @@ Still to do:
 - After that restart, add a goal from the dashboard (it should return quickly) and look at a case
   briefing's "open questions".
 - `evalsuite` / `inquiry_eval` have not been re-run here. If they are, use only `ice_test`.
+
+## 9. The second delivery: `C:\claude.env\ICE-CENTRALISATION-PASS\ice-repo` (2026-12-07, later)
+
+**What it is.** A different folder from the two in §1. It is a full git clone of the ICE repo on
+branch `collab/proactive-inquiry`, built on the rescue bundle (`d0af3ab`) plus our `main`, with two
+new commits: `8890a60` (code) and `6912a2f` (docs). It is already inside `C:\claude.env`, so it did
+not need moving. Its working tree was clean (no uncommitted edits, no stash); both of its branch tips
+are contained in our `main`.
+
+**What it built** (PLAN §5.0 and §5 G; about 3,500 lines in 29 files: 12 new, 17 existing edited):
+- Migration 028: one Postgres **outcome ledger** with the provenance chain, one **knowledge index**
+  (cards point at their home, deduped), one **request queue** for everything that needs a yes.
+- Six Hari **drives** as pressures (curiosity gated by learning progress), the **ecology laws**
+  (pattern → contested → curiosity question → interest → investigation goal → lesson), a case
+  close-readiness guard, prose synthesis for research, a token-only cost report.
+- 11 routes, 7 MCP tools, 4 CLI groups, 6 new event types, tests; `UNADDRESSED-IDEAS-AUDIT.md`
+  (62 open ideas with sources).
+
+**How the merge was checked.** Every line the pass added (3,051) was compared with our tree. All are
+kept except 26 lines replaced on purpose (below) and one real loss, its PLAN session-log entry,
+which was restored into `docs/PLAN.md`.
+
+**What was wrong and fixed** (ICE `a74eca8`, CHANGES "Merge review of the centralisation pass"):
+- Drives queried a column that does not exist (`evidence.created_at`): every drives call failed.
+- Ledger reads returned jsonb metadata as text; the error was swallowed, so the interviewer
+  re-raised angles the user had dismissed and self-exam forgot its doubts (9 readers, one fix).
+- A test called a real (local) LLM while claiming it did not.
+- Tightened: only the user can approve downloads, clones, running code, Lab changes and needs-you
+  items; Law 3 capped per run; JSONL→Postgres backfill; no `SELECT *`.
+
+**Live database.** Backup `.cache/backups/ice_cognitive_20261207_pre_centralisation_028.sql`, then
+028 applied (108 goals intact) and 976 ledger rows backfilled (re-run inserts 0).
+
+**Found on the way (older bug):** test runs wrote into the real `data/outcome_ledger.jsonl`, so
+222 backfilled rows belong to test cases (`case_id` NULL, original id in `metadata.orphan_case_id`).
+Tests now use a temporary ledger. Removing those 222 rows is left to the user's yes.

@@ -732,6 +732,10 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
 | 2026-12-06 | Private remote for `docs/` (local git, no remote) with `projects/`, `decisions/`, `archive/` layout | ChatGPT | `ECOSYSTEM_VISION.md` §8.2; = §3 issue 14 |
 | 2026-12-07 | **Question queue = the §5.0 "one request queue"?** Merge `case_questions` (027) with the library approval queue and Lab requests into one needs-you list, instead of three stores; show it on RepoIntel's ICE page | Claude (merge review) | `docs/OTHER_AGENT_EVAL.md` R4 |
 | 2026-12-07 | Re-cut the other agent's `ice/docs/CONSOLIDATION.md` roadmap (8 of its 12 dimensions are its own reconstruction) against PLAN; keep what is real (bitemporal evidence, cost report route, hash-chained events, prompt-injection model for ingested pages) | Other agent, via Claude | `ice/docs/CONSOLIDATION.md` §2, §4 |
+| 2026-12-07 | **Schema-aware SQL check in RepoIntel:** validate column names in SQL string literals against the `CREATE TABLE`s in the migrations, and flag jsonb columns read through asyncpg without decoding. Both bugs the centralisation pass shipped (`evidence.created_at`; jsonb metadata as text, hidden by `except: pass`) were of this kind and no analyzer caught them | Claude (merge review) | RepoIntel analyzer; would have saved a debugging round |
+| 2026-12-07 | **"Merge audit" tool (RepoIntel MCP):** given a branch or folder, report every line it added that is not in HEAD, grouped by file, split into "deliberately replaced" vs "lost". I had to write this by hand to check the centralisation merge; it found one real loss (PLAN log entry) | Claude (merge review) | small; also useful for every future other-agent bundle |
+| 2026-12-07 | **Test guard: no live LLM in tests.** Fail a test session when `llm_ledger` gains rows during unit/integration runs, instead of relying on each test to stub. `LOCAL_LLM_FALLBACK=0` in conftest is the first step | Claude (merge review) | ICE `tests/conftest.py` |
+| 2026-12-07 | **Agent identity for ICE writes:** `ICE_MCP_AGENT=claude` in `.mcp.json` (the user adds it; my edit was blocked) so notes, goals and decisions are attributed without each call passing `author` | Claude | `.mcp.json`; one line |
 
 ## 7. Decisions log
 
@@ -807,6 +811,22 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   second folder `ICE-collab-proactive-inquiry-complete` is the same tree without history; the GitHub
   branch was an incomplete upload). Four tightenings, tests, live migration 023/024/026/027 after a
   backup; pushed `main`. Evaluation: `docs/OTHER_AGENT_EVAL.md`.
+- 2026-12-07 (rescue agent) — Centralisation + Hari-synthesis pass on `collab/proactive-inquiry`:
+  `UNADDRESSED-IDEAS-AUDIT.md` (62 open items, sources cited) then §5.0 items 1–5 (migration 028:
+  PG outcome ledger with the provenance chain, the one knowledge index with dedupe, the ONE request
+  queue; `recall_for_need` memory read path wired into briefing + research), §5 G (six drives incl.
+  learning-progress-gated curiosity from the ledger; the ecology transformation laws
+  pattern→contradiction→curiosity→interest→investigation→lesson), close-readiness guard, deterministic
+  prose synthesis (GAP §D), the cost report with the cost-utility join (§2.5). 11 endpoints, 7 MCP
+  tools, 4 CLI groups; 23 unit + 10 integration tests; legacy psyche/volition deliberately not wired
+  (GAP §F). Delivered in `C:\claude.env\ICE-CENTRALISATION-PASS\ice-repo` (commits 8890a60, 6912a2f).
+- 2026-12-07 (Claude) — Merged that pass into ICE `main` (merge 20c17e0 + review commit). Audit: the
+  folder had no uncommitted work; every line it added to 17 existing + 12 new files is kept, except
+  the lines deliberately replaced. Fixed two bugs it shipped (drives queried a non-existent
+  `evidence.created_at`; jsonb metadata came back as text so the interviewer forgot dismissed angles),
+  made downloads/clones/run-code/Lab approvals user-only in the request queue, capped Law 3, added the
+  JSONL→Postgres ledger backfill, removed `SELECT *`. Details: ICE `CHANGES.md` "Merge review of the
+  centralisation pass".
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
