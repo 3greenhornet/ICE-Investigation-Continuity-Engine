@@ -2066,3 +2066,50 @@ async def critique_goal(
         "risk_node": risk_node,
         "alternative_node": alt_node,
     }
+
+
+async def archive_stale_proposals(
+    case_id: str,
+    max_active: int = 8,
+    max_age_days: int = 7,
+) -> dict:
+    """Archive untouched old `ice_proposal` goals as `superseded` (never deleted).
+
+    Keeps the top `max_active` proposals ranked by (priority ascending, updated_at descending),
+    and marks any excess proposals older than `max_age_days` as `superseded` so insights stay
+    in DB history without drowning briefings.
+    """
+    from datetime import timedelta
+
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("no DB pool")
+
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=max(1, int(max_age_days)))
+    proposals = [
+        g for g in await list_goals(case_id, include_superseded=False)
+        if g.get("origin") == "ice_proposal" and g.get("status") in ("active", "exploring")
+    ]
+    proposals.sort(
+        key=lambda g: (
+            int(g.get("priority") or 3),
+            -(g["updated_at"].timestamp() if hasattr(g.get("updated_at"), "timestamp") else 0.0),
+        )
+    )
+    archived_ids: list[str] = []
+    for g in proposals[max(0, int(max_active)):]:
+        upd = g.get("updated_at")
+        if isinstance(upd, str):
+            try:
+                upd = datetime.fromisoformat(upd)
+            except ValueError:
+                upd = None
+        if upd is not None and upd < cutoff:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    "UPDATE project_goals SET status = 'superseded', updated_at = $1 WHERE goal_id = $2",
+                    now, g["goal_id"],
+                )
+            archived_ids.append(g["goal_id"])
+    return {"case_id": case_id, "kept": min(len(proposals), max_active), "archived": archived_ids}

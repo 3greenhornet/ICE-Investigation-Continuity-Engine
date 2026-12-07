@@ -223,3 +223,32 @@ async def test_self_exam_recalls_knowledge_cards_before_doubt():
 
     assert out["status"] == "checked_clean"
     rec_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_archive_stale_proposals_preserves_top_and_supersedes_old_excess():
+    from datetime import timedelta
+    from case_engine import goals as goals_mod
+
+    now = datetime.now(timezone.utc)
+    old_ts = now - timedelta(days=10)
+    props = [
+        {"goal_id": "g_top", "origin": "ice_proposal", "status": "active", "priority": 1, "updated_at": old_ts},
+        {"goal_id": "g_old_excess", "origin": "ice_proposal", "status": "active", "priority": 4, "updated_at": old_ts},
+    ]
+
+    conn = AsyncMock()
+    conn.execute = AsyncMock()
+    acq = MagicMock()
+    acq.__aenter__ = AsyncMock(return_value=conn)
+    acq.__aexit__ = AsyncMock(return_value=None)
+    pool = MagicMock()
+    pool.acquire.return_value = acq
+
+    with patch.object(goals_mod, "get_pool", new=AsyncMock(return_value=pool)), \
+         patch.object(goals_mod, "list_goals", new=AsyncMock(return_value=props)):
+        res = await goals_mod.archive_stale_proposals("case_1", max_active=1, max_age_days=7)
+
+    assert res["kept"] == 1
+    assert res["archived"] == ["g_old_excess"]
+    conn.execute.assert_awaited_once()

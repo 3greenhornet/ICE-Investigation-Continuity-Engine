@@ -457,7 +457,7 @@ async def record_agent_note(
 ) -> dict[str, Any]:
     """Record a decision, dead end, or help request into ICE so future sessions see it."""
     from case_engine.claim import create_claim
-    from case_engine.evidence import _create_source, ingest_evidence
+    from case_engine.evidence import _get_or_create_source, ingest_evidence
     from case_engine.information_gap import create_gap
 
     norm_kind = (kind or "").strip().lower()
@@ -471,11 +471,11 @@ async def record_agent_note(
     rat_part = f" | rationale: {rationale.strip()}" if rationale and rationale.strip() else ""
     content = f"[agent_{norm_kind} | {author}] {text}{rat_part}{files_part}"
 
-    src = await _create_source(
+    src = await _get_or_create_source(
         case_id,
         "HUMAN",
         f"agent://{author}/{norm_kind}",
-        metadata={"origin": "agent_note", "kind": norm_kind, "author": author},
+        metadata={"origin": "agent_note", "kind": norm_kind, "author": author, "external_ref": f"agent:{author}:{norm_kind}"},
     )
     ev = await ingest_evidence(
         case_id=case_id,
@@ -483,6 +483,7 @@ async def record_agent_note(
         source_id=src.source_id,
         evidence_type="OBSERVATION",
         metadata={"origin": "agent_note", "kind": norm_kind, "author": author, "files": related_files or []},
+        coalesce=True,
     )
     cl = await create_claim(
         case_id=case_id,

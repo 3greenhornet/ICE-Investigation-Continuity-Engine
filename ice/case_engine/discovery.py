@@ -886,6 +886,14 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
     if not problem:
         return {"error": "empty problem"}
 
+    recalled_known: list[dict] = []
+    try:
+        from case_engine.knowledge import recall_for_need
+
+        recalled_known = await recall_for_need(problem, case_id=case_id, limit=3)
+    except Exception:
+        pass
+
     from case_engine.run_trace import note as _note
     _phase = {"abstract": "Restated the problem in neutral terms",
               "fields": "Listed fields that might solve the same kind of problem (OpenAlex census + language model)",
