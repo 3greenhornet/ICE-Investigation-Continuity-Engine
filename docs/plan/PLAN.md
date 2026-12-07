@@ -4,6 +4,8 @@
 > and `MASTER_DIRECTIVE.md` (research directive). `ECOSYSTEM_VISION.md` holds the long-range
 > design ideas from the 2026-12-06 discussion (RepoIntel → ICE → dogfooding → HARI, ICE as its own
 > development environment, common sense, situated reasoning, Project Atlas); §6 rows point into it.
+> `UI_REDESIGN_PLAN.md` (2026-12-07) is the plan for one RepoIntel + ICE workbench UI: awaiting the
+> user's review (its §13), nothing built yet.
 > This file holds what we are trying to build, why,
 > what is true right now, the **one** thing being worked on, and every idea so it is not lost.
 >
@@ -769,6 +771,10 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   392 passed / 3 skipped, new test checked to fail when the fix is undone). Added
   `Start-IntelIce.bat` / `Stop-IntelIce.bat`. A unified "gears" view (autopilot activity on the
   dashboard's ICE page) is not built yet: proposed next.
+- 2026-12-07 (Claude) — Wrote `UI_REDESIGN_PLAN.md` (plan only; research, fonts assessed, newcomer
+  audience, self-drawing Map, ICE workbench, Activity, demo storyboard, phases P0–P5). Found the
+  dashboard's "ICE offline" is really ICE saturated (machine at 100 % CPU, `/health` up to 10 s,
+  RepoIntel's 8 s timeout opens the breaker) and that the ICE page never re-polls. Waiting on §13.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
