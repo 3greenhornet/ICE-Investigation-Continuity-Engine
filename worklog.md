@@ -1,4 +1,24 @@
 
+## 2026-12-07 — proactive-inquiry pass (GitHub-based collaborator)
+
+Implemented the ECOSYSTEM_VISION §5.3 verified gaps + §5.4 priorities 1-3
+(the active focus's dogfooding fixes): migration 024 (agent goal
+provenance: creator/info_source/user_accepted_at + agent_proposal origin,
+machine proposals born exploring, user decision the only activation),
+create_goal as the single enforced critique boundary (origin- and
+kind-specific policy), migration 025 + case_engine/questions.py (the
+question delivery & response protocol with end-to-end attribution, §5.5's
+question record verbatim, outcomes to the shared ledger), the briefing's
+open_questions section, and proactive_inquiry_probe (the pre-repo
+interviewer). 5 REST routes, 6 MCP tools, questions CLI group, 3 new
+event types. benchmark/inquiry_eval.py: seeded random universes
+(tuning/held-out split), silence controls, §5.5 metrics, break-it-on-purpose
+mutation mode, baseline arm. Measured: gated 30/30 detection vs baseline
+0/30 with 16 active leaks; 5/5 mutations caught; unit 394+7 skipped,
+integration 147 green on real Postgres 16 + pgvector. Full report:
+PROACTIVE-INQUIRY-REPORT.md. Also fixed 5 machine-local test dependencies
+and a conftest Docker-skip. Branch collab/proactive-inquiry.
+
 ## 2026-11-17 — goal system + research mode (closing the two deferred streams)
 
 User called out that pass 1 deferred two of the document's central
