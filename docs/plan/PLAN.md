@@ -6,7 +6,7 @@
 > development environment, common sense, situated reasoning, Project Atlas); §6 rows point into it.
 > `UI_REDESIGN_PLAN.md` (2026-12-07) is the plan for one RepoIntel + ICE workbench UI. Built the
 > same day (RepoIntel 1.10.0, dark by default): self-drawing Map, Home, Glossary, ICE Goals / Cases /
-> Case / Discovery, Activity, Connections, Ctrl+K. Not built yet: Tour page, demo mode, priorities warm-up.
+> Case / Discovery, Activity, Connections, Ctrl+K. Second pass the same day: live ICE runs, autonomy dial, per-repo Discovery, map light trails, tour.
 > This file holds what we are trying to build, why,
 > what is true right now, the **one** thing being worked on, and every idea so it is not lost.
 >
@@ -782,6 +782,12 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   torch thread cap. Priorities fixed (≈14 min → 91 s cold, 0.5 s cached). Verified with Playwright
   screenshots (dark + light), no console errors. Next: Tour page, warm priorities in the background,
   demo mode for the LinkedIn video, the 15 remaining sync RepoIntelClient calls in ICE.
+- 2026-12-07 (Claude) — Second UI pass (RepoIntel 1.11.0, ICE "Live run log"): watch ICE work live
+  (run_id-followed step log incl. RepoIntel mechanisms), autonomy dial, Discovery per repo, map light
+  trails + decluttering, Priorities non-blocking, Next links, tour, "?" help, plain-language rewrite.
+  Found: the autopilot uses up the daily LLM budget, so later runs only show model-free mechanisms.
+  Then a full wording pass on every page, plus FIX-UI-RISK (smell scores no longer swamp the Risk
+  ranking). Commits: RepoIntel 3559447 (local, not pushed), ICE 7a79f05.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
