@@ -10,6 +10,38 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Event loop kept responsive under the autopilot (2026-12-07, Claude)
+
+**Problem (measured live, `PYTHONASYNCIODEBUG=1`, 35 liveness probes):** `GET /api/v1/health`
+(returns a constant) averaged 16 s, peaked at 91 s and failed 3 times; single loop steps held the
+loop for up to 205 s. Everything that checks ICE (launcher, doctor, RepoIntel's `IceClient`
+breaker, MCP over HTTP) saw it as down. Causes: synchronous local-model and SQLite work called
+directly from async code:
+- the semantic SEARCH router (`search_scope` → `router.route` → `embed_local_sync`), which on a
+  fresh process also waits on `_get_local_model`'s lock while the warm-up thread loads the model;
+- `RepoIntelClient.check_goal_code_maturity` in `sync_maturity_from_code` (RepoIntel's self-audit
+  calls `POST /goals/{id}/maturity/sync` for every goal), in `consult_repointel_for_need` and in the
+  MCP tool `ice_verify_code_maturity`;
+- `consult_repointel_for_need`'s `search_code` / `get_findings` reads;
+- `discovery._discover`'s `rank_works` (embeds every candidate work).
+
+**Fix:** these run via `asyncio.to_thread`. `default_executor_for(action, scope=None)` takes a
+precomputed scope; `execute_action` computes it with `_search_scope_off_loop` (executors are still
+constructed on the loop). `router.record` also runs in a thread. RepoIntelClient opens a SQLite
+connection per call, so worker threads are safe. No behaviour, event or schema change.
+
+**Test:** `tests/unit/test_event_loop_offload.py` (a router that blocks 0.5 s must not stall a
+20 ms ticker; precomputed scope is used without routing). Checked that it fails when the offload
+is undone.
+
+**Not done (follow-up):** about 15 other async call sites still call `RepoIntelClient` synchronously
+(`action.py` 1476/1711/1797, `autopilot.py` 396, `case.py` 469, `goals.py` 1109/1212/1529,
+`orchestrator.py`, `self_exam.py`, `discovery.py` 770, `code_understanding.py`). They were not in
+the measured stalls. Options: an async facade on `RepoIntelClient`, or run the autopilot in its own
+process (`scripts/autopilot_run.py` exists).
+
+---
+
 ## Review and repair of the 2026-12-03/04 loop work (2026-12-04, Claude)
 
 The 17 commits `4b365ff`…`aca3730` (7-link loop, outcome ledger, VOI consult gate, goal critique,

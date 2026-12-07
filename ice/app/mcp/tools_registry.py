@@ -255,7 +255,10 @@ async def ice_verify_code_maturity(
     from case_engine.repointel_client import RepoIntelClient
     client = RepoIntelClient()
     gid = goal_id or f"goal_{abs(hash(statement)) % 100000}"
-    assessment = client.check_goal_code_maturity(
+    import asyncio
+
+    assessment = await asyncio.to_thread(
+        client.check_goal_code_maturity,
         goal_id=gid,
         statement=statement,
         target_kind=kind,

@@ -42,6 +42,7 @@ Deps:       db.connection, case_engine (_emit_event), exceptions.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -487,7 +488,10 @@ async def sync_maturity_from_code(goal_id: str, repo: Optional[str] = None) -> d
     prev_metrics = await _previous_goal_metrics(prev_progress)
 
     repo_id = client.resolve_repo_id()
-    a = client.check_goal_code_maturity(
+    # Synchronous SQLite + local-model semantic matching: keep it off the event loop
+    # (RepoIntel's self-audit calls this route for every goal; it froze ICE, 2026-12-07).
+    a = await asyncio.to_thread(
+        client.check_goal_code_maturity,
         goal_id,
         goal["statement"],
         goal["kind"],

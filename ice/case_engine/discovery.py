@@ -939,7 +939,8 @@ async def _discover(problem: str, case_id: Optional[str], n_fields: int, ingest:
         problem_fp = await fingerprint_problem(problem, case_id)
         flat = [{**w, "field": g["field"]} for g in groups for w in g["works"]]
         fps = await fingerprint_works(flat, case_id)
-        ranked = rank_works(problem_fp, problem, flat, fps)  # original wording + stripped view
+        # rank_works embeds every candidate with the local model: keep it off the event loop.
+        ranked = await asyncio.to_thread(rank_works, problem_fp, problem, flat, fps)  # original wording + stripped view
         best: dict[str, float] = {}
         for g in groups:
             g["works"] = [r for r in ranked if r["field"] == g["field"]][:4]

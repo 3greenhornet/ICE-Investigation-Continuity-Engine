@@ -18,6 +18,7 @@ one _emit_event per mutation; UTC datetimes; asyncpg $1 style; explicit row
 mapping via _row_to_action.
 """
 
+import asyncio
 import logging
 import os
 import re
@@ -1855,7 +1856,7 @@ async def research_to_lab_proposal(
 _DEFAULT_EXECUTOR: ActionExecutor = NullExecutor()
 
 
-def default_executor_for(action: Action) -> ActionExecutor:
+def default_executor_for(action: Action, scope: Optional[str] = None) -> ActionExecutor:
     """Return the real executor for the action's type (P1 completion).
 
     Every action type now has a contract and an executor:
@@ -1872,6 +1873,10 @@ def default_executor_for(action: Action) -> ActionExecutor:
         ABSTAIN                -> AbstainExecutor (records the rationale)
         REVISIT_HYPOTHESIS     -> RevisitHypothesisExecutor (recompute + induction)
     NullExecutor remains injectable for closed-world benchmark runs.
+
+    ``scope`` is a precomputed ``search_scope()`` result. Async callers compute it with
+    ``asyncio.to_thread`` because the semantic router embeds text with a local model
+    (and may wait for it to load), which must not run on the event loop.
     """
     if action.action_type == "LAB_PROPOSE":
         return LabProposeExecutor()
@@ -1887,7 +1892,7 @@ def default_executor_for(action: Action) -> ActionExecutor:
         or "repo_id" in params
         or "symbol" in params
         or (action.action_type == "SEARCH" and target and not is_url
-            and search_scope(target, params) == "code")
+            and (scope if scope is not None else search_scope(target, params)) == "code")
     ):
         return RepoIntelExecutor()
 
@@ -1906,6 +1911,18 @@ def default_executor_for(action: Action) -> ActionExecutor:
     }
     cls = mapping.get(action.action_type)
     return cls() if cls else NullExecutor()
+
+
+async def _search_scope_off_loop(action: Action) -> Optional[str]:
+    """search_scope() for a natural-language SEARCH, computed in a worker thread.
+
+    Returns None when routing does not apply, so default_executor_for decides as before.
+    """
+    target = (action.target or "").strip()
+    if action.action_type != "SEARCH" or not target or target.startswith(("http://", "https://")):
+        return None
+    params = getattr(action, "result_payload", {}) or {}
+    return await asyncio.to_thread(search_scope, target, params)
 
 
 async def _run_action_executor(
@@ -1934,7 +1951,7 @@ async def _run_action_executor(
             from case_engine.router import get_router
 
             route = "code" if isinstance(executor, RepoIntelExecutor) else "web"
-            get_router().record(target, route)
+            await asyncio.to_thread(get_router().record, target, route)
         except Exception as exc:
             logger.debug("router feedback skipped: %s", exc)
     return result
@@ -1973,7 +1990,7 @@ async def execute_action(
     # Part 2 §4.2: when the caller passes no executor, dispatch on the
     # action type (every type now has a real executor).
     if executor is None:
-        executor = default_executor_for(action)
+        executor = default_executor_for(action, scope=await _search_scope_off_loop(action))
 
     pool = await get_pool()
     if pool is None:

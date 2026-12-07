@@ -9,6 +9,7 @@ Implements the vertical slice connecting ICE and RepoIntel:
 """
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import re
@@ -208,34 +209,41 @@ async def consult_repointel_for_need(
     if client is None:
         return {"status": "repointel_unavailable", "case_id": case_id, "need": need}
 
-    rid = client.resolve_repo_id()
-    freshness = _repo_freshness(client, rid)
     query = need["query"] or need["statement"]
-    hits = client.search_code(query, repo_id=rid, limit=5) or []
 
-    # Pull findings scoped to matched files FIRST so unrelated repo criticals do not skew every insight.
-    matched_files = [str(h.get("file_path") or h.get("path")) for h in hits if (h.get("file_path") or h.get("path"))]
-    findings: list[dict[str, Any]] = []
-    for fp in matched_files[:4]:
-        for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
-            if f not in findings:
-                findings.append(f)
-    if not findings:
-        findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
-    if not findings:
-        findings = client.get_findings(repo_id=rid, severity="major", limit=5) or []
+    def _read_repointel():
+        # Synchronous SQLite reads plus local-model semantic search: run in a worker thread so
+        # the API's event loop stays responsive (it froze for up to 205 s, 2026-12-07).
+        rid = client.resolve_repo_id()
+        freshness = _repo_freshness(client, rid)
+        hits = client.search_code(query, repo_id=rid, limit=5) or []
 
-    maturity_assessment = None
-    if need.get("goal_id"):
-        try:
-            maturity_assessment = client.check_goal_code_maturity(
-                need["goal_id"],
-                need["statement"],
-                "goal",
-                success_criteria=need.get("success_criteria"),
-            )
-        except Exception as exc:
-            logger.debug("maturity check skipped during consultation: %s", exc)
+        # Pull findings scoped to matched files FIRST so unrelated repo criticals do not skew every insight.
+        matched_files = [str(h.get("file_path") or h.get("path")) for h in hits if (h.get("file_path") or h.get("path"))]
+        findings: list[dict[str, Any]] = []
+        for fp in matched_files[:4]:
+            for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
+                if f not in findings:
+                    findings.append(f)
+        if not findings:
+            findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
+        if not findings:
+            findings = client.get_findings(repo_id=rid, severity="major", limit=5) or []
+
+        maturity_assessment = None
+        if need.get("goal_id"):
+            try:
+                maturity_assessment = client.check_goal_code_maturity(
+                    need["goal_id"],
+                    need["statement"],
+                    "goal",
+                    success_criteria=need.get("success_criteria"),
+                )
+            except Exception as exc:
+                logger.debug("maturity check skipped during consultation: %s", exc)
+        return rid, freshness, hits, matched_files, findings, maturity_assessment
+
+    rid, freshness, hits, matched_files, findings, maturity_assessment = await asyncio.to_thread(_read_repointel)
 
     raw_summary = (
         f"[RepoIntel consultation] need={need['need_type']} | target={need['statement'][:200]}\n"
