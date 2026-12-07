@@ -1,4 +1,4 @@
--- 024_agent_provenance.sql — agent goal provenance + acceptance trail (idempotent).
+-- 026_agent_provenance.sql — agent goal provenance + acceptance trail (idempotent).
 --
 -- ECOSYSTEM_VISION.md §5.3 gap 4 (verified 2026-12-07): "Goal provenance
 -- lacks an agent origin … A Claude-suggested goal can be stored as if the

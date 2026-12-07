@@ -1,4 +1,4 @@
--- 025_case_questions.sql — the question delivery & response protocol.
+-- 027_case_questions.sql — the question delivery & response protocol.
 --
 -- ECOSYSTEM_VISION.md §5.3 gap 2 ("Generating ≠ asking: questions are
 -- stored but nothing guarantees they reach the user or Claude during
