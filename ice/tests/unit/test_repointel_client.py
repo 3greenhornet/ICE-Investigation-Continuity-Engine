@@ -8,6 +8,20 @@ except ImportError:
 from case_engine.repointel_client import RepoIntelClient, CodeMaturityAssessment
 
 
+def _repointel_kb_available() -> bool:
+    """Same policy as test_mcp_server: routing asserts live-DB behaviour."""
+    try:
+        return bool(RepoIntelClient().is_available)
+    except Exception:
+        return False
+
+
+requires_repointel_kb = pytest.mark.skipif(
+    not _repointel_kb_available(),
+    reason="needs a local RepoIntel knowledge base (repointel.db / REPOINTEL_DB)",
+)
+
+
 def test_repointel_client_initialization():
     client = RepoIntelClient()
     # Should initialize without crashing even if db path is mocked or auto-detected
@@ -84,6 +98,7 @@ async def test_mcp_tool_advise_next_step():
     assert "recommended_actions" in advise
 
 
+@requires_repointel_kb
 def test_repointel_executor_routing():
     from datetime import datetime, timezone
     from case_engine.action import default_executor_for, RepoIntelExecutor, WebSearchExecutor
