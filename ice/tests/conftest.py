@@ -27,6 +27,11 @@ _os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file_
 import tempfile as _tempfile  # noqa: E402
 
 _os.environ["ICE_DISCOVERY_STATE"] = _os.path.join(_tempfile.mkdtemp(prefix="ice-discovery-"), "fields.json")
+# Tests never write the REAL outcome ledger (data/outcome_ledger.jsonl): ICE's
+# learners read it, and test outcomes (test_mech, case_1, throwaway cases)
+# had been landing there and skewing "what helped" (found 2026-12-07 while
+# backfilling it into Postgres). Forced, not setdefault, like the line above.
+_os.environ["ICE_OUTCOME_LEDGER"] = _os.path.join(_tempfile.mkdtemp(prefix="ice-ledger-"), "outcome_ledger.jsonl")
 _os.environ.setdefault("ICE_SELF_EXAM_STATE", _os.path.join(_tempfile.mkdtemp(prefix="ice-self-exam-"), "self_exam.json"))
 _os.environ.setdefault("ICE_AUTOPILOT_STATE", _os.path.join(_tempfile.mkdtemp(prefix="ice-autopilot-"), "autopilot.json"))
 """tests/conftest.py — test-suite-local fixtures and import shims.
