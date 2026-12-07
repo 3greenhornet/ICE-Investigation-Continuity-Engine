@@ -1369,6 +1369,100 @@ async def ice_proactive_inquiry(
 
 
 @_safe
+async def ice_recall_knowledge(
+    need: str = "",
+    case_id: Optional[str] = None,
+    kinds: Optional[str] = None,
+    limit: int = 5,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The memory read path: what ICE already knows about this need (insights, lessons, patterns, interests) BEFORE asking an LLM or a human.
+
+    Call this before consultations, synthesis or self-examination so
+    past lessons and dead ends are added instead of re-derived. kinds
+    is a comma-separated filter (insight, lesson, pattern, interest,
+    paper_card, code_card).
+    """
+    from case_engine.case import resolve_case_id
+    from case_engine.knowledge import recall_for_need
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    kind_list = [k.strip() for k in (kinds or "").split(",") if k.strip()] or None
+    cards = await recall_for_need(need, kinds=kind_list, case_id=cid, limit=limit)
+    return {
+        "need": need,
+        "case_id": cid,
+        "recalled": cards,
+        "note": "cross-case by design: lessons from other cases are the point",
+    }
+
+
+@_safe
+async def ice_list_requests(
+    status: str = "open",
+    kind: Optional[str] = None,
+    case_id: Optional[str] = None,
+    limit: int = 20,
+) -> Dict[str, Any]:
+    """List the ONE request queue: questions, approvals, help-wanted and needs-you, urgency-first."""
+    from case_engine.request_queue import list_requests
+
+    return {"requests": await list_requests(status=status, kind=kind, case_id=case_id, limit=limit)}
+
+
+@_safe
+async def ice_decide_request(
+    request_id: str = "",
+    decision: str = "approved",
+    decided_by: str = "agent",
+    note: str = "",
+) -> Dict[str, Any]:
+    """Record a decision on an open request (approved/rejected/done/expired) with attribution. Approvals never auto-execute anything."""
+    from case_engine.request_queue import decide_request
+
+    return await decide_request(request_id, decision=decision, decided_by=decided_by, note=note or None)
+
+
+@_safe
+async def ice_case_drives(
+    case_id: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """The six Hari drives for a case (coherence, completion, maintenance, curiosity, care, rest) with their inputs."""
+    from case_engine.case import resolve_case_id
+    from case_engine.drives import compute_case_drives
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await compute_case_drives(cid)
+
+
+@_safe
+async def ice_run_consolidation(
+    case_id: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Run the Hari ecology transformation chain: patterns from repeated claims, curiosity from contradictions, interests from recurring themes, investigation proposals, lessons from resolved work (idempotent)."""
+    from case_engine.case import resolve_case_id
+    from case_engine.consolidation_laws import run_consolidation
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo) if (case_id or repo) else None
+    return await run_consolidation(case_id=cid)
+
+
+@_safe
+async def ice_cost_report(
+    case_id: Optional[str] = None,
+    repo: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Measured per-case LLM spend (calls, tokens, latency, per-model) + the per-mechanism cost-utility join from the shared outcome ledger."""
+    from case_engine.case import resolve_case_id
+    from case_engine.cost import cost_report
+
+    cid = await resolve_case_id(case_id=case_id, repo=repo)
+    return await cost_report(cid)
+
+
+@_safe
 async def ice_record_agent_note(
     case_id: Optional[str] = None,
     kind: str = "decision",
@@ -1525,6 +1619,12 @@ TOOLS: Dict[str, Dict[str, Any]] = {
     "ice_answer_question": {"fn": ice_answer_question, "desc": "Answer a queued question with attribution and optional evidence references"},
     "ice_resolve_question": {"fn": ice_resolve_question, "desc": "Close a queued question (resolved/deferred/dismissed); the outcome feeds shared learning"},
     "ice_proactive_inquiry": {"fn": ice_proactive_inquiry, "desc": "Interview the project's intent (works before any repo exists): queues the questions worth asking, ranked and routed"},
+    "ice_recall_knowledge": {"fn": ice_recall_knowledge, "desc": "Memory read path: what ICE already knows about a need (insights, lessons, patterns, interests) before any LLM or human is asked"},
+    "ice_list_requests": {"fn": ice_list_requests, "desc": "List the ONE request queue (questions, approvals, help-wanted, needs-you), urgency-first"},
+    "ice_decide_request": {"fn": ice_decide_request, "desc": "Decide an open request (approved/rejected/done/expired) with attribution; approvals never auto-execute"},
+    "ice_case_drives": {"fn": ice_case_drives, "desc": "The six Hari drives for a case (coherence, completion, maintenance, curiosity, care, rest) with their inputs"},
+    "ice_run_consolidation": {"fn": ice_run_consolidation, "desc": "Run the ecology transformation chain: patterns, curiosity, interests, investigation proposals, lessons (idempotent)"},
+    "ice_cost_report": {"fn": ice_cost_report, "desc": "Measured per-case LLM spend + per-mechanism cost-utility join from the shared outcome ledger"},
     "ice_record_agent_note": {"fn": ice_record_agent_note, "desc": "Record an agent decision, dead end, or help request into ICE across sessions"},
     "ice_self_examine": {"fn": ice_self_examine, "desc": "Run external-referee self-examination on leading hypothesis and code claims"},
     "ice_commonsense_probe": {"fn": ice_commonsense_probe, "desc": "Ask practical 'what happens when...' workflow questions from charter + RepoIntel"},

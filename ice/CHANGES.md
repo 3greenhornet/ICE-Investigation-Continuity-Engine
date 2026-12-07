@@ -7,6 +7,136 @@ architecture, the event allow-list discipline, the `_emit_event` contract
 and the `_row_to_*` anti-schema-drift mapping are all preserved; every
 deviation is listed here (the fixes-doc convention).
 
+---
+
+## Centralisation + Hari synthesis: §5.0 one-memory/one-signal/one-queue, the six drives, the ecology laws, close-readiness, prose synthesis, cost report (2026-12-07, later pass)
+
+Implements the user-named subset of `UNADDRESSED-IDEAS-AUDIT.md` (repo
+root — the full 62-item audit of every open idea across the repo's
+documents, with source citations, blockers and the dependency order).
+
+**Migration 028 (`028_centralisation.sql`) — PLAN.md §5.0, three tables:**
+- `outcome_ledger` (Part A): the shared outcome signal moves to Postgres
+  with the full §5.0 provenance chain (`need -> source (+version) ->
+  result -> insight -> action -> outcome, who judged`). The JSONL file
+  (2026-12-03) stays as the degraded-mode path and local mirror; async
+  callers now write BOTH via `record_outcome_pg` (questions, autopilot,
+  consult, self_exam migrated; `pg: false` in the returned entry when
+  degraded). Fixes the exact failure mode §5.0 names for JSON state:
+  per-process, multi-worker unsafe. Readers: `read_outcomes_pg`
+  (canonical; JSONL fallback) — the four collaboration read sites and
+  self_exam migrated to it.
+- `knowledge_cards` (Part B): the ONE knowledge index — insight / lesson
+  / pattern / interest / paper_card / code_card in one card format, each
+  pointing at its home store (`home_store` jsonb: library row, repointel
+  file:line, claim/question id). "The index references; it does not
+  copy." Dedupe key = (source, content hash, extractor version) — §5.0
+  item 5; `record_card()` upserts and bumps `seen_count` (the
+  evidence-coalescing contract applied to knowledge).
+- `request_queue` (Part C): ONE queue for everything needing a yes or
+  help (question / paper_download / repo_clone / run_code / lab_change /
+  help_wanted / needs_user). Rows REFERENCE their source object
+  (source_type + source_id), never copy content. `questions.py` mirrors
+  raised/resolved questions in/out (recipient user -> needs_user, agent
+  -> help_wanted, ice -> question-visibility); `decide_request` records
+  decisions with attribution and approvals never auto-execute (the
+  autonomy model is untouched).
+
+**Memory read path (§5.0 item 3):** `knowledge.recall_for_need()` —
+keyword-overlap + recency (14-day half-life) + helped-provenance +
+seen-count ranking, cross-case by design. Wired into
+`build_case_briefing` (new `known` section: top lessons/insights/patterns
+for the case's objective), `research_brief` (recalled before assembly)
+and exposed as `ice_recall_knowledge` MCP tool + `GET /knowledge/recall`.
+
+**The six Hari drives (PLAN.md §5 G, `case_engine/drives.py`):**
+coherence + completion keep their 2026-12-03 formulas; NEW maintenance
+(aged threads >7d, proposed actions >2d, stale goals >14d, evidence
+age), curiosity (learning-progress-gated: `curiosity_k = IG_k x g_LP(k)`
+per Hari's oct4doc formula — IG from open-gap priorities + the
+unexplained-claim mass via `induction.unexplained_observations`; g_LP
+from the shared outcome ledger's Bayesian-shrunk helped-rate, unseen
+mechanisms get a 0.3 exploration prior), care (the user's own unsatisfied
+goals + net question usefulness; dismissals reduce it) and rest (economy
+of presence: 1 - peak pressure when below the 0.2 threshold — the
+briefing reports rest instead of inventing work). All six feed
+`workspace._attention_score` (exploration rides coherence+curiosity,
+maintenance rides maintenance, development rides completion+care; rest
+dampens all scores by at most 25% — never starves). Drives feed the
+workspace as pressures; they do NOT generate tasks (the "wire before
+add" critique, respected).
+
+**The ecology transformation laws (`case_engine/consolidation_laws.py`,
+HARI_COGNITIVE_ECOLOGY.md mapped to ICE objects):** Law 1 >=3 similar
+ACTIVE claims -> Pattern card (greedy seed clustering, Jaccard >= 0.45,
+no transitive chaining; embedding version is the documented upgrade
+path — the induction.py precedent). Law 2 patterns whose members sit in
+active contradictions are flagged contested. Law 3 every active
+contradiction without a non-terminal question -> one curiosity question
+through the 027 protocol (dedupe, attribution, routing; idempotent).
+Law 4 >=5 open questions on one theme across >=3 cases -> Interest
+(global standing-research-topic card). Law 5 urgent interest ->
+investigation goal proposal via `create_goal` (origin=ice_proposal:
+born 'exploring' at the enforced critique boundary; scope rule binds it
+to ONE case). Law 6 resolved question with outcome=helped -> Lesson
+card (global; the full provenance chain; the next case recalls it).
+Entry point `run_consolidation()`; 6 new allow-listed events
+(`knowledge_card_recorded`, `request_enqueued`, `request_decided`,
+`pattern_formed`, `interest_formed`, `lesson_formed`).
+
+**Case closure lifecycle checks (CONSOLIDATION §2.2 gap 4):**
+`close_case_readiness()` reports pending actions / open gaps / open
+questions / active contradictions (blocking) + open predictions / active
+threads (aging). `PATCH /cases/{id}` returns 409 + the report when
+closing with blockers unless `?force=true`; the engine function stays
+advisory so scripted/test callers keep their contract.
+`GET /cases/{id}/close-readiness`.
+
+**Prose synthesis (GAP-ACCOUNTING §D):**
+`research.research_prose()` — deterministic assembly from the outline's
+epistemic tiers; every sentence carries its claim id inline
+(`[claim:xyz]`), uncertainty phrasing follows tier + confidence
+("consistently establishes" vs "Limited evidence suggests" vs
+"disagrees" vs "not yet established"); `research_brief` now returns
+`prose` + `known` (recalled lessons).
+
+**Cost report (CONSOLIDATION §2.5 gap 1 + the gap-3 join):**
+`case_engine/cost.py` — measured per-case spend from `llm_ledger`
+(calls, tokens, latency, per-model, per-operation) + the per-mechanism
+cost-utility join against the shared outcome ledger. Dollars ONLY when
+`data/llm_prices.json` (or `ICE_LLM_PRICES`) configures per-model
+prices; otherwise token-only with the basis stated ("no dollars
+invented").
+
+**Surfaces:** 3 REST route files (`knowledge`, `requests`, `drives` —
+11 endpoints incl. `GET /cases/{id}/cost-report`), 7 MCP tools
+(`ice_recall_knowledge`, `ice_list_requests`, `ice_decide_request`,
+`ice_case_drives`, `ice_run_consolidation`, `ice_cost_report` +
+briefing's `known` section), 4 CLI groups (`ice knowledge`, `ice
+requests`, `ice drives`, `ice cost`).
+
+**Deliberately NOT done (see UNADDRESSED-IDEAS-AUDIT.md §2):** the
+legacy `ice/psyche/` module (547 lines, orphaned since first commit,
+zero imports) is NOT wired — GAP §F's ruling stands ("recover the
+underlying idea, not the old implementation"): the drives' ideas now
+live in `case_engine/drives.py`. Same for `engine/volition_engine.py`
+and `engine/pursuits.py`. The six legacy JSON learners keep their state
+(§5.0's "move learner state into Postgres over time" is a programme);
+what they gain today is one shared signal to read and one index to
+write into.
+
+**Tests:** 23 new unit tests (pure logic: dedupe/ranking, the six drive
+formulas incl. the LP gate and shrinkage, clustering incl. the
+no-transitive-merge property, prose grounding, price honesty, queue
+validation, ledger roundtrip, helped-rate shrinkage 2/2-vs-40/50) + 10
+new integration tests (skip-guarded: card dedupe, queue lifecycle,
+question mirror, PG ledger roundtrip, six drives on a fresh case,
+pattern+curiosity formation, lesson harvest, close readiness blocking,
+token-only cost report, law events). Unit suite: 445 passed / 12
+skipped with this pass; the 7 failures in this sandbox
+(discovery/embedding/streamlit) are pre-existing environment gaps,
+verified identical on the clean tree.
+
 
 ---
 

@@ -202,6 +202,56 @@ async def get_case(case_id: str) -> Case:
     return _row_to_case(row)
 
 
+async def close_case_readiness(case_id: str) -> dict:
+    """Lifecycle checks before closing a case (CONSOLIDATION §2.2 gap 4).
+
+    "Case closure is a status flip; no 'closed case' lifecycle checks
+    (pending actions, unresolved gaps) are enforced at close time."
+    This reports what would be left behind: pending actions, unresolved
+    information gaps, open questions, active contradictions, open
+    predictions, active threads. Advisory by design — closing is the
+    user's call; this makes the leftovers visible instead of silent.
+    """
+    pool = await get_pool()
+    if pool is None:
+        raise DatabaseUnavailableError("no DB pool")
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            """
+            SELECT
+              (SELECT COUNT(*) FROM actions
+                WHERE case_id = $1 AND status IN ('proposed','approved','executing')) AS pending_actions,
+              (SELECT COUNT(*) FROM information_gaps
+                WHERE case_id = $1 AND resolved_at IS NULL) AS open_gaps,
+              (SELECT COUNT(*) FROM case_questions
+                WHERE case_id = $1 AND status IN ('proposed','investigating','awaiting_answer')) AS open_questions,
+              (SELECT COUNT(*) FROM contradictions
+                WHERE case_id = $1 AND status = 'active') AS active_contradictions,
+              (SELECT COUNT(*) FROM hypothesis_predictions
+                WHERE case_id = $1 AND status = 'OPEN') AS open_predictions,
+              (SELECT COUNT(*) FROM investigation_threads
+                WHERE case_id = $1 AND is_active) AS active_threads
+            """,
+            case_id,
+        )
+    checks = {k: int(row[k] or 0) for k in dict(row).keys()}
+    blocking = {
+        k: v for k, v in checks.items()
+        if k in ("pending_actions", "open_gaps", "open_questions", "active_contradictions") and v > 0
+    }
+    return {
+        "case_id": case_id,
+        "ready": not blocking,
+        "checks": checks,
+        "blocking": blocking,
+        "note": (
+            "advisory: closing is the user's call; these are the items "
+            "that would be left open (actions/gaps/questions/contradictions "
+            "block readiness; predictions and threads age out on their own)"
+        ),
+    }
+
+
 async def update_case_status(
     case_id: str,
     new_status: Literal[

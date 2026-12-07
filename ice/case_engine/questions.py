@@ -227,6 +227,20 @@ async def create_question(
         row = await conn.fetchrow(
             "SELECT * FROM case_questions WHERE question_id = $1", q_id
         )
+    # §5.0 item 4: every raised question is also visible in the ONE
+    # request queue (best-effort — a queue failure must never lose the
+    # question itself).
+    try:
+        from case_engine.request_queue import mirror_question
+
+        await mirror_question(
+            case_id, q_id, question.strip(),
+            urgency=urgency,
+            expected_value=(float(expected_value) if expected_value is not None else None),
+            recipient=recipient,
+        )
+    except Exception:
+        pass
     return _row_to_question(row)
 
 
@@ -376,11 +390,19 @@ async def resolve_question(
                 conn=conn,
             )
 
+    # close the ONE-queue mirror row for this question (§5.0 item 4)
+    try:
+        from case_engine.request_queue import close_question_mirror
+
+        await close_question_mirror(question_id, resolution)
+    except Exception:
+        pass
+
     if outcome is not None:
         try:
-            from case_engine.outcome_ledger import record_outcome
+            from case_engine.outcome_ledger import record_outcome_pg
 
-            record_outcome(
+            await record_outcome_pg(
                 mechanism="question_queue",
                 case_id=current["case_id"],
                 target_key=question_id,
@@ -392,6 +414,10 @@ async def resolve_question(
                     "question": (current["question"] or "")[:140],
                     "resolution": resolution,
                 },
+                judged_by=decided_by,
+                need=current.get("trigger") or current.get("reason"),
+                source=f"question:{question_id}",
+                result_ref=f"case_questions:{question_id}",
             )
         except Exception:
             pass  # the ledger is best-effort; resolution itself already committed

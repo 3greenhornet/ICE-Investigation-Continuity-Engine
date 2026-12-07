@@ -291,11 +291,11 @@ async def consult_repointel_for_need(
 
         prior_outcomes: list[str] = []
         try:
-            from case_engine.outcome_ledger import read_outcomes
+            from case_engine.outcome_ledger import read_outcomes_pg
 
             prior_outcomes = [
                 f"{r.get('mechanism')}:{r.get('outcome')}(d={r.get('delta')})"
-                for r in read_outcomes(case_id=case_id, limit=5)
+                for r in await read_outcomes_pg(case_id=case_id, limit=5)
             ]
         except Exception:
             pass
@@ -401,9 +401,9 @@ async def consult_repointel_for_need(
             state_changes["gap_id"] = gp.gap_id
 
     try:
-        from case_engine.outcome_ledger import record_outcome
+        from case_engine.outcome_ledger import record_outcome_pg
 
-        record_outcome(
+        await record_outcome_pg(
             mechanism="consult_repointel",
             case_id=case_id,
             target_key=need.get("need_type") or "need",
@@ -411,6 +411,9 @@ async def consult_repointel_for_need(
             delta=1.0 if state_changes else 0.0,
             cost=1 if interp.get("insight") else 0,
             metadata={"verdict": interp.get("verdict"), "citations": len(interp.get("citations") or [])},
+            need=need.get("statement") or need.get("need_type"),
+            source="repointel:consult",
+            result_ref=(interp.get("insight") or "")[:120] or None,
         )
     except Exception:
         pass
@@ -575,9 +578,9 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     }
     dismissed_norm: set[str] = set()
     try:
-        from case_engine.outcome_ledger import read_outcomes
+        from case_engine.outcome_ledger import read_outcomes_pg
 
-        for row in read_outcomes(mechanism="question_queue", case_id=case_id, limit=30):
+        for row in await read_outcomes_pg(mechanism="question_queue", case_id=case_id, limit=30):
             if row.get("outcome") == "hurt":
                 st = str((row.get("metadata") or {}).get("question") or "")
                 if st:
@@ -610,6 +613,24 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
                 "legacy_goal": True,
             })
 
+    # §5.0 item 3 (memory read path): the briefing carries what ICE
+    # already knows about this case's objective — past lessons and
+    # insights recalled from the knowledge index, cross-case by design.
+    recalled_lessons: list[dict[str, Any]] = []
+    try:
+        from case_engine.knowledge import recall_for_need
+
+        need_text = " ".join(filter(None, [
+            str(summary.get("title") or ""),
+            str(summary.get("objective") or ""),
+        ]))[:400]
+        if need_text.strip():
+            recalled_lessons = await recall_for_need(
+                need_text, kinds=["lesson", "insight", "pattern"], case_id=case_id, limit=3
+            )
+    except Exception:
+        recalled_lessons = []
+
     return {
         "case_id": case_id,
         "title": summary.get("title"),
@@ -618,6 +639,16 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         "unsure": unsure,
         "needs_you": needs_you,
         "open_questions": open_questions,
+        "known": [
+            {
+                "card_id": c.get("card_id"),
+                "kind": c.get("kind"),
+                "title": c.get("title"),
+                "content": (c.get("content") or "")[:240],
+                "home_store": c.get("home_store"),
+            }
+            for c in recalled_lessons
+        ],
     }
 
 
@@ -745,9 +776,9 @@ async def proactive_inquiry_probe(
     }
     dismissed_norm: set[str] = set()
     try:
-        from case_engine.outcome_ledger import read_outcomes
+        from case_engine.outcome_ledger import read_outcomes_pg
 
-        for row in read_outcomes(mechanism="question_queue", case_id=case_id, limit=30):
+        for row in await read_outcomes_pg(mechanism="question_queue", case_id=case_id, limit=30):
             if row.get("outcome") == "hurt":
                 st = str((row.get("metadata") or {}).get("question") or "")
                 if st:
@@ -865,8 +896,8 @@ async def commonsense_workflow_probe(
 
     dismissed_lines: list[str] = []
     try:
-        from case_engine.outcome_ledger import read_outcomes
-        for row in read_outcomes(mechanism="commonsense_probe", case_id=case_id, limit=20):
+        from case_engine.outcome_ledger import read_outcomes_pg
+        for row in await read_outcomes_pg(mechanism="commonsense_probe", case_id=case_id, limit=20):
             if row.get("outcome") == "hurt":
                 st = str((row.get("metadata") or {}).get("statement") or "")
                 if st:

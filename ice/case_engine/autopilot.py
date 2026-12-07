@@ -788,10 +788,10 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
              "seconds": round(time.monotonic() - t0, 1)}
     _merge_and_save(s.case_id, mem, key, r, credited, entry)
     try:
-        from case_engine.outcome_ledger import record_outcome
+        from case_engine.outcome_ledger import record_outcome_pg
 
         outcome_label = "hurt" if error else ("helped" if r >= 0.3 else "neutral")
-        record_outcome(
+        await record_outcome_pg(
             mechanism=ks.name,
             case_id=s.case_id,
             target_key=key,
@@ -799,6 +799,9 @@ async def _step_unlocked(case_ids: Optional[list[str]], focus: Optional[str], au
             delta=r,
             cost=llm_calls,
             metadata={"progress": progress, "maturity_gain": maturity_gain},
+            need=c.get("why"),
+            source=f"autopilot:{ks.name}",
+            result_ref=detail[:120] if detail else None,
         )
     except Exception as exc:
         logger.debug("outcome_ledger record failed: %s", exc)

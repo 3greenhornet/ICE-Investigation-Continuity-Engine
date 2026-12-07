@@ -165,3 +165,25 @@ gaps; see CHANGES.md for the complete register. Highlights:
 Deviations from prior specs are all recorded in CHANGES.md (two legacy
 tests updated to the new outcome/counterfactual contracts — they encoded
 exactly the behaviors the improvements document mandated removing).
+
+## 2026-12-07 (later) — centralisation + Hari synthesis pass
+
+- Wrote `UNADDRESSED-IDEAS-AUDIT.md` (repo root): the full audit of
+  every open idea across GAP-ACCOUNTING, CONSOLIDATION, PLAN (§5.0, A–G,
+  backlog), ECOSYSTEM_VISION (§5–§8) and the Hari repo — 62 items, 9
+  shipped this pass, each row citing its source doc and blocker.
+- Migration 028 + `case_engine/knowledge.py`, `request_queue.py`,
+  `drives.py`, `consolidation_laws.py`, `cost.py`: §5.0 items 1–5 (PG
+  outcome ledger with the provenance chain, the one knowledge index with
+  dedupe, the memory read path, the ONE request queue) and §5 G (the
+  six drives incl. learning-progress-gated curiosity; the ecology
+  transformation laws pattern→contradiction→curiosity→interest→
+  investigation→lesson over ICE objects).
+- Close-readiness checks (409 on close-with-blockers, force escape),
+  deterministic prose synthesis (GAP §D), the per-case cost report with
+  the cost-utility join (§2.5), briefing `known` section.
+- 11 REST endpoints, 7 MCP tools, 4 CLI groups; 23 unit + 10
+  integration tests; unit suite 445 passed / 12 skipped (7 sandbox-only
+  failures verified pre-existing on the clean tree).
+- Deliberately not wired: legacy `ice/psyche/`, `engine/volition_engine.py`,
+  `engine/pursuits.py` (GAP §F ruling — ideas ported, code not).

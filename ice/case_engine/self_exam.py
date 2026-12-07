@@ -265,32 +265,35 @@ async def run_self_examination(
     # Formulate the grounded doubt (avoiding verbatim repeats from outcome ledger).
     recent_doubts: list[str] = []
     try:
-        from case_engine.outcome_ledger import read_outcomes, record_outcome
+        from case_engine.outcome_ledger import read_outcomes_pg
 
         recent_doubts = [
             str((r.get("metadata") or {}).get("doubt") or "")
-            for r in read_outcomes(mechanism="self_exam", case_id=case_id, limit=10)
+            for r in await read_outcomes_pg(mechanism="self_exam", case_id=case_id, limit=10)
         ]
     except Exception:
-        record_outcome = None  # type: ignore[assignment]
+        pass
     doubt = build_probe_doubt(
         chosen,
         leading_statement=verdict.get("target"),
         recent_doubts=recent_doubts,
     )
-    if record_outcome is not None:
-        try:
-            record_outcome(
-                mechanism="self_exam",
-                case_id=case_id,
-                target_key=chosen,
-                outcome="helped" if verdict.get("confirmed") else "neutral",
-                delta=1.0 if verdict.get("confirmed") else 0.0,
-                cost=0,
-                metadata={"referee": verdict.get("referee"), "doubt": doubt},
-            )
-        except Exception:
-            pass
+    try:
+        from case_engine.outcome_ledger import record_outcome_pg
+
+        await record_outcome_pg(
+            mechanism="self_exam",
+            case_id=case_id,
+            target_key=chosen,
+            outcome="helped" if verdict.get("confirmed") else "neutral",
+            delta=1.0 if verdict.get("confirmed") else 0.0,
+            cost=0,
+            metadata={"referee": verdict.get("referee"), "doubt": doubt},
+            need=f"self-examination angle {chosen}",
+            source="self_exam",
+        )
+    except Exception:
+        pass
 
     if not verdict.get("confirmed"):
         return {

@@ -3,15 +3,27 @@
 Unifies outcome signals across autopilot mechanisms, self_exam, consult,
 and discovery so learners share one auditable record of what helped,
 what was neutral, and what hurt (with cost and delta).
+
+2026-12-07 centralisation pass: Postgres is the system of record
+(migration 028, table ``outcome_ledger``) with the full §5.0 provenance
+chain ``need -> source (+version) -> result -> insight -> action ->
+outcome (helped/neutral/hurt, who judged)``. The JSONL file remains as
+the degraded-mode path (readiness starts without a DB) and as a local
+mirror every reader can query synchronously; async callers should
+prefer the ``*_pg`` functions, which write both.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
 import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
+
+logger = logging.getLogger("ice.outcome_ledger")
 
 LEDGER_PATH = Path(
     os.getenv(
@@ -28,6 +40,10 @@ def _ledger_path() -> Path:
     return Path(env) if env else LEDGER_PATH
 
 
+def _normalize_outcome(outcome: str) -> str:
+    return outcome if outcome in _VALID_OUTCOMES else "neutral"
+
+
 def record_outcome(
     mechanism: str,
     case_id: Optional[str],
@@ -36,9 +52,23 @@ def record_outcome(
     delta: float = 0.0,
     cost: int = 0,
     metadata: Optional[dict[str, Any]] = None,
+    judged_by: str = "system",
+    need: Optional[str] = None,
+    source: Optional[str] = None,
+    source_version: Optional[str] = None,
+    result_ref: Optional[str] = None,
+    insight_ref: Optional[str] = None,
+    action_ref: Optional[str] = None,
 ) -> dict[str, Any]:
-    """Append one outcome record to the shared JSONL ledger."""
-    norm_outcome = outcome if outcome in _VALID_OUTCOMES else "neutral"
+    """Append one outcome record to the shared JSONL ledger.
+
+    Synchronous degraded-mode/local path. Async callers should prefer
+    :func:`record_outcome_pg`, which writes BOTH the Postgres ledger
+    (system of record) and this file. The provenance-chain kwargs are
+    the §5.0 design: need -> source -> result -> insight -> action ->
+    outcome.
+    """
+    norm_outcome = _normalize_outcome(outcome)
     entry: dict[str, Any] = {
         "ts": datetime.now(timezone.utc).isoformat(),
         "mechanism": mechanism,
@@ -47,7 +77,18 @@ def record_outcome(
         "outcome": norm_outcome,
         "delta": round(float(delta), 4),
         "cost": int(cost),
+        "judged_by": judged_by,
     }
+    for k, v in (
+        ("need", need),
+        ("source", source),
+        ("source_version", source_version),
+        ("result_ref", result_ref),
+        ("insight_ref", insight_ref),
+        ("action_ref", action_ref),
+    ):
+        if v:
+            entry[k] = v
     if metadata:
         entry["metadata"] = metadata
     path = _ledger_path()
@@ -58,12 +99,77 @@ def record_outcome(
     return entry
 
 
+async def record_outcome_pg(
+    mechanism: str,
+    case_id: Optional[str],
+    target_key: str,
+    outcome: str,
+    delta: float = 0.0,
+    cost: int = 0,
+    metadata: Optional[dict[str, Any]] = None,
+    judged_by: str = "system",
+    need: Optional[str] = None,
+    source: Optional[str] = None,
+    source_version: Optional[str] = None,
+    result_ref: Optional[str] = None,
+    insight_ref: Optional[str] = None,
+    action_ref: Optional[str] = None,
+) -> dict[str, Any]:
+    """Record one outcome in Postgres (primary) + JSONL (local mirror).
+
+    Postgres is the shared signal every learner reads (§5.0 item 1);
+    the JSONL append keeps the synchronous local read path working in
+    degraded mode and for same-process readers. If no DB pool is
+    available, this degrades to the JSONL-only write and says so in
+    the returned entry (``"pg": False``).
+    """
+    entry = record_outcome(
+        mechanism, case_id, target_key, outcome, delta, cost, metadata,
+        judged_by, need, source, source_version, result_ref, insight_ref,
+        action_ref,
+    )
+    entry["pg"] = False
+    try:
+        from db.connection import get_pool
+
+        pool = await get_pool()
+        if pool is None:
+            return entry
+        ledger_id = "ol_" + hashlib.sha1(
+            f"{entry['ts']}|{mechanism}|{target_key}|{os.urandom(8).hex()}".encode()
+        ).hexdigest()[:16]
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO outcome_ledger (
+                    ledger_id, mechanism, case_id, target_key, outcome,
+                    delta, cost, judged_by, need, source, source_version,
+                    result_ref, insight_ref, action_ref, metadata
+                ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb)
+                ON CONFLICT (ledger_id) DO NOTHING
+                """,
+                ledger_id, mechanism, case_id, target_key,
+                _normalize_outcome(outcome), round(float(delta), 4),
+                int(cost), judged_by, need, source, source_version,
+                result_ref, insight_ref, action_ref,
+                json.dumps(metadata or {}),
+            )
+        entry["pg"] = True
+    except Exception as exc:  # degraded mode: JSONL write already done
+        logger.warning("outcome_ledger PG write unavailable: %s", exc)
+    return entry
+
+
 def read_outcomes(
     mechanism: Optional[str] = None,
     case_id: Optional[str] = None,
     limit: int = 200,
 ) -> list[dict[str, Any]]:
-    """Read recent outcome records, optionally filtered by mechanism or case_id."""
+    """Read recent outcome records from the local JSONL mirror.
+
+    Synchronous local path. Cross-process/canonical reads should use
+    :func:`read_outcomes_pg`.
+    """
     path = _ledger_path()
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -88,9 +194,55 @@ def read_outcomes(
     return out
 
 
+async def read_outcomes_pg(
+    mechanism: Optional[str] = None,
+    case_id: Optional[str] = None,
+    target_key: Optional[str] = None,
+    limit: int = 200,
+) -> list[dict[str, Any]]:
+    """Read outcomes from Postgres (canonical); fall back to JSONL."""
+    try:
+        from db.connection import get_pool
+
+        pool = await get_pool()
+        if pool is not None:
+            clauses, args = ["1=1"], []
+            if mechanism:
+                args.append(mechanism)
+                clauses.append(f"mechanism = ${len(args)}")
+            if case_id:
+                args.append(case_id)
+                clauses.append(f"case_id = ${len(args)}")
+            if target_key:
+                args.append(target_key)
+                clauses.append(f"target_key = ${len(args)}")
+            args.append(int(limit))
+            rows = await pool.fetch(
+                "SELECT * FROM outcome_ledger WHERE "
+                + " AND ".join(clauses)
+                + f" ORDER BY ts DESC LIMIT ${len(args)}",
+                *args,
+            )
+            out = []
+            for r in reversed(rows):
+                d = dict(r)
+                d["ts"] = d["ts"].isoformat() if hasattr(d["ts"], "isoformat") else str(d["ts"])
+                d["metadata"] = d.get("metadata") or {}
+                out.append(d)
+            return out
+    except Exception as exc:
+        logger.warning("outcome_ledger PG read unavailable: %s", exc)
+    return read_outcomes(mechanism=mechanism, case_id=case_id, limit=limit)
+
+
 def summarize_outcomes(mechanism: Optional[str] = None) -> dict[str, dict[str, Any]]:
-    """Aggregate helped/neutral/hurt counts and mean delta per mechanism."""
+    """Aggregate helped/neutral/hurt counts and mean delta per mechanism (local JSONL)."""
     rows = read_outcomes(mechanism=mechanism, limit=2000)
+    return summarize_rows(rows)
+
+
+def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Pure aggregation over outcome rows (shared by both read paths)."""
     by_mech: dict[str, dict[str, Any]] = {}
     for r in rows:
         m = r.get("mechanism") or "unknown"
@@ -105,3 +257,31 @@ def summarize_outcomes(mechanism: Optional[str] = None) -> dict[str, dict[str, A
     for b in by_mech.values():
         b["mean_delta"] = round(b.pop("delta_sum") / max(1, b["total"]), 4)
     return by_mech
+
+
+async def summarize_outcomes_pg() -> dict[str, dict[str, Any]]:
+    """Canonical per-mechanism aggregation from Postgres."""
+    rows = await read_outcomes_pg(limit=5000)
+    return summarize_rows(rows)
+
+
+def helped_rate(rows: list[dict[str, Any]], smoothing: float = 2.0) -> Optional[float]:
+    """Learning-progress input for the curiosity drive (§5 G).
+
+    Bayesian-shrunk helped rate: (helped + smoothing/2) / (total +
+    smoothing). Matches the calibration module's shrinkage philosophy —
+    a mechanism with 2/2 helped must not outrank one with 40/50. None
+    when there is no evidence yet (the drive treats unknown as "not
+    learning here yet", not as good or bad).
+    """
+    total = sum(1 for r in rows if r.get("outcome") in _VALID_OUTCOMES)
+    if total == 0:
+        return None
+    helped = sum(1 for r in rows if r.get("outcome") == "helped")
+    return (helped + smoothing / 2.0) / (total + smoothing)
+
+
+async def mechanism_helped_rate(mechanism: str, limit: int = 200) -> Optional[float]:
+    """Postgres-backed helped rate for one mechanism (curiosity gate)."""
+    rows = await read_outcomes_pg(mechanism=mechanism, limit=limit)
+    return helped_rate(rows)

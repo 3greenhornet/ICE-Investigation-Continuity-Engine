@@ -132,6 +132,17 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "question_raised",
     "question_answered",
     "question_resolved",
+    # centralisation plane (PLAN.md §5.0 — one outcome signal, one
+    # knowledge index, one request queue; 2026-12-07 centralisation pass)
+    "knowledge_card_recorded",
+    "request_enqueued",
+    "request_decided",
+    # Hari ecology plane (transformation laws — PLAN.md §5 G item 3;
+    # ≥3 similar insights -> pattern, conflict -> contradiction ->
+    # curiosity, theme across cases -> interest, resolution -> lesson)
+    "pattern_formed",
+    "interest_formed",
+    "lesson_formed",
     # pedagogy plane (LearnHarness cognitive scaffolding, probe, teach, practice)
     "pedagogy_session_started",
     "pedagogy_step_advanced",
