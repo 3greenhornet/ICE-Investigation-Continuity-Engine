@@ -700,6 +700,57 @@ async def _ks_generative_observer(s: Snapshot, mem: dict) -> dict:
 
 
 
+async def _ks_consume_feed(s: Snapshot, mem: dict) -> dict:
+    """CI-3/CI-4: consume RepoIntel's versioned event feed with a PERSISTED
+    cursor (mem["repointel_feed_cursor"]); every missed event is a noticing
+    ("the world changed"), never a rebuild-from-scratch. Degrades to
+    unavailable (never a crash) when the feed is unreachable."""
+    from case_engine.collaboration import _safe_repo_client
+
+    client = _safe_repo_client(s.repo)
+    if client is None:
+        return {"status": "unavailable", "case_id": s.case_id}
+    since = int(mem.get("repointel_feed_cursor") or 0)
+    try:
+        page = client.get_events_since(since=since, limit=50) or {}
+    except Exception as exc:
+        logger.warning("consume_feed failed: %s", exc)
+        return {"status": "error", "error": str(exc)[:160]}
+    if page.get("unavailable"):
+        return {"status": "unavailable", "reason": page.get("reason")}
+    events = [e for e in (page.get("events") or []) if isinstance(e, dict)]
+    new_cursor = page.get("next_cursor") or page.get("latest_seq") or since
+    admitted = 0
+    for e in events[:10]:
+        etype = str(e.get("event_type") or "?")
+        seq = e.get("seq")
+        try:
+            from case_engine.opportunity import record_opportunity
+
+            row = await record_opportunity(
+                s.case_id,
+                f"RepoIntel {etype} (feed seq {seq}) — the world changed; "
+                "affected knowledge may be stale.",
+                origin=f"repointel_feed:{etype}",
+                classification="opportunity",
+                significance=0.3,
+                evidence=[e],
+                observed_seq=seq,
+            )
+            if row:
+                admitted += 1
+        except Exception as exc:
+            logger.debug("feed noticing record failed: %s", exc)
+    mem["repointel_feed_cursor"] = int(new_cursor)
+    mem["feed_consumed_at_seq"] = s.event_seq
+    return {
+        "status": "consumed",
+        "events": len(events),
+        "admitted": admitted,
+        "cursor": int(new_cursor),
+    }
+
+
 def _consult_voi_min() -> float:
     """The BASE VOI floor (synchronous, for the KS trigger lambda).
 
@@ -865,6 +916,10 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "run the ecology laws (patterns, curiosity questions, interests, lessons) over recent knowledge"
        if m.get("consolidated_at_seq", -1) + 16 <= s.event_seq else None,
        _ks_consolidate),
+    KS("consume_feed", 1, False,
+       lambda s, m: "consume RepoIntel's event feed since our persisted cursor"
+       if s.repo and m.get("feed_consumed_at_seq", -1) + 20 <= s.event_seq else None,
+       _ks_consume_feed),
     KS("generative_observer", 2, True,
        lambda s, m: "ask an open question about the whole project through a sampled perspective"
        if (os.getenv("ICE_GENERATIVE_OBSERVER", "0").strip().lower() in ("1", "true", "yes", "on")

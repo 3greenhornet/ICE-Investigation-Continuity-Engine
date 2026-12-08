@@ -160,3 +160,46 @@ async def test_socratic_angle_grounds_and_speculates(case_id, db_pool, monkeypat
     opps = await open_opportunities(case_id)
     assert any(o["origin"] == "self_exam:socratic" and o["classification"] == "risk"
                for o in opps), "speculative doubts land with their discriminating test"
+
+
+# ---------------------------------------------------------------------------
+# CI-3: the feed consumer (fake client; the f2f contract test covers the
+# transport itself)
+# ---------------------------------------------------------------------------
+
+async def test_consume_feed_persists_cursor(case_id, db_pool, monkeypatch):
+    import case_engine.collaboration as collab
+    import case_engine.autopilot as ap
+
+    calls = {"since": []}
+
+    class FakeFeedClient:
+        def get_events_since(self, since=0, limit=100):
+            calls["since"].append(since)
+            if since == 0:
+                return {"events": [
+                    {"event_type": "IndexCompleted", "seq": 3, "repo_id": "r1"},
+                    {"event_type": "FindingDetected", "seq": 4, "repo_id": "r1",
+                     "severity": "CRITICAL"},
+                ], "next_cursor": 4}
+            return {"events": [], "next_cursor": 4}
+
+    def fake_client(repo):
+        return FakeFeedClient()
+
+    monkeypatch.setattr(collab, "_safe_repo_client", fake_client)
+    Snap = type("Snap", (), {"case_id": case_id, "event_seq": 30, "repo": "r1"})
+    mem: dict = {}
+    out = await ap._ks_consume_feed(Snap(), mem)
+    assert out["status"] == "consumed"
+    assert out["events"] == 2
+    assert out["admitted"] == 2
+    assert mem["repointel_feed_cursor"] == 4
+
+    # second call: cursor persisted, nothing new, no duplicate rows
+    out2 = await ap._ks_consume_feed(Snap(), mem)
+    assert out2["events"] == 0
+    from case_engine.opportunity import open_opportunities
+    feed_opps = [o for o in await open_opportunities(case_id)
+                  if o["origin"].startswith("repointel_feed:")]
+    assert len(feed_opps) == 2, "replayed events are deduped, never re-recorded"

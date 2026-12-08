@@ -222,7 +222,21 @@ async def consult_repointel_for_need(
         # Pull findings scoped to matched files FIRST so unrelated repo criticals do not skew every insight.
         matched_files = [str(h.get("file_path") or h.get("path")) for h in hits if (h.get("file_path") or h.get("path"))]
         findings: list[dict[str, Any]] = []
-        for fp in matched_files[:4]:
+
+        # CI-3: the goal-ranked findings are the FIRST choice — RepoIntel
+        # reads ICE's active goals and ranks its findings by them (the f2f
+        # contract's other half). Degrades to the matched-files cascade
+        # below whenever the ranked endpoint is unreachable (in-process
+        # dogfood, offline runs) — never to silence.
+        try:
+            ranked = client.get_ranked_findings(rid) or {}
+            if isinstance(ranked, dict) and not ranked.get("unavailable"):
+                findings = [f for f in (ranked.get("findings") or [])[:6]
+                            if isinstance(f, dict)]
+        except Exception as exc:
+            logger.debug("ranked findings unavailable during consultation: %s", exc)
+
+        for fp in (matched_files[:4] if not findings else []):
             for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
                 if f not in findings:
                     findings.append(f)
