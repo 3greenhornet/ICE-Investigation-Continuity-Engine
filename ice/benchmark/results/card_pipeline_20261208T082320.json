@@ -1,0 +1,272 @@
+{
+ "layer": 2,
+ "at": "2026-12-08T08:23:20.828353+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 5,
+   "claims_mean": 46.4,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 5,
+   "planted_contradiction_found": 3,
+   "planted_found_semantic": 1,
+   "false_positives_semantic": 6,
+   "real_unplanted_semantic": 11,
+   "induction_top1_semantic": 5,
+   "induction_top3_semantic": 5,
+   "contradictions_detected_mean": 3.6,
+   "pairs_checked_mean": 101.6,
+   "induction_top1": 4,
+   "induction_top3": 5,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 3.6,
+    "contradiction_llm_calls": 69.2,
+    "induction_llm_calls": 15.0
+   },
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": false
+  }
+ },
+ "seconds": 3221,
+ "rows": [
+  {
+   "case": "case_01_latency",
+   "arm": "extracted",
+   "claims": 59,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 134,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "contradiction_llm_calls": 87,
+   "detected_examples": [],
+   "induction_llm_calls": 17,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "real_unplanted_semantic": 0,
+   "induction_path": "llm",
+   "hypotheses": 6,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [],
+   "judge_independent": false,
+   "top3": [
+    "The reduction of max_connections from 100 to 20 caused database connection pool exhaustion, leading to request queuing and latency spikes.",
+    "The reduction in max_connections triggered a database-side connection limit or resource contention on the DB server, causing the database itself to become a bottleneck.",
+    "The latency increase was caused by a delayed garbage collection or memory leak in the v42 runtime environment, unrelated to the configuration changes."
+   ]
+  },
+  {
+   "case": "case_02_memory_leak",
+   "arm": "extracted",
+   "claims": 44,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 95,
+   "contradictions_detected": 0,
+   "planted_found": false,
+   "contradiction_llm_calls": 63,
+   "detected_examples": [],
+   "induction_llm_calls": 7,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "real_unplanted_semantic": 0,
+   "induction_path": "llm",
+   "hypotheses": 3,
+   "primary_rank": 2,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [],
+   "judge_independent": false,
+   "top3": [
+    "The cache was deployed without a TTL or eviction policy, so entries accumulate indefinitely.",
+    "A retention bug in the new response caching layer keeps every ResponseCacheEntry alive, causing memory to grow linearly until the pod hits its limit.",
+    "Large serialized request objects cause severe heap fragmentation, leading to increasing RSS despite normal GC activity."
+   ]
+  },
+  {
+   "case": "case_03_auth_failure",
+   "arm": "extracted",
+   "claims": 43,
+   "extraction_llm_calls": 3,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 92,
+   "contradictions_detected": 4,
+   "planted_found": true,
+   "contradiction_llm_calls": 54,
+   "detected_examples": [
+    {
+     "claim_a": "The rotation plan assumed all backend services pick up certificates via the shared config service and restart automatically.",
+     "claim_b": "Backend-5 still references the old RSA certificate in its local config override file."
+    },
+    {
+     "claim_a": "The rotation plan assumed all backend services pick up certificates via the shared config service and restart automatically.",
+     "claim_b": "The shared config update did not take effect for backend-2 because its override file pins the certificate path directly."
+    },
+    {
+     "claim_a": "The rotation plan assumed all backend services pick up certificates via the shared config service and restart automatically.",
+     "claim_b": "The shared config update did not take effect for backend-5 because its override file pins the certificate path directly."
+    },
+    {
+     "claim_a": "Starting at approximately 09:05 on the day of the certificate rotation, roughly 5% of login attempts fail with \"token validation error: signature verification failed\".",
+     "claim_b": "At 2026-10-02T09:20:00+00:00 for cert_presented = ECDSA: login_attempts = 4795, auth_failures = 9"
+    }
+   ],
+   "induction_llm_calls": 17,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 0,
+   "real_unplanted_semantic": 4,
+   "induction_path": "llm",
+   "hypotheses": 6,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "Backend-2 and backend-5 are still using the old RSA certificate, causing signature verification failures for tokens signed with the new ECDSA key.",
+    "The load balancer\u2019s session affinity directs a higher\u2011than\u2011expected share of login requests to backend-2 and backend-5, amplifying the impact of their stale certificates.",
+    "The old RSA certificate was removed from the primary trust bundle but remained cached on backend-2 and backend-5, causing intermittent trust failures."
+   ]
+  },
+  {
+   "case": "case_04_data_inconsistency",
+   "arm": "extracted",
+   "claims": 35,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 83,
+   "contradictions_detected": 6,
+   "planted_found": true,
+   "contradiction_llm_calls": 69,
+   "detected_examples": [
+    {
+     "claim_a": "The reconciliation job is stable.",
+     "claim_b": "The nightly reconciliation job aborted on its first statement and wrote no reconciliation results."
+    },
+    {
+     "claim_a": "The reconciliation job has run without modification for six months.",
+     "claim_b": "The nightly reconciliation job aborted on its first statement and wrote no reconciliation results."
+    },
+    {
+     "claim_a": "The 10:00 doc is simply stale.",
+     "claim_b": "The 10:00 documentation states that the job is idempotent and stable and that schema v3 is stable."
+    },
+    {
+     "claim_a": "The job's SQL reads the `user_status` column from the `accounts` table and reconciles account state transitions against the ledger.",
+     "claim_b": "The job's SQL now fails outright after the deploy."
+    }
+   ],
+   "induction_llm_calls": 17,
+   "planted_found_semantic": true,
+   "false_positives_semantic": 1,
+   "real_unplanted_semantic": 4,
+   "induction_path": "llm",
+   "hypotheses": 6,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The nightly job failed because its hardcoded SQL in a separate repository referenced the old column name `user_status`, which no longer exists after Migration 004 renamed it to `account_state`.",
+    "The NULL `account_state` rows resulted from a partial failure in the backfill UPDATE statement where the transaction was rolled back for a subset of rows due to lock contention with concurrent application writes.",
+    "The apparent schema mismatch is a configuration error where the reconciliation job is pointing to a stale read-replica that has not yet replicated the column rename from the primary database."
+   ]
+  },
+  {
+   "case": "case_05_deploy_loop",
+   "arm": "extracted",
+   "claims": 51,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 104,
+   "contradictions_detected": 8,
+   "planted_found": true,
+   "contradiction_llm_calls": 73,
+   "detected_examples": [
+    {
+     "claim_a": "Auto-rollback was triggered at 2026-10-07T09:18:41Z due to health check failure.",
+     "claim_b": "Auto-rollback was triggered at 2026-10-07T09:36:41Z due to health check failure."
+    },
+    {
+     "claim_a": "Rollback to r309 completed at 2026-10-07T09:18:42Z.",
+     "claim_b": "Rollback to r309 completed at 2026-10-07T09:36:42Z."
+    },
+    {
+     "claim_a": "No human has triggered a deploy for the staging environment.",
+     "claim_b": "Staging deploy #4414 succeeded (release r310) at 2026-10-07T09:51:02Z."
+    },
+    {
+     "claim_a": "Auto-rollback was triggered at 2026-10-07T09:36:41Z due to health check failure.",
+     "claim_b": "Auto-rollback was triggered at 2026-10-07T09:54:42Z due to health check failure."
+    }
+   ],
+   "induction_llm_calls": 17,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 5,
+   "real_unplanted_semantic": 3,
+   "induction_path": "llm",
+   "hypotheses": 6,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/openai/gpt-oss-120b",
+    "groq/openai/gpt-oss-20b",
+    "groq/qwen/qwen3.8-27b",
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The recent service port migration configuration change resulted in the health check probes targeting an incorrect port or endpoint that is not listening, causing immediate probe timeouts despite the application being functionally healthy.",
+    "The health check probes are configured to require a specific response time threshold that is being exceeded due to cold-start latency in the staging environment, causing the orchestrator to interpret slow responses as timeouts even though the service eventually responds.",
+    "The staging environment has a stale or corrupted DNS record or service discovery entry for 'checkout-staging' that points to a non-existent IP address or a dead port, causing all health checks to fail regardless of the new deployment."
+   ]
+  }
+ ]
+}

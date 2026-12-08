@@ -16,6 +16,7 @@ is imported, because the active model chain is computed at import time.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 _LOADED: list[str] = []
@@ -47,6 +48,15 @@ def load_env_files() -> list[str]:
     for part in extra.replace(",", ";").split(";"):
         if part.strip():
             candidates.append(Path(part.strip()).expanduser())
+    if (
+        not extra.strip()
+        and not candidates[0].is_file()
+        and "pytest" not in sys.modules
+        and os.getenv("ICE_SKIP_SIBLING_ENV", "0") != "1"
+    ):
+        sibling_env = Path(__file__).resolve().parents[2] / "repointel-ai-2" / ".env"
+        if sibling_env.is_file():
+            candidates.append(sibling_env)
     for path in candidates:
         try:
             if path.is_file():

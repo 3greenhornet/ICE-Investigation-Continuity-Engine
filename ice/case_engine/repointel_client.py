@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import sqlite3
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -116,6 +117,9 @@ _GOAL_STOP_WORDS = {
 _SEMANTIC_CACHE: dict[tuple[str, str, int], tuple[float, List[str]]] = {}
 _SEMANTIC_CACHE_LOCK = threading.Lock()
 _SEMANTIC_CACHE_TTL_S = float(os.getenv("ICE_SEMANTIC_CACHE_TTL", "30"))
+_MATURITY_CACHE: dict[tuple[str, str, str, str, str, str], tuple[float, CodeMaturityAssessment]] = {}
+_MATURITY_CACHE_LOCK = threading.Lock()
+_MATURITY_CACHE_TTL_S = float(os.getenv("ICE_MATURITY_CACHE_TTL", "30"))
 
 
 class RepoIntelClient:
@@ -1032,6 +1036,21 @@ class RepoIntelClient:
         - connected: The candidate symbol is called by other application components.
         - tested: Tests exist referencing or importing the candidate symbol.
         """
+        mat_cache_key = (
+            self.db_path or "",
+            self._repo_ref or "",
+            goal_id,
+            statement,
+            target_kind,
+            success_criteria or "",
+        )
+        if _MATURITY_CACHE_TTL_S > 0 and "pytest" not in sys.modules:
+            now_m = time.monotonic()
+            with _MATURITY_CACHE_LOCK:
+                cached_m = _MATURITY_CACHE.get(mat_cache_key)
+                if cached_m and (now_m - cached_m[0]) < _MATURITY_CACHE_TTL_S:
+                    return cached_m[1]
+
         checks = self.decompose_goal_checks(statement, success_criteria=success_criteria, target_kind=target_kind)
         keywords = self._extract_goal_keywords(f"{statement} {success_criteria or ''}")
         rid = self.resolve_repo_id()
@@ -1208,7 +1227,7 @@ class RepoIntelClient:
                 "but no callers or tests linked yet."
             )
 
-        return CodeMaturityAssessment(
+        res = CodeMaturityAssessment(
             goal_id=goal_id,
             statement=statement,
             suggested_maturity=suggested,
@@ -1222,6 +1241,12 @@ class RepoIntelClient:
             check_details=check_details,
             metrics=metrics,
         )
+        if _MATURITY_CACHE_TTL_S > 0 and "pytest" not in sys.modules:
+            with _MATURITY_CACHE_LOCK:
+                if len(_MATURITY_CACHE) >= 128:
+                    _MATURITY_CACHE.clear()
+                _MATURITY_CACHE[mat_cache_key] = (time.monotonic(), res)
+        return res
 
     # -----------------------------------------------------------------------
     # 5. ML Quality Predictions, Git History & Repository Context

@@ -42,16 +42,26 @@ import logging
 import os
 import asyncio
 import re
+import sys
 import time
 import uuid
 import zlib
 from typing import Optional
+
+if "pytest" not in sys.modules and "PYTEST_CURRENT_TEST" not in os.environ:
+    try:
+        from envfiles import load_env_files
+
+        load_env_files()
+    except Exception:
+        pass
 
 import litellm
 from litellm import acompletion
 
 litellm.drop_params = True
 litellm.num_retries = 2
+litellm.suppress_debug_info = True
 
 logger = logging.getLogger(__name__)
 

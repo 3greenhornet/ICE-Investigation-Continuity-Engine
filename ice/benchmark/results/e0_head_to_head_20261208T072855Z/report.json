@@ -1,0 +1,260 @@
+{
+  "summary": {
+    "cases": 5,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 1.0,
+      "top3_hit_rate": 1.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.2,
+      "top3_hit_rate": 0.6
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.8,
+      "top3_hit_rate": 1.0
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": -0.19999999999999996,
+      "top3_delta": 0.0
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.6000000000000001,
+      "top3_delta": -0.4,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-08T07:28:55.072039+00:00",
+    "duration_s": 1594.1
+  },
+  "per_case": {
+    "case_01_latency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The reduction of the database connection pool setting 'max_connections' from 100 to 20 in deployment v42",
+        "top3": [
+          "The reduction of the database connection pool setting 'max_connections' from 100 to 20 in deployment v42",
+          "The shortened response cache TTL from 300s to 60s causing increased database queries",
+          "Insufficient testing or simulation of the deployment v42 changes prior to rollout"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The shortened response cache TTL from 300s to 60s in deployment v42 caused the p95 latency increase.",
+        "top3": [
+          "The shortened response cache TTL from 300s to 60s in deployment v42 caused the p95 latency increase.",
+          "The reduction of the database connection pool size from 100 to 20 in deployment v42 caused the p95 latency increase.",
+          "A measurement artifact or monitoring issue caused the observed p95 latency increase."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The deployment process itself introduced a transient issue that caused the p95 latency increase.",
+        "top3": [
+          "The deployment process itself introduced a transient issue that caused the p95 latency increase.",
+          "The reduction in database connection pool size and the shortened response cache TTL combined to cause the p95 latency increase.",
+          "The increase in p95 latency was due to an external factor, such as a network issue or a dependency failure."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_02_memory_leak": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is a retention bug in the response caching layer, which retains request objects indefinitely.",
+        "top3": [
+          "The single most likely root cause is a retention bug in the response caching layer, which retains request objects indefinitely.",
+          "A garbage collection tuning issue causing the JVM to retain objects longer than necessary",
+          "A memory leak in a dependent library or framework used by the API server"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The garbage collection mechanism is faulty, causing memory growth due to unreclaimed objects.",
+        "top3": [
+          "The garbage collection mechanism is faulty, causing memory growth due to unreclaimed objects.",
+          "The response caching layer is experiencing a race condition, causing memory growth due to concurrent access.",
+          "The memory growth is a measurement artifact due to incorrect metrics collection."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The response caching layer retains request objects indefinitely, causing memory growth.",
+        "top3": [
+          "The response caching layer retains request objects indefinitely, causing memory growth.",
+          "The recent release introduced a configuration error that causes the garbage collector to malfunction.",
+          "The recent release introduced a dependency failure that causes the memory growth issue."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_03_auth_failure": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that two backend nodes, backend-2 and backend-5, did not pick up the new ECDSA certificate after the rotation and are still using the old RSA certificate, causing signature verification failures when validating tokens signed by the new certificate.",
+        "top3": [
+          "The single most likely root cause is that two backend nodes, backend-2 and backend-5, did not pick up the new ECDSA certificate after the rotation and are still using the old RSA certificate, causing signature verification failures when validating tokens signed by the new certificate.",
+          "The load balancer's distribution of token validation requests across all backend nodes, including those with stale certificates, is causing the intermittent failures.",
+          "The new ECDSA certificate itself is faulty or not properly configured, leading to token validation errors when used by some backend nodes."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The token validation failures are caused by a recent change in the certificate rotation process that introduced a bug.",
+        "top3": [
+          "The token validation failures are caused by a recent change in the certificate rotation process that introduced a bug.",
+          "The token validation failures are caused by a resource exhaustion issue in the auth tier due to the increased load from the certificate rotation.",
+          "The token validation failures are caused by the load balancer distributing requests to backend services that have not updated their certificates."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The token validation failures are caused by a configuration error in the new ECDSA certificate that prevents it from being properly validated by some backend services.",
+        "top3": [
+          "The token validation failures are caused by a configuration error in the new ECDSA certificate that prevents it from being properly validated by some backend services.",
+          "The token validation failures are caused by a resource exhaustion issue in the authentication tier due to the increased load after the certificate rotation.",
+          "The token validation failures are caused by the load balancer distributing requests to backend services that are still using the old RSA certificate."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_04_data_inconsistency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the reconciliation job's SQL was not updated to reference the new column name 'account_state' after the 'user_status' column was renamed during the deploy.",
+        "top3": [
+          "The single most likely root cause is that the reconciliation job's SQL was not updated to reference the new column name 'account_state' after the 'user_status' column was renamed during the deploy.",
+          "The migration tooling's automated reference scan failed to detect the reconciliation job as a consumer of the 'accounts' table due to it being stored in a separate repository.",
+          "The backfill update statement in the migration script did not correctly handle existing NULL values in the 'account_state' column, causing the reconciliation job to fail."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The reconciliation job failed due to a configuration error caused by the deploy not updating the job's SQL to reference the new column name.",
+        "top3": [
+          "The reconciliation job failed due to a configuration error caused by the deploy not updating the job's SQL to reference the new column name.",
+          "The reconciliation job failed due to a capacity limit issue caused by the large number of rows updated by the migration.",
+          "The reconciliation job failed due to a measurement artifact caused by the stale documentation not reflecting the actual job behavior."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The nightly reconciliation job failed because its SQL definition was never updated to use the new column name after the 12:00 deploy.",
+        "top3": [
+          "The nightly reconciliation job failed because its SQL definition was never updated to use the new column name after the 12:00 deploy.",
+          "The job depends on schema version v3, but the documentation is stale and the job was still bound to v2, causing a dependency failure after the column rename.",
+          "A replication lag between the primary and the replica used by the job caused the job to see the old schema without `account_state`, leading to the column\u2011not\u2011found error."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_05_deploy_loop": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The staging load balancer's health check configuration was not updated to reflect the service port migration from 8080 to 9090, causing false negative health failures that trigger an infinite auto-rollback and redeploy loop.",
+        "top3": [
+          "The staging load balancer's health check configuration was not updated to reflect the service port migration from 8080 to 9090, causing false negative health failures that trigger an infinite auto-rollback and redeploy loop.",
+          "The service container is failing to bind to the new port 9090 due to a configuration error, despite successful deployment logs.",
+          "A network policy or firewall rule is blocking traffic from the load balancer to the new port 9090, preventing the health check from reaching the healthy service."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "deterministic",
+        "leading": "An external or downstream dependency degraded and propagated the failure (observed signals: api, network; case focus: identify interact redeploy trigger)",
+        "top3": [
+          "An external or downstream dependency degraded and propagated the failure (observed signals: api, network; case focus: identify interact redeploy trigger)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: identify interact redeploy trigger)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load; case focus: identify interact redeploy trigger)"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The load balancer health\u2011check is still configured to probe port\u202f8080, so every check times out and triggers the rollback loop.",
+        "top3": [
+          "The load balancer health\u2011check is still configured to probe port\u202f8080, so every check times out and triggers the rollback loop.",
+          "A network firewall/NAT rule blocks the load balancer\u2019s traffic to the new port\u202f9090, so the LB only sees timeouts on the old port and marks the service unhealthy.",
+          "The autoscaler\u2019s policy treats any health\u2011check failure as a release failure and automatically rolls back, so even a false\u2011negative probe drives the perpetual redeploy loop."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    }
+  }
+}

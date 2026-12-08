@@ -9,6 +9,16 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Multi-Provider Auto-Load, Maturity Cache & Full 5-Case E0/Pipeline Baselines (2026-12-08)
+
+- **Automatic `.env` key loading for CLI & benchmarks (`envfiles.py`, `case_engine/llm.py`)**: `envfiles.load_env_files()` now falls back to sibling `repointel-ai-2/.env` when `ICE_ENV_FILES` is unset and `ice/.env` is absent (skipped under `pytest`), and `case_engine/llm.py` calls it on import outside `pytest` alongside `litellm.suppress_debug_info = True`. Direct benchmark/CLI runs now automatically load all 7 configured free-tier providers (`Groq`, `Cloudflare`, `Cohere`, `OpenRouter`, `Mistral`, `Nvidia NIM`, `Gemini`).
+- **`check_goal_code_maturity` TTL cache (`case_engine/repointel_client.py`)**: Added 30s thread-safe TTL cache (`ICE_MATURITY_CACHE_TTL`, bypassed under `pytest`). In live `scripts/integration_smoke.py` (600 requests, concurrency=25), `errors` stayed `0/600`, `overall p95` passed at `1,940.1ms` (`<=2000ms`), `POST /repointel/advise` p50 dropped `7.3s -> 298.1ms`, and throughput reached `34.3 rps` (`22/23`; `finding -> ICE evidence` queued offline on `case_default`).
+- **Full 5-case `E0` & `card_pipeline` baselines on `ice_eval`**:
+  - `benchmark.e0_head_to_head` (all 5 cases, `e0_head_to_head_20261208T072855Z`): `arm_c_full_ice` jumped from `0.00 -> 0.80` leading hit and `0.60 -> 1.00` top-3 hit (`arm_a_model_alone`: `1.00 / 1.00`).
+  - `benchmark.card_pipeline --arms extracted` (`card_pipeline_20261208T082320.json`): `induction_top1_semantic` rose `3/5 -> 5/5`, `induction_top3_semantic` rose `3/5 -> 5/5`, `false_positives_semantic` dropped `16 -> 6` (`0` FP on `case_01`–`case_03`), `planted_contradiction_found` `3/5`.
+
+---
+
 ## E0 Induction Ranking, Advise Caching & Warm-DB Explore Isolation (2026-12-08)
 
 - **E0 induction ranking (`case_engine/induction.py`, `tests/unit/test_induction_grounding.py`)**: Skip injecting generic `_FAULT_TEMPLATES` when the LLM already generates `>= 2` specific hypotheses, and prefer non-template candidates in `quality_diversity_select` and `_deterministic_tournament` so boilerplate templates never evict or outrank specific root causes. Added unit regression guard. On `benchmark.e0_head_to_head --case case_01_latency --case case_02_memory_leak`, `arm_c_full_ice` improved from `0.00` -> `0.50` leading hit (matching `arm_a_model_alone`, which also gained a `try/except` fallback to `deterministic_naive` in `benchmark/e0_head_to_head.py`).
