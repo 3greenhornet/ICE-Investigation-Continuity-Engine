@@ -86,6 +86,7 @@ DEFAULT_FALLBACK_MODELS: list[str] = [
     "groq/openai/gpt-oss-20b",
     "gemini/gemini-2.5-flash",
     "cohere_chat/command-a-03-2025",
+    "nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b",
     "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
     "gemini/gemini-3.1-flash-lite",
     "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
