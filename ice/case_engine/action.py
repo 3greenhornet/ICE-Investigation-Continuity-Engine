@@ -2086,6 +2086,7 @@ async def execute_action(
                     "action_id": action_id,
                     "result_evidence_ids": evidence_ids,
                     "outcome": result.outcome,
+                    "status": final_status,  # replay round-trip: 'completed' | 'executed'
                     "notes": result.notes[:300],
                 }, conn=conn)
         if final_status == "failed":

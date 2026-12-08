@@ -375,6 +375,85 @@ async def collect_case_endogenous_candidates(
     except Exception as exc:
         logger.debug("Prediction-failure collection failed: %s", exc)
 
+    # Source 9 — epistemic opportunities (PLAN.md §6, 2026-12-03: the
+    # "epistemic opportunity" object — Hari's target-bound Desire under
+    # another name). A stuck, decision-relevant hypothesis becomes a
+    # candidate carrying the full chain: observation → why it matters →
+    # competing explanations → discriminating test → outcome-later. It
+    # extends workspace candidates; NO new parallel store. Gate: would
+    # resolving it change a belief, a ranking or advice? (VOI) — only
+    # hypotheses that are LEADING (advice changes) or have a planned
+    # discriminating test (a belief changes) qualify.
+    if os.getenv("ICE_EPISTEMIC_OPPORTUNITIES", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from case_engine.hypothesis import get_current_version, list_hypotheses_for_case
+            hyps = await list_hypotheses_for_case(case_id)
+            confs: dict[str, float] = {}
+            for h in hyps:
+                try:
+                    v = await get_current_version(h.hypothesis_id)
+                    confs[h.hypothesis_id] = v.confidence
+                except Exception:
+                    continue
+            if confs:
+                leading_id = max(confs.items(), key=lambda kv: kv[1])[0]
+                ranked = sorted(confs.items(), key=lambda kv: -kv[1])
+                for h in hyps:
+                    if h.hypothesis_id not in confs:
+                        continue
+                    conf = confs[h.hypothesis_id]
+                    age_days = (now - h.created_at).total_seconds() / 86400
+                    if not (age_days > _STUCK_HYPOTHESIS_DAYS and 0.3 <= conf <= 0.7):
+                        continue
+                    is_leading = h.hypothesis_id == leading_id
+                    # competing explanations: the next two hypotheses by rank
+                    competitors = [
+                        hh.statement[:120] for hh in hyps
+                        if hh.hypothesis_id != h.hypothesis_id
+                        and hh.hypothesis_id in confs
+                    ][:2]
+                    voi_gate = is_leading or bool(competitors)
+                    if not voi_gate:
+                        continue
+                    candidates.append({
+                        "id": f"endogenous_epistemic_opp_{h.hypothesis_id}",
+                        "content": (
+                            f"Epistemic opportunity: '{h.statement[:160]}' has been "
+                            f"stuck at {conf:.2f} for {age_days:.1f} days"
+                            + (" and is the LEADING explanation (advice depends on it)"
+                               if is_leading else "")
+                        ),
+                        "item_type": "epistemic_opportunity",
+                        "source": "endogenous",
+                        "urgency": 0.75 if is_leading else 0.6,
+                        "internal_activation": 0.75 if is_leading else 0.6,
+                        "origin": "endogenous_epistemic_opportunity",
+                        "activated_by": "stuck_decision_relevant_hypothesis",
+                        # the 5-field chain (§6 backlog spec), provenance-carrying
+                        "epistemic_opportunity": {
+                            "observation": (
+                                f"hypothesis '{h.statement[:200]}' confidence {conf:.2f} "
+                                f"unchanged for {age_days:.1f} days"
+                            ),
+                            "why_it_matters": (
+                                "it is the leading explanation; resolving it changes the "
+                                "case's advice" if is_leading else
+                                "competing explanations remain unresolved; resolving it "
+                                "changes the ranking"
+                            ),
+                            "competing_explanations": competitors,
+                            "discriminating_test": (
+                                "plan_discriminating_tests (next_best_action) proposes "
+                                "max-EIG actions between the top hypotheses"
+                            ),
+                            "outcome": None,  # filled when the ledger records the result
+                            "target_bound": {"case_id": case_id,
+                                             "hypothesis_id": h.hypothesis_id},
+                        },
+                    })
+        except Exception as exc:
+            logger.debug("Epistemic-opportunity collection failed: %s", exc)
+
     return candidates
 
 

@@ -229,4 +229,19 @@ async def compute_case_drives(case_id: str) -> dict[str, float]:
     )
 
     pressures["rest"] = compute_rest(pressures)
+
+    # Homeostatic write-through (Hari synthesis, 2026-12-08): the
+    # pressures are also pushed through the asymptotic update + velocity
+    # computation and persisted (migration 031), so a pressure's
+    # TRAJECTORY exists — rising tensions outrank stable ones
+    # (desire_tension) and the case carries a viability signal
+    # (homeostatic_reward). Best-effort: a missing table never breaks
+    # the drives.
+    if os.getenv("ICE_HOMEOSTASIS_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from case_engine.homeostasis import update_drive_dynamics
+            await update_drive_dynamics(case_id, pressures)
+        except Exception as exc:
+            logger.debug("drive dynamics write-through failed: %s", exc)
+
     return pressures

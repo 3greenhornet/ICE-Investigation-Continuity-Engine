@@ -215,11 +215,60 @@ class RepoIntelClient:
         finally:
             conn.close()
 
+    def _http_get_json(
+        self, path: str, params: Optional[Dict[str, Any]] = None
+    ) -> Tuple[Optional[dict], Optional[str]]:
+        """Shared best-effort GET against RepoIntel HTTP API. Returns (json, error)."""
+        base = os.getenv("REPOINTEL_URL", "").rstrip("/")
+        if not base:
+            return None, "REPOINTEL_URL not set"
+        try:
+            import httpx
+
+            r = httpx.get(
+                f"{base}{path}",
+                params=params or None,
+                timeout=float(os.getenv("REPOINTEL_SEARCH_TIMEOUT", "5")),
+            )
+            if r.status_code != 200:
+                return None, f"HTTP {r.status_code}"
+            return r.json(), None
+        except Exception as exc:
+            logger.debug("RepoIntel GET %s failed: %s", path, exc)
+            return None, str(exc)[:120]
+
+    def get_architecture_http(self, repo_id: Optional[str] = None) -> Dict[str, Any]:
+        """Architecture via RepoIntel's HTTP API (works for every graph store)."""
+        rid = self.resolve_repo_id(repo_id)
+        if not rid:
+            return {"error": "RepoIntel API not configured", "files_count": 0}
+        data, err = self._http_get_json(f"/api/v1/architecture/{rid}")
+        if data is not None:
+            return data
+        return {"error": err or "RepoIntel API unavailable", "files_count": 0}
+
     def get_architecture(self, repo_id: Optional[str] = None) -> Dict[str, Any]:
-        """Get codebase architectural metrics (files, functions, classes, edges, top hubs)."""
+        """Get codebase architectural metrics (files, functions, classes, edges, top hubs).
+
+        SQLite direct read first (fast, works when RepoIntel is down);
+        on a missing graph table (non-sqlite graph store deployments) it
+        falls back to the HTTP API when configured.
+        """
+        try:
+            return self._get_architecture_sqlite(repo_id)
+        except Exception as exc:
+            logger.debug("architecture sqlite read failed (%s); trying HTTP", exc)
+            arch = self.get_architecture_http(repo_id)
+            if "error" not in arch:
+                return arch
+            return {"error": f"architecture unavailable: {str(exc)[:120]}", "files_count": 0}
+
+    def _get_architecture_sqlite(self, repo_id: Optional[str] = None) -> Dict[str, Any]:
+        """Direct SQLite read (requires SQLiteGraphStore tables)."""
         conn = self._get_connection()
         if not conn:
-            return {"error": "RepoIntel database unavailable", "files_count": 0}
+            arch = self.get_architecture_http(repo_id)
+            return arch if "error" not in arch else {"error": "RepoIntel database unavailable", "files_count": 0}
         try:
             cur = conn.cursor()
             # File count
@@ -333,6 +382,9 @@ class RepoIntelClient:
             return []
         try:
             cur = conn.cursor()
+            cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes'")
+            if cur.fetchone() is None:
+                return []
             pattern = f"%{query}%"
             rid = self.resolve_repo_id(repo_id)
             frag, fparams = self._scope("nodes", rid)
@@ -391,6 +443,9 @@ class RepoIntelClient:
             return []
         try:
             cur = conn.cursor()
+            cur.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='nodes'")
+            if cur.fetchone() is None:
+                return []
             pattern = f"%{query}%"
             cur.execute(
                 """
@@ -1432,6 +1487,28 @@ class RepoIntelClient:
             return prs
         finally:
             conn.close()
+
+    def get_events_since(self, repo_id: Optional[str] = None, since: int = 0,
+                         limit: int = 100) -> Dict[str, Any]:
+        """Read RepoIntel's versioned event feed (GET /api/v1/events)."""
+        params: Dict[str, Any] = {"since": int(since), "limit": int(limit)}
+        if repo_id:
+            params["repo_id"] = repo_id
+        data, err = self._http_get_json("/api/v1/events", params=params)
+        if data is not None:
+            return data
+        return {"events": [], "unavailable": True, "reason": err or "unavailable"}
+
+    def get_ranked_findings(self, repo_id: str, case_id: Optional[str] = None,
+                            limit: int = 50) -> Dict[str, Any]:
+        """RepoIntel's ICE-goal-weighted findings (GET /api/v1/findings/{repo}/ranked)."""
+        params: Dict[str, Any] = {"limit": int(limit)}
+        if case_id:
+            params["case_id"] = case_id
+        data, err = self._http_get_json(f"/api/v1/findings/{repo_id}/ranked", params=params)
+        if data is not None:
+            return data
+        return {"unavailable": True, "reason": err or "unavailable", "findings": []}
 
 
 # Live run log (dashboard "Watch ICE work"): each RepoIntel mechanism ICE calls during an autopilot

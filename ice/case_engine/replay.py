@@ -235,7 +235,10 @@ def _apply_event(state: CaseState, event: dict) -> None:
     elif etype == "action_executed":
         aid = payload.get("action_id")
         if aid:
-            state.actions[aid] = "executed"
+            # Replay round-trip fix (§2.4-3): the event payload carries the
+            # persisted final status ('completed' when the outcome produced
+            # evidence); legacy events without it keep the old mapping.
+            state.actions[aid] = payload.get("status") or "executed"
     elif etype == "action_failed":
         aid = payload.get("action_id")
         if aid:

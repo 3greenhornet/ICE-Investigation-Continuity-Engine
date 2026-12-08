@@ -225,6 +225,13 @@ def _unresolved_relative_reason(prose: Claim, point: Claim) -> str:
     )
 
 
+def _temporal_resolution_enabled() -> bool:
+    """Opt-in toggle for lazy relative-time anchor resolution in temporal gate."""
+    return os.getenv("ICE_TEMPORAL_RESOLUTION", "0").strip().lower() in (
+        "1", "true", "yes", "on"
+    )
+
+
 async def check_temporal_compatibility(
     claim_a: Claim,
     claim_b: Claim,
@@ -278,12 +285,27 @@ async def check_temporal_compatibility(
                 f"Distinct event timestamps: {pt_a.isoformat()} vs {pt_b.isoformat()}"
             )
 
+    if _temporal_resolution_enabled():
+        from case_engine.temporal import attempt_lazy_resolution
+    else:
+        attempt_lazy_resolution = None
+
     if a_start is None and a_end is None:
         if _is_point_measurement(claim_b) and _has_relative_time_cue(claim_a):
+            if attempt_lazy_resolution is not None and await attempt_lazy_resolution(claim_a):
+                a_start = claim_a.valid_from
+                a_end = claim_a.valid_until
+                if a_start is not None or a_end is not None:
+                    return await check_temporal_compatibility(claim_a, claim_b)
             return False, _unresolved_relative_reason(claim_a, claim_b)
         return True, None
     if b_start is None and b_end is None:
         if _is_point_measurement(claim_a) and _has_relative_time_cue(claim_b):
+            if attempt_lazy_resolution is not None and await attempt_lazy_resolution(claim_b):
+                b_start = claim_b.valid_from
+                b_end = claim_b.valid_until
+                if b_start is not None or b_end is not None:
+                    return await check_temporal_compatibility(claim_a, claim_b)
             return False, _unresolved_relative_reason(claim_b, claim_a)
         return True, None
 

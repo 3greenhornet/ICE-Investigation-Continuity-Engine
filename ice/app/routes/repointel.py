@@ -215,6 +215,36 @@ class RepoIntelEventPayload(BaseModel):
     case_id: Optional[str] = None
 
 
+@router.get("/events/feed")
+def repointel_events_feed(
+    repo_id: Optional[str] = Query(None),
+    since: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
+):
+    """F2F contract v1: read RepoIntel's versioned event feed (pull).
+
+    The webhook stays the fast path; this is the replayable cursor-based
+    record — a session that fell behind (ICE down, breaker open) resumes
+    from its stored cursor instead of missing events."""
+    client = RepoIntelClient()
+    return client.get_events_since(repo_id=repo_id, since=since, limit=limit)
+
+
+@router.get("/findings/ranked")
+def repointel_findings_ranked(
+    repo_id: str = Query(...),
+    case_id: Optional[str] = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+):
+    """F2F: RepoIntel's findings re-ranked against the case's active goals.
+
+    The consult loop's other direction — 'RepoIntel uses ICE's goals to
+    decide which findings matter' (intention 9). Degrades to
+    severity_only when ICE-side goals cannot be read."""
+    client = RepoIntelClient()
+    return client.get_ranked_findings(repo_id, case_id=case_id, limit=limit)
+
+
 @router.post("/event")
 async def repointel_event_sync(payload: RepoIntelEventPayload):
     """Event synchronization hook: RepoIntel -> ICE event stream.

@@ -229,7 +229,20 @@ async def _ks_extract_claims(s: Snapshot, mem: dict) -> dict:
 async def _ks_check_contradictions(s: Snapshot, mem: dict) -> dict:
     from case_engine.claim import find_contradicting_claims
     from case_engine.contradiction import detect_contradiction
+    from case_engine.temporal import resolve_case_relative_claims
     pool = await get_pool()
+    # CONSOLIDATION §2.2-2: resolve what the case itself can resolve
+    # BEFORE scanning — a resolved 'after the rollback' claim compares
+    # soundly instead of abstaining, and the scan below then sees its
+    # new bounds. Bounded + idempotent by construction (resolve skips
+    # claims that already carry bounds).
+    if os.getenv("ICE_TEMPORAL_RESOLUTION", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            resolutions = await resolve_case_relative_claims(s.case_id)
+        except Exception:
+            resolutions = []
+    else:
+        resolutions = []
     cur = mem.get("claim_cursor") or "1970-01-01T00:00:00+00:00"
     async with pool.acquire() as conn:
         rows = await conn.fetch(
@@ -243,6 +256,7 @@ async def _ks_check_contradictions(s: Snapshot, mem: dict) -> dict:
                 found += 1
         mem["claim_cursor"] = r["created_at"].isoformat()
     return {"claims_scanned": len(rows), "pairs_checked": checked, "contradictions": found,
+            "temporal_resolutions": len(resolutions),
             "consumed": len(rows)}
 
 
@@ -412,11 +426,24 @@ async def _ks_check_predictions(s: Snapshot, mem: dict) -> dict:
 
 async def _ks_consult_repointel(s: Snapshot, mem: dict) -> dict:
     from case_engine.collaboration import consult_repointel_for_need
+    # Dynamic ramp-up (the directive's calibration contract): the
+    # trigger fired on the BASE floor; the executor re-checks the
+    # complexity-ramped floor before spending the consult. A young,
+    # uncertain case keeps its exploration license; a mature case that
+    # knows itself pays economy-of-presence and skips the consult.
+    voi = estimate_consult_voi(s, mem)
+    dynamic_ramp = os.getenv("ICE_DYNAMIC_RAMP", "0").strip().lower() in ("1", "true", "yes", "on")
+    floor = await _ramped_consult_voi_min(s.case_id) if dynamic_ramp else _consult_voi_min()
+    if voi < floor:
+        mem["consulted_at_seq"] = s.event_seq
+        return {"status": "skipped_low_voi", "voi": voi,
+                "ramped_floor": floor, "state_changes": 0, "consumed": 0}
     out = await consult_repointel_for_need(s.case_id, repo=s.repo)
     mem["consulted_at_seq"] = s.event_seq
     mem["consulted_at_claims"] = s.claims
     mem["consulted_at_gaps"] = s.gaps_open
     return {"status": out.get("status"), "verdict": out.get("verdict"),
+            "ramped_floor": floor,
             "state_changes": out.get("state_changes")}
 
 
@@ -468,6 +495,25 @@ async def _ks_diagnose(s: Snapshot, mem: dict) -> dict:
     }
 
 
+async def _ks_observe_architecture(s: Snapshot, mem: dict) -> dict:
+    """Project Observer cycle (ECOSYSTEM_VISION §7.5): rebuild the Atlas,
+    run the §7.4 architectural question rules, surface the observations
+    as workspace candidates and (above the severity floor) raise real
+    questions. Deterministic — no LLM. Silence is a valid outcome."""
+    from case_engine.project_observer import observe_case
+    report = await observe_case(s.case_id, repo=s.repo)
+    mem["observed_at_seq"] = s.event_seq
+    return {
+        "mode": report["mode"],
+        "observations": len(report["observations"]),
+        "questions_raised": len(report["questions"]),
+        "candidates": len(report["candidates"]),
+        "modules": report["atlas"]["stats"]["module_count"],
+        "structural": report["atlas"]["stats"]["structural"],
+        "consumed": 0,
+    }
+
+
 def _falsification_enabled() -> bool:
     env = os.getenv("ENABLE_FALSIFICATION_LOOP")
     if env is not None:
@@ -477,9 +523,76 @@ def _falsification_enabled() -> bool:
 
 
 def _consult_voi_min() -> float:
+    """The BASE VOI floor (synchronous, for the KS trigger lambda).
+
+    Precedence: env override > adaptive_params measured value > default
+    0.35. The trigger is a cheap synchronous gate, so it uses the base;
+    the DYNAMIC RAMP (complexity-scaled exploration license / economy of
+    presence) is applied inside _ks_consult_repointel, which runs async
+    and can measure complexity. See adaptive_params.ramped_param.
+    """
+    env = os.getenv("ICE_CONSULT_VOI_MIN")
+    if env:
+        try:
+            return float(env)
+        except ValueError:
+            pass
+    return _adaptive_base("consult_voi_min", 0.35)
+
+
+_ADAPTIVE_CACHE: dict[str, tuple[float, float]] = {}
+
+
+def _adaptive_base(key: str, default: float) -> float:
+    """Synchronous cached read of a measured param's BASE value.
+
+    The KS triggers cannot await; measured values change rarely (only a
+    sweep or a user writes them), so a 60 s cache is safe. Falls back to
+    the default whenever the table is missing (degraded mode).
+    """
+    import time as _time
+    now = _time.monotonic()
+    cached = _ADAPTIVE_CACHE.get(key)
+    if cached and now - cached[1] < 60.0:
+        return cached[0]
+    val = default
     try:
-        return float(os.getenv("ICE_CONSULT_VOI_MIN", "0.35"))
-    except ValueError:
+        import asyncio as _aio
+
+        async def _read() -> float:
+            from case_engine.adaptive_params import get_param
+            res = await get_param(key)
+            return float(res["value"])
+
+        inside_loop = False
+        try:
+            _aio.get_running_loop()
+            # already inside a loop (called from async test/step code):
+            # do not poison the 60s cache with the fallback default.
+            inside_loop = True
+            val = default
+        except RuntimeError:
+            val = float(_aio.run(_read()))
+        if not inside_loop:
+            _ADAPTIVE_CACHE[key] = (val, now)
+    except Exception:
+        val = default
+    return val
+
+
+async def _ramped_consult_voi_min(case_id: str) -> float:
+    """The VOI floor WITH the dynamic ramp (async path, executor-side)."""
+    env = os.getenv("ICE_CONSULT_VOI_MIN")
+    if env:
+        try:
+            return float(env)
+        except ValueError:
+            pass
+    try:
+        from case_engine.adaptive_params import ramped_param
+        res = await ramped_param("consult_voi_min", case_id)
+        return float(res["value"])
+    except Exception:
         return 0.35
 
 
@@ -552,6 +665,12 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "verify leading hypothesis and code assumptions against external referee"
        if (s.hypotheses > 0 or (s.repo and s.gaps_open > 0)) and m.get("self_examined_at_seq", -1) < s.event_seq else None,
        _ks_self_examine),
+    KS("observe_architecture", 2, False,
+       lambda s, m: "rebuild the project Atlas and raise architectural questions"
+       if (os.getenv("ICE_OBSERVER_AUTOPILOT", "0").strip().lower() in ("1", "true", "yes", "on")
+           and (s.evidence > 0 or s.claims > 0)
+           and m.get("observed_at_seq", -1) + 12 <= s.event_seq) else None,
+       _ks_observe_architecture),
     KS("diagnose", 1, False,
        lambda s, m: "localize any first trajectory invariant failure"
        if (s.hypotheses > 0 or s.contradictions_active > 0) and m.get("diagnosed_at_seq", -1) < s.event_seq else None,

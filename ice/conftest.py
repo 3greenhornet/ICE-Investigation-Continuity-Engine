@@ -94,6 +94,8 @@ _ICE_MIGRATIONS_IDEMPOTENT = [
     "db/migrations/028_centralisation.sql",
     "db/migrations/029_event_hash_chain.sql",
     "db/migrations/030_llm_registry_columns.sql",
+    "db/migrations/031_adaptive_state.sql",
+    "db/migrations/032_personal_layer.sql",
 ]
 _schema_ready = False
 

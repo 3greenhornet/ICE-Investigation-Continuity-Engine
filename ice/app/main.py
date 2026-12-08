@@ -26,7 +26,7 @@ from app.routes import autopilot as autopilot_routes
 from app.routes import (
     actions, cases, claims, contradictions, decisions, discovery, evidence, gaps,
     goals, guide, health, hypotheses, investigation, knowledge, questions, reasoning,
-    repointel, replay, requests, drives,
+    repointel, replay, requests, drives, atlas,
 )
 from db.connection import close_db, init_db
 
@@ -139,3 +139,6 @@ app.include_router(repointel.router, prefix=f"{PREFIX}/repointel", tags=["repoin
 app.include_router(guide.router, prefix=f"{PREFIX}/guide", tags=["guide"])
 app.include_router(health.router, prefix=PREFIX, tags=["health"])
 app.include_router(autopilot_routes.router, prefix=PREFIX, tags=["autopilot"])
+# 2026-12-08: Living Project Model (Project Atlas), Project Observer and
+# the goal-biased PageRank briefing map (ECOSYSTEM_VISION §7 + PLAN §6).
+app.include_router(atlas.router, prefix=PREFIX, tags=["atlas"])

@@ -148,6 +148,18 @@ EVENT_TYPES: frozenset[str] = frozenset({
     "pedagogy_step_advanced",
     "pedagogy_check_evaluated",
     "pedagogy_practice_concluded",
+    # temporal plane (CONSOLIDATION §2.2-2 — a relative-time reference
+    # resolved against the case's own events/evidence/actions instead of
+    # abstaining; each resolution carries its provenance)
+    "relative_time_resolved",
+    # adaptive-parameter plane (measured operating points + dynamic
+    # ramp-up; every set is bounded + provenance-carrying — no silent
+    # self-tuning)
+    "adaptive_param_set",
+    # personal-cognitive plane (preference records with provenance;
+    # inference promotes to confirmed only through an explicit user
+    # action — the goal system's rule)
+    "preference_recorded",
 })
 
 

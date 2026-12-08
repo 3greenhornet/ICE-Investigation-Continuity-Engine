@@ -26,6 +26,10 @@ MIGRATIONS = [
     "026_agent_provenance",
     "027_case_questions",
     "028_centralisation",
+    "029_event_hash_chain",
+    "030_llm_registry_columns",
+    "031_adaptive_state",
+    "032_personal_layer",
 ]
 
 

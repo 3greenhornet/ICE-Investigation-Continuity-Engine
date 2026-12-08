@@ -1,3 +1,40 @@
+
+## 2026-12-08 (later) — the engineering pass: phases 1-6 + live dogfood
+
+Six phases over the master directive's specification, every mechanism
+tested, all commits local (no pushes):
+
+1. Temporal resolution + replay round-trip (CONSOLIDATION 2.2-2/2.4-3):
+   relative-time claims resolve against pinning claims / evidence
+   observed_at / completed actions before the gate abstains; the
+   round-trip CI test found 2 real replay drift bugs (direct-created
+   claims invisible to replay; action status mapping).
+2. Project Atlas + Project Observer + PageRank briefing map + epistemic
+   opportunities (ECOSYSTEM_VISION 7, PLAN 6) — all derived views, no
+   new store.
+3. Homeostatic drive dynamics + adaptive parameters with dynamic
+   ramp-up (Hari synthesis; migration 031; strict bounds; full audit
+   chain; the consult executor applies the ramped VOI floor).
+4. The friend-to-friend contract (both repos): versioned event feed +
+   goal-ranked findings on RepoIntel (branch
+   f2f/versioned-feed-and-goal-ranking); ICE client + routes + tests.
+5. The empirical harness: param_sweeps (fresh-case-per-point; found the
+   observer routing bug), ablation_matrix (no destructive
+   interference), adversarial_suite (AD1-AD10, 10/10).
+6. Personal layer foundations (migration 032 + personal.py; identity,
+   preferences with provenance/supersession/user-only confirmation).
+
+Live dogfood (ICE on ICE with live RepoIntel): 19/19 steps; autopilot
+mechanisms ran live; the dynamic ramp fired (skipped_low_voi); the f2f
+loop closed (ICE goals -> RepoIntel ranking, rel 0.588); consult
+explains_blocker with 4 state changes; structural Atlas (8 real
+subsystems); observer correctly silent. Two live-found integration bugs
+fixed (non-sqlite graph store; HTTP hub format).
+
+Suites: 553 unit + 222 integration green, offline, embedded Postgres 16
++ pgvector. The LLM quality path remains unexercised (no credentials) —
+unchanged from the audit's honest list.
+
 ## 2026-12-07 — Part 4 polish + the evalsuite (separate, intelligent, dynamic testing)
 
 Read every current doc (README, GAP-ACCOUNTING, SELF-EVALUATION, REPORT_CARD,

@@ -961,7 +961,14 @@ async def test_replay_reconstructs_more_event_types(db_pool):
     state = await replay_case(case.case_id)
     assert len(state.claims) >= 1
     assert a.action_id in state.actions
-    assert state.actions[a.action_id] == "executed"
+    # Replay round-trip fix (2026-12-08): the reconstructed status must be
+    # FAITHFUL to the persisted row (the ABSTAIN executor completes with
+    # evidence, so the live status is 'completed'); the old assertion
+    # pinned the event-type name instead of the state it produced.
+    async with db_pool.acquire() as conn:
+        live_status = await conn.fetchval(
+            "SELECT status FROM actions WHERE action_id = $1", a.action_id)
+    assert state.actions[a.action_id] == live_status
     assert len(state.decisions) >= 1
 
 

@@ -705,6 +705,17 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     except Exception:
         recalled_lessons = []
 
+    # Personalized PageRank briefing map (PLAN §6, 2026-12-02): the
+    # case's own graph, goal-biased, packed into ~1k tokens so a session
+    # agent sees which nodes matter without reading the whole case.
+    briefing_map: dict[str, Any] = {}
+    try:
+        from case_engine.briefing_map import personalized_pagerank_map
+        if os.getenv("ICE_BRIEFING_MAP", "0").strip().lower() in ("1", "true", "yes", "on"):
+            briefing_map = await personalized_pagerank_map(case_id)
+    except Exception:
+        briefing_map = {}
+
     return {
         "case_id": case_id,
         "title": summary.get("title"),
@@ -713,6 +724,12 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         "unsure": unsure,
         "needs_you": needs_you,
         "open_questions": open_questions,
+        "map": briefing_map.get("map") or None,
+        "map_stats": {
+            k: briefing_map.get(k)
+            for k in ("node_count", "edge_count", "personalization_mass")
+            if briefing_map
+        } or None,
         "known": [
             {
                 "card_id": c.get("card_id"),

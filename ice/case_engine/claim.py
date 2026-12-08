@@ -175,6 +175,7 @@ async def create_claim(
     valid_until: Optional[datetime] = None,
     supporting_evidence_ids: Optional[list[str]] = None,
     confidence: float = 0.5,
+    emit_event: bool = True,
 ) -> Claim:
     """Create a claim row directly (bypasses LLM extraction).
 
@@ -224,6 +225,25 @@ async def create_claim(
             supporting_evidence_ids or [],
             confidence,
             now,
+        )
+
+    # Replay round-trip fix (CONSOLIDATION §2.4-3): claims created through
+    # the direct API were invisible to event-sourced replay — only the
+    # extraction paths emitted claim_extracted. Every DIRECT create now
+    # gets its own event; the extraction batch paths pass emit_event=False
+    # and emit one aggregate event carrying every claim id (their per-run
+    # event-count contract is unchanged by this fix).
+    if emit_event:
+        await _emit_event(
+            case_id,
+            "claim_extracted",
+            {
+                "claim_ids": [claim_id],
+                "claim_count": 1,
+                "extraction": "direct_create",
+                "evidence_id": (supporting_evidence_ids or [None])[0],
+                "claim_type": claim_type,
+            },
         )
 
     async with pool.acquire() as conn:
@@ -344,6 +364,7 @@ async def extract_claims_deterministic(evidence_id: str) -> list[Claim]:
                 claim_type=claim_type,  # type: ignore[arg-type]
                 scope={"extraction": "deterministic_fallback"},
                 supporting_evidence_ids=[evidence_id],
+                emit_event=False,
             )
         except Exception as exc:
             logger.debug("deterministic claim create failed: %s", exc)
@@ -476,6 +497,7 @@ async def _extract_claims_from_table(evidence, table: dict) -> list[Claim]:
                 valid_until=ts,
                 supporting_evidence_ids=[evidence.evidence_id],
                 confidence=0.9,
+                emit_event=False,
             ))
         except Exception as exc:
             logger.debug("table claim create failed: %s", exc)
@@ -606,6 +628,7 @@ async def extract_claims(evidence_id: str) -> list[Claim]:
             valid_from=_parse_iso(item.get("valid_from")),
             valid_until=_parse_iso(item.get("valid_until")),
             supporting_evidence_ids=[evidence_id],
+            emit_event=False,
         )
         created_claims.append(claim)
 

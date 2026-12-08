@@ -9,6 +9,26 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Synthesized Engineering Pass Integration: Phases 1–6 & Opt-In Toggles (2026-12-08)
+
+Synthesized commit `5897296..3a12e2d` from sibling engineering pass (`C:\claude.env\ICE-Investigation-Continuity-Engine_complete_2026-12-08\ICE-Investigation-Continuity-Engine`) onto `ICE-improved` (`b096309`), keeping all `.env` multi-provider auto-loading, TTL caches (`_semantic_candidates`, `check_goal_code_maturity`), `semantic_judge` `await`, and inline ISO-8601 timestamp separation intact while adding opt-in runtime toggles and synthesis fixes:
+
+- **Merged Phases 1–6 (from `3a12e2d`)**:
+  - **Phase 1 — Epistemology & Replay (`case_engine/temporal.py`, `claim.py`, `action.py`, `replay.py`, `contradiction.py`)**: Deterministic relative-time anchor extraction & 3-source resolution (`pinning claim > evidence observed_at > executed action`), replay round-trip fixes (`create_claim(emit_event=True)` for direct creates; `action_executed` carries final `'completed'|'executed'` status).
+  - **Phase 2 — Project Atlas, Observer, PageRank Briefing Map & Epistemic Opportunities (`atlas.py`, `project_observer.py`, `briefing_map.py`, `endogenous.py`, `app/routes/atlas.py`, `autopilot.py`)**: Derived 3-level project model (L0/L1/L2) + staleness + §7.4 question rules, deterministic §7.5 observer cycle, goal-biased Personalized PageRank briefing map (~1k tokens), Source 9 epistemic opportunities, and 4 `/atlas` + `/observer/run` + `/briefing-map` routes.
+  - **Phase 3 — Homeostasis & Adaptive Params (`db/migrations/031_adaptive_state.sql`, `homeostasis.py`, `adaptive_params.py`, `drives.py`, `app/routes/atlas.py`)**: Asymptotic drive trajectory/velocity/viability (`ALPHA=0.25`) + bounded 6-parameter registry (`env > user > measured > default`) with auditable `ramped_param` scaling and 4 REST endpoints.
+  - **Phase 4 — F2F Contract Client (`repointel_client.py`, `app/routes/repointel.py`, `tests/unit/test_f2f_contract.py`)**: `get_events_since` + `get_ranked_findings`, HTTP architecture fallback (`get_architecture_http`) & `sqlite_master` `nodes` probe in `_search_code_sql`, and routes `/repointel/events/feed` and `/repointel/findings/ranked`.
+  - **Phase 5 — Empirical Harness (`benchmark/param_sweeps.py`, `ablation_matrix.py`, `adversarial_suite.py`)**: Min/Optimal/Max sweeps, solo-vs-combined ablation matrix, and AD1–AD10 adversarial scenarios.
+  - **Phase 6 — Personal Layer Foundations (`db/migrations/032_personal_layer.sql`, `case_engine/personal.py`, `tests/integration/test_personal_layer.py`)**: `person_identity` + `preference_records` with provenance, supersession chains, and user-only promotion.
+  - **Tests & Dogfood**: `test_temporal_resolution.py`, `test_replay_roundtrip.py`, `test_atlas_observer.py`, `test_homeostasis_adaptive.py`, `test_personal_layer.py`, `test_f2f_contract.py`, `scripts/dogfood_live.py` (claims/integration results from upstream pass remain to be re-run in this workspace alongside migrations `031`/`032`).
+- **Synthesis, Toggle Isolation & Bugfixes**:
+  - **Opt-in toggles (all default `"0"` so independent benchmarks/autopilot stay isolated until enabled)**: `ICE_TEMPORAL_RESOLUTION` (`contradiction.py`, `autopilot.py::_ks_check_contradictions`), `ICE_OBSERVER_AUTOPILOT` (`autopilot.py::KNOWLEDGE_SOURCES`), `ICE_DYNAMIC_RAMP` (`autopilot.py::_ks_consult_repointel`), `ICE_HOMEOSTASIS_ENABLED` (`drives.py`), `ICE_EPISTEMIC_OPPORTUNITIES` (`endogenous.py`), and `ICE_BRIEFING_MAP` (`collaboration.py`, defaulted `"0"`). Direct routes & unit/integration functions work unconditionally; integration tests/ablation arms enable their own toggle explicitly.
+  - **Fixed `_adaptive_base` cache poisoning (`autopilot.py`)**: Stopped caching `default` for 60s when `_aio.get_running_loop()` forces fallback inside an active asyncio loop.
+  - **Unified HTTP helpers & timeouts (`repointel_client.py`)**: Extracted `_http_get_json` shared helper across `get_architecture_http`, `get_events_since`, and `get_ranked_findings` with consistent `5s` default `REPOINTEL_SEARCH_TIMEOUT`.
+  - **Migration list parity & Windows dogfood fix**: Added `032_personal_layer` to `run_benchmark_offline.py`, `scripts/api_smoke.py`, and `scripts/run_verify.py` (missing upstream); updated `dogfood_live.py` default Postgres DSN from Linux `/tmp` socket to `127.0.0.1:5432/ice_cognitive` and matched repo name `ICE-improved`.
+
+---
+
 ## Contradiction Temporal Precision, Judge Await Fix & Live Ingestion Timeout (2026-12-08)
 
 - **Inline ISO-8601 event timestamp separation (`case_engine/contradiction.py`, `tests/unit/test_contradiction_candidates.py`)**: Added `_ISO_TS_RE` and `_extract_inline_iso_point()` so `check_temporal_compatibility()` rejects pairs where both claims have `valid_from is None and valid_until is None` and carry distinct single inline ISO-8601 timestamps (preventing repeated auto-rollback / log events at different instants from colliding). Added unit test `test_temporal_gate_separates_distinct_inline_iso_event_timestamps`. On `benchmark.card_pipeline --cases case_05_deploy_loop --arms extracted` (`card_pipeline_20261208T094123.json`), `contradictions_detected` dropped from 6+ to `2` (`false_positives_semantic=1`, `real_unplanted_semantic=1`, `planted_found=True`, `primary_rank_semantic=1`).
