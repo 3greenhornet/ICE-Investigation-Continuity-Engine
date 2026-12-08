@@ -280,3 +280,47 @@ exactly the behaviors the improvements document mandated removing).
   call `get_pool()` against the standing DATABASE_URL DB without the db
   fixture — they only pass when that DB carries the schema (why they were
   "green" before). Standing DBs are now migrated; noted as a known wart.
+
+## 2026-12-09 (later) — CI-1, CI-2, CI-3(partial): the collaborator programme, first full day
+
+The CI programme (docs/plan/COLLABORATIVE_INTELLIGENCE_PLAN.md) executed
+from CI-0 through CI-3-partial in one day, on top of the GitHub merge:
+
+- **CI-1A** (8c32299): epistemic opportunities record (migration 034 +
+  `case_engine/opportunity.py`): the single noticing store — observer
+  `consumed` is real (was a hardcoded 0), the workspace attention pass
+  consumes open noticings, the Atlas `questioned_but_unlinked` dead rule
+  fixed (goal-links vs question-links) with regression tests.
+- **CI-1B** (12ded46): standing interests — no new store (interests are
+  global knowledge cards): read-paths only. Drives curiosity multiplier
+  (bounded 1.4x), recall same-topic boost, briefing standing-interests
+  line.
+- **CI-1C** (12ded46): the five audit-found orphans wired: consolidate KS
+  (the ecology chain's first in-loop caller), verify_integrity KS (tamper
+  evidence in the loop), diagnose eats the flow report + memory decision
+  table and re-enters the loop, guide_engine -> self-exam (the
+  socratic_guide angle: LLM doubts, RepoIntel grading, one reward signal).
+  The mechanism map: ZERO orphans for the first time in the project's
+  history; KNOWN_ORPHANS emptied on purpose, as promised.
+- **CI-2** (c4a8e8a): the generative observer — the heart. Nine
+  perspectives DPP-sampled with a refractory, standing interests steering
+  relevance; the open prompt (generative_observer v1); the referee rule
+  (RepoIntel grades every hint — grounded carries file:line, speculative
+  carries its discriminating test); the triage ladder enforced;
+  human_decision items born needs_human; silence recorded, volume never
+  rewarded. Offline tests: +5. Live credentialed pass: see
+  benchmark/results/ci2_live_*.json (first run with real LLM credentials
+  in the project's history — p50 per pass recorded there).
+- **CI-3 partial** (0c263c4): consult reads the f2f goal-ranked findings
+  FIRST (degradation cascade kept); consume_feed KS — the versioned event
+  feed consumed with a cursor persisted across steps, every missed event
+  a noticing, replays deduped. The full analyze_need evidence bundle is
+  designed, NOT built — honest status.
+- LLM wiring: the NVIDIA_NIM key slots into the existing chain (a direct
+  nvidia_nim/nemotron-3-ultra-550b slot added before its openrouter
+  mirror). Smoke: JSON correct, p50 3.4s on the 550B.
+- Environment note for future sessions: pgserver data persists at
+  /home/z/my-project/.pgdata (scripts/pg_up.py is idempotent); standing
+  DBs need migrations (scripts/ice_migrate.py); the editable install is
+  REQUIRED (`pip install -e ice/`) or discovery-DPP degrades — that was
+  the "3 pre-existing failures" all along (plan §4.4 closed).
