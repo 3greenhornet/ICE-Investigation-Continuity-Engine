@@ -9,6 +9,13 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Async Offload, Live Stress & Evaluation Hardening Pass (2026-12-08)
+
+- **Async `RepoIntelClient` offloads & silent bug fix**: Offloaded `repointel_event_sync` (`app/routes/repointel.py`), `self_exam._check_external_referee`, and `goals.critique_goal` to `asyncio.to_thread(...)`; fixed `goals.critique_goal` calling nonexistent `await rc.find_findings(...)` (now `rc.get_findings(severity="critical", limit=4)`), which previously threw `AttributeError` silently inside `except Exception`; lowered `REPOINTEL_SEARCH_TIMEOUT` default from `20s` to `5s` in `repointel_client.py`. Measured via live `scripts/integration_smoke.py` (600 requests, concurrency=25): `errors` dropped `23/600` -> `0/600`, `GET /health` p95 improved `13,913ms` -> `508.2ms` (`27x`), `/repointel/architecture` p95 `24.3s` -> `2.1s`.
+- **Evaluation & Live Server Baselines**: Applied missing migrations `023`–`028` to persistent `ice_eval` (30 tables parity with `ice_cognitive`; parity check added to `scripts/doctor.py`); `scripts.dogfood_pr3` passed on `ice_eval`; `benchmark.unknown_cards` improved `7/11` -> `10/11` on warm `ice_eval` (`card_decision` fails only when cross-case workspace candidates exist); `benchmark.e0_head_to_head` measured `arm_a_model_alone` (`1.00` leading) vs `arm_c_full_ice` (`0.00` leading / `0.60` top-3), exposing generic template over-linking in hybrid induction; live `POST /autopilot/step` succeeded (`execute_readonly_actions`, `reward=0.777`) and `verify_event_chains.py` verified `23/23` chains valid on `ice_cognitive`.
+
+---
+
 ## PR-0..PR-5 Hardening, Common-Sense Bank, Stress & Measurement Cards Synthesis (2026-12-08)
 
 Synthesised and integrated PR-0 through PR-5 from `C:\claude.env\ICE-FINAL-REPO` on top of `cae7a0a` without regressing `knowledge_cards`, coalesced sources/evidence, `outcome_ledger` decoding/dedupe, or benchmark isolation:

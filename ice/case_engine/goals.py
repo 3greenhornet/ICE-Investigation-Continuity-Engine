@@ -1935,9 +1935,13 @@ async def critique_goal(
         if not repo and getattr(case_obj, "title", "").startswith("RepoIntel: "):
             repo = case_obj.title.split("RepoIntel: ", 1)[1].strip()
         if repo:
-            from case_engine.collaboration import RepoIntelClient
-            rc = RepoIntelClient()
-            findings = await rc.find_findings(repo, severity="critical")
+            from case_engine.repointel_client import RepoIntelClient
+
+            def _fetch_critical():
+                rc = RepoIntelClient(repo=repo)
+                return rc.get_findings(severity="critical", limit=4) if rc.is_available else []
+
+            findings = await asyncio.to_thread(_fetch_critical)
             if findings:
                 repo_ctx = "; ".join(str(f.get("message") or "")[:90] for f in findings[:4])
     except Exception:

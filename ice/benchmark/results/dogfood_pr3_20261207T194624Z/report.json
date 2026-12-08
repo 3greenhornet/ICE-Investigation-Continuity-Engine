@@ -1,0 +1,111 @@
+{
+  "ran_at": "2026-12-07T19:46:24.463175+00:00",
+  "case_id": "case_a288ea6d7cad",
+  "actions": [
+    {
+      "action": "1_self_case_real_content",
+      "goals_recorded": 6,
+      "goals_newly_created": 6,
+      "evidence_items": 7
+    },
+    {
+      "action": "2_probes_on_own_objective",
+      "inquiry_questions": [
+        "What problem is the project actually solving (why is it being built)?",
+        "Which decisions are still open? Which alternatives were considered?",
+        "What outcome does the developer want \u2014 what would make the first version genuinely useful?",
+        "Who are the intended users and what should they be able to achieve?",
+        "What hard constraints exist (tech, time, resources, environment)?"
+      ],
+      "inquiry_slots_filled": "0/8",
+      "inquiry_candidates_considered": 8,
+      "commonsense_questions": []
+    },
+    {
+      "action": "3_self_exam_known_answer",
+      "known_answer": "the two fresh-DB defects are fixed (e5ed27f)",
+      "status": "checked_clean",
+      "angle": "code_reality",
+      "referee_verdict": "external_state_consistent",
+      "honest_degradation": false,
+      "raw_keys": [
+        "angle",
+        "case_id",
+        "confirmed_doubt",
+        "doubt",
+        "referee",
+        "status"
+      ]
+    },
+    {
+      "action": "4_ecology_laws_on_own_claims",
+      "evidence_extracted_this_run": 7,
+      "active_claims": 26,
+      "patterns_formed": 0,
+      "pattern_titles": [],
+      "curiosities_formed": 0
+    },
+    {
+      "action": "5_briefing_as_session_gate",
+      "briefing_words": 434,
+      "full_dump_words": 493,
+      "context_saved_ratio": 0.12,
+      "found": {
+        "leading_hypothesis": null,
+        "claims_count": 26,
+        "repointel_insights": [],
+        "active_goals": [
+          {
+            "goal_id": "goal_891028394b19",
+            "kind": "milestone",
+            "statement": "PR-0 merge hygiene + fresh-DB gate"
+          },
+          {
+            "goal_id": "goal_6db19c1e65ed",
+            "kind": "milestone",
+            "statement": "PR-1 measurement completion: the 9 Unknowns + layer-3 ablations"
+          },
+          {
+            "goal_id": "goal_1c9f462a28a2",
+            "kind": "milestone",
+            "statement": "PR-2 stress testing ST1-ST8"
+          },
+          {
+            "goal_id": "goal_938cb3e97cd7",
+            "kind": "milestone",
+            "statement": "PR-3 dogfooding: the project used on itself"
+          },
+          {
+            "goal_id": "goal_3df519cc4244",
+            "kind": "milestone",
+            "statement": "PR-4 common-sense question bank Q1-Q9"
+          },
+          {
+            "goal_id": "goal_2723efe43826",
+            "kind": "milestone",
+            "statement": "PR-5 hardening backlog"
+          }
+        ],
+        "agent_notes": []
+      },
+      "unsure": {
+        "active_contradictions": 0,
+        "stale_insights": [],
+        "open_gaps": []
+      },
+      "needs_you_count": 3
+    },
+    {
+      "action": "6_real_user_decisions_in_queue",
+      "enqueued": 5,
+      "open_needs_user_total": 16,
+      "titles": [
+        "Merge and push timing",
+        "The two orphaned modules (S5)",
+        "dhriti's 5 commits (PLAN \u00a710 Q2)",
+        "Untracked benchmark JSONs (PLAN \u00a710 Q4)",
+        "DEC6 PDF deletion (PLAN \u00a710 Q8)"
+      ]
+    }
+  ]
+}

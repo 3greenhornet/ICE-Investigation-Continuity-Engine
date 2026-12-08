@@ -1,0 +1,101 @@
+{
+  "ran_at": "2026-12-07T19:46:57.823378+00:00",
+  "cards": {
+    "card_causal_links": {
+      "pass": true,
+      "metrics": {
+        "proposed_edges": 2,
+        "cause_effect_pair_found": true,
+        "reversed_pair_avoided": true,
+        "only_precedes_never_causes": true
+      },
+      "detail": "cause-before-effect ordering proposed as PRECEDES from the timeline"
+    },
+    "card_decision": {
+      "pass": false,
+      "metrics": {
+        "fresh": "INVESTIGATE",
+        "stale": "INVESTIGATE"
+      },
+      "detail": "explore ladder: investigate on movement, abstain when stale"
+    },
+    "card_falsification": {
+      "pass": true,
+      "metrics": {
+        "falsified": true,
+        "status_flipped": true
+      },
+      "detail": "Contradicting evidence (0.95) exceeds supporting (0.30) by more than 0.50"
+    },
+    "card_goal_decomposition": {
+      "pass": true,
+      "metrics": {
+        "sub_questions": 5,
+        "facets_covered": 3
+      },
+      "detail": "clarity-1 goal -> 5 open questions across 3 facets (never auto-accepted)"
+    },
+    "card_goal_maturity": {
+      "pass": true,
+      "metrics": {
+        "unevidenced_claim_refused": true,
+        "evidenced_claim_recorded": true,
+        "recorded_maturity": "tested"
+      },
+      "detail": "maturity above scaffolded requires evidence \u2014 enforced"
+    },
+    "card_goals_formation": {
+      "pass": true,
+      "metrics": {
+        "proposals": 0
+      },
+      "detail": "deterministic adjacent-goal path ran; proposals grounded in the planted gap"
+    },
+    "card_information_gaps": {
+      "pass": true,
+      "metrics": {
+        "discriminating_gap_priority": 1.0,
+        "one_sided_gap_priority": 0.3
+      },
+      "detail": "balanced-pair gap (max entropy) outranks the one-sided floor"
+    },
+    "card_predictions": {
+      "pass": true,
+      "metrics": {
+        "mean_brier": 0.3,
+        "perfect_brier": 0.0001,
+        "confident_miss_brier": 0.9801
+      },
+      "detail": "6 planted predictions resolved"
+    },
+    "card_research_prose": {
+      "pass": true,
+      "metrics": {
+        "facts_and_citations_present": true,
+        "tier_separation_holds": true,
+        "deterministic": true,
+        "established_cited": 2
+      },
+      "detail": "planted facts + citations present; tier separation + determinism hold"
+    },
+    "ablation:falsification_margin": {
+      "pass": true,
+      "metrics": {
+        "falsified_with_margin_removed": false
+      },
+      "detail": "huge margin removes the flip \u2014 the card measures the mechanism"
+    },
+    "ablation:gap_blocking": {
+      "pass": true,
+      "metrics": {
+        "priority_single_hypothesis": 0.3
+      },
+      "detail": "with <2 discriminated hypotheses the priority hits the 0.3 floor"
+    }
+  },
+  "summary": {
+    "total": 11,
+    "passed": 10,
+    "failed": 1
+  }
+}

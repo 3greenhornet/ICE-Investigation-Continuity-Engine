@@ -10,6 +10,7 @@ Purpose:    Exposes RepoIntel's precision code tools over FastAPI (/api/v1/repoi
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Optional
 
@@ -251,7 +252,11 @@ async def repointel_event_sync(payload: RepoIntelEventPayload):
         reaction["file_path"] = payload.file_path
     elif payload.event_type == "CodeDriftDetected" and payload.symbol:
         reaction["action_taken"] = "checked_blast_radius"
-        reaction["impact"] = client.get_impact_radius(payload.symbol, max_depth=2) if client.is_available else []
+        reaction["impact"] = (
+            await asyncio.to_thread(client.get_impact_radius, payload.symbol, max_depth=2)
+            if client.is_available
+            else []
+        )
 
     if persist and payload.case_id:
         # State mutation goes through case_engine ingestion only (AGENTS.md

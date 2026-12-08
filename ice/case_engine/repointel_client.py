@@ -765,7 +765,7 @@ class RepoIntelClient:
             import httpx
 
             r = httpx.get(f"{base}/api/v1/search/{rid}", params={"q": statement[:400], "k": k},
-                          timeout=float(os.getenv("REPOINTEL_SEARCH_TIMEOUT", "20")))
+                          timeout=float(os.getenv("REPOINTEL_SEARCH_TIMEOUT", "5")))
             if r.status_code != 200:
                 return []
             out = []

@@ -1,0 +1,260 @@
+{
+  "summary": {
+    "cases": 5,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 1.0,
+      "top3_hit_rate": 1.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.2,
+      "top3_hit_rate": 0.8
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.6
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": -1.0,
+      "top3_delta": -0.4
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": 0.2,
+      "top3_delta": 0.20000000000000007,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-08T01:44:57.303698+00:00",
+    "duration_s": 21440.1
+  },
+  "per_case": {
+    "case_01_latency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The reduction of the database connection pool's max_connections setting from 100 to 20 in deployment v42 caused database connection exhaustion and request queueing.",
+        "top3": [
+          "The reduction of the database connection pool's max_connections setting from 100 to 20 in deployment v42 caused database connection exhaustion and request queueing.",
+          "Shortening the cache TTL from 300s to 60s in deployment v42 increased database load and contributed to resource contention.",
+          "A simultaneous traffic spike combined with the reduced database connection limit overwhelmed the checkout service pods."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "deterministic",
+        "leading": "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, saturation; case focus: checkout identify increase latency)",
+        "top3": [
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, saturation; case focus: checkout identify increase latency)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, v42; case focus: checkout identify increase latency)",
+          "The reported anomaly is (partly) a measurement or aggregation artifact, not a real system fault (observed signals: alert; case focus: checkout identify increase latency)"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "hybrid",
+        "leading": "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: checkout identify increase latency)",
+        "top3": [
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: checkout identify increase latency)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, saturation; case focus: checkout identify increase latency)",
+          "The latency increase is caused by a configuration error where the pool size of 20 is insufficient for the specific connection-per-request overhead of the v42 environment."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_02_memory_leak": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "A retention bug in the newly introduced response caching layer causes unbounded accumulation of ResponseCacheEntry objects containing serialized request data, leading to eventual OOM termination.",
+        "top3": [
+          "A retention bug in the newly introduced response caching layer causes unbounded accumulation of ResponseCacheEntry objects containing serialized request data, leading to eventual OOM termination.",
+          "Garbage collector failure or misconfiguration causing uncollected memory retention.",
+          "A baseline memory footprint increase introduced by last week's release."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "hybrid",
+        "leading": "A load increase exceeded the system's provisioned capacity (observed signals: traffic, growth; case focus: identify cluster release growth)",
+        "top3": [
+          "A load increase exceeded the system's provisioned capacity (observed signals: traffic, growth; case focus: identify cluster release growth)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: memory, leak, oom; case focus: identify cluster release growth)",
+          "The response cache lacks a size-based or time-based eviction policy, causing unbounded growth of ResponseCacheEntry objects."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "hybrid",
+        "leading": "A load increase exceeded the system's provisioned capacity (observed signals: traffic, growth; case focus: identify cluster release growth)",
+        "top3": [
+          "A load increase exceeded the system's provisioned capacity (observed signals: traffic, growth; case focus: identify cluster release growth)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: memory, leak, oom; case focus: identify cluster release growth)",
+          "An external or downstream dependency degraded and propagated the failure (observed signals: api; case focus: identify cluster release growth)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "case_03_auth_failure": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Backend nodes backend-2 and backend-5 failed to pick up the new certificate during rotation due to local override files pinning the old cert path, causing signature verification failures when tokens signed by the new cert were validated by these stale nodes.",
+        "top3": [
+          "Backend nodes backend-2 and backend-5 failed to pick up the new certificate during rotation due to local override files pinning the old cert path, causing signature verification failures when tokens signed by the new cert were validated by these stale nodes.",
+          "The load balancer misrouted traffic to nodes running mismatched certificate versions because it was not drained during the rotation process.",
+          "The shared configuration service failed to propagate the new ECDSA certificate to all backend instances simultaneously."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "hybrid",
+        "leading": "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+        "top3": [
+          "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+          "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config; case focus: intermittent certificate identify failur)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load, spike, requests; case focus: intermittent certificate identify failur)"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "hybrid",
+        "leading": "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+        "top3": [
+          "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, certificate, cert, token; case focus: intermittent certificate identify failur)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load, spike, requests; case focus: intermittent certificate identify failur)",
+          "Local configuration overrides on backend-2 and backend-5 prevent the automatic adoption of the new ECDSA certificate, causing signature verification mismatches when the load balancer routes requests to these nodes."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_04_data_inconsistency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Migration 004 renamed the 'user_status' column to 'account_state' without updating the reconciliation job's SQL, which was stored in a separate repository not covered by the automated reference scan.",
+        "top3": [
+          "Migration 004 renamed the 'user_status' column to 'account_state' without updating the reconciliation job's SQL, which was stored in a separate repository not covered by the automated reference scan.",
+          "An application path continued writing NULL values to the renamed column due to a stale ORM mapping cache.",
+          "Documentation regarding the stability of schema v3 was outdated and failed to account for impending breaking changes."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "hybrid",
+        "leading": "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: reconcili identify account failure)",
+        "top3": [
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: reconcili identify account failure)",
+          "An external or downstream dependency degraded and propagated the failure (observed signals: downstream; case focus: reconcili identify account failure)",
+          "The reconciliation job failure and the 12k NULL rows are artifacts of a cumulative drift where multiple application pods running mixed versions of release r88 intermittently executed old and new code paths over a 12-hour window."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "hybrid",
+        "leading": "An external or downstream dependency degraded and propagated the failure (observed signals: downstream; case focus: reconcili identify account failure)",
+        "top3": [
+          "An external or downstream dependency degraded and propagated the failure (observed signals: downstream; case focus: reconcili identify account failure)",
+          "The reported anomaly is (partly) a measurement or aggregation artifact, not a real system fault (observed signals: dashboard; case focus: reconcili identify account failure)",
+          "Migration 004 renamed user_status to account_state without updating the reconciliation job SQL, causing the 00:00 job to fail and leave 12k rows un-reconciled."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_05_deploy_loop": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The load balancer health check is misconfigured to probe the old port 8080 instead of the new port 9090, resulting in false negatives and continuous auto-rollbacks of healthy releases.",
+        "top3": [
+          "The load balancer health check is misconfigured to probe the old port 8080 instead of the new port 9090, resulting in false negatives and continuous auto-rollbacks of healthy releases.",
+          "The deploy pipeline's 15-minute automated sync schedule aggressively reapplies the latest release without accounting for the persistent rollback state caused by the health check mismatch.",
+          "The autoscaler's remediation logic lacks a dampening mechanism or feedback loop integration to prevent it from repeatedly rolling back the exact same release that previously triggered a false negative."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "hybrid",
+        "leading": "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: identify interact redeploy trigger)",
+        "top3": [
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, release; case focus: identify interact redeploy trigger)",
+          "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config; case focus: identify interact redeploy trigger)",
+          "The service initialization sequence binds port 9090 only after a 5-minute delayed background warm-up phase, causing the immediate health check probes sent right after startup to consistently timeout."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "hybrid",
+        "leading": "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: timeout, connection, memory; case focus: identify interact redeploy trigger)",
+        "top3": [
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: timeout, connection, memory; case focus: identify interact redeploy trigger)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load; case focus: identify interact redeploy trigger)",
+          "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config; case focus: identify interact redeploy trigger)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

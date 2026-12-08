@@ -7,6 +7,7 @@ Unconfirmed doubts are discarded cleanly; confirmed discrepancies become tracked
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import random
@@ -140,7 +141,6 @@ async def _check_external_referee(
 
             client = RepoIntelClient(repo=repo)
             if client.is_available:
-                rid = client.resolve_repo_id()
                 active_goals = []
                 try:
                     active_goals = [g for g in await list_goals(case_id, include_superseded=False) if g.get("status") == "active"]
@@ -151,22 +151,28 @@ async def _check_external_referee(
                 scope_texts.extend(c.statement for c in claims[:5])
                 scope_blob = " ".join(scope_texts).lower()
 
-                # Prefer findings in files matching the leading hypothesis / goals via code search.
                 query = (leading.statement if leading is not None else (scope_texts[0] if scope_texts else "")).strip()[:240]
-                matched_files: list[str] = []
-                if query and hasattr(client, "search_code"):
-                    for h in client.search_code(query, repo_id=rid, limit=4) or []:
-                        fp = str(h.get("file_path") or h.get("path") or "").strip()
-                        if fp and fp not in matched_files:
-                            matched_files.append(fp)
 
-                candidates: list[dict[str, Any]] = []
-                for fp in matched_files[:4]:
-                    candidates.extend(client.get_findings(repo_id=rid, file_path=fp, limit=5) or [])
-                for f in client.get_findings(repo_id=rid, severity="critical", limit=10) or []:
-                    fp = str(f.get("file_path") or "")
-                    if fp and (fp.lower() in scope_blob or fp in matched_files) and f not in candidates:
-                        candidates.append(f)
+                def _query_repointel_sync():
+                    if not client.is_available:
+                        return [], []
+                    rid = client.resolve_repo_id()
+                    m_files: list[str] = []
+                    if query and hasattr(client, "search_code"):
+                        for h in client.search_code(query, repo_id=rid, limit=4) or []:
+                            fp = str(h.get("file_path") or h.get("path") or "").strip()
+                            if fp and fp not in m_files:
+                                m_files.append(fp)
+                    cands: list[dict[str, Any]] = []
+                    for fp in m_files[:4]:
+                        cands.extend(client.get_findings(repo_id=rid, file_path=fp, limit=5) or [])
+                    for f in client.get_findings(repo_id=rid, severity="critical", limit=10) or []:
+                        fp = str(f.get("file_path") or "")
+                        if fp and (fp.lower() in scope_blob or fp in m_files) and f not in cands:
+                            cands.append(f)
+                    return m_files, cands
+
+                matched_files, candidates = await asyncio.to_thread(_query_repointel_sync)
 
                 tracked_blob = " ".join(gp.needed_evidence for gp in open_gaps).lower()
                 relevant = [
