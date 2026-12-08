@@ -525,17 +525,78 @@ async def _ks_self_examine(s: Snapshot, mem: dict) -> dict:
 
 
 async def _ks_diagnose(s: Snapshot, mem: dict) -> dict:
+    """CI-1C wiring: diagnose now EATS the two learning diagnostics (the
+    process-flow report and the memory decision table) — they are its
+    natural food — and a localization RE-ENTERS the loop as a defect-class
+    epistemic opportunity instead of a log line."""
     from case_engine.trajectory import localize_first_failure
 
     res = await localize_first_failure(s.case_id)
-    mem["diagnosed_at_seq"] = s.event_seq
+
+    # natural food 1: process-flow stalls (loops, unexecuted proposals)
+    flow = None
+    try:
+        from case_engine.introspection import investigation_flow_report
+        flow = await investigation_flow_report(s.case_id)
+    except Exception as exc:
+        logger.debug("diagnose: flow report unavailable: %s", exc)
+
+    # natural food 2: the memory decision table (encode/retrieve/reason)
+    memory = None
     first = res.get("first_failure")
+    if isinstance(first, dict):
+        try:
+            from case_engine.diagnostics import memory_diagnostic_report
+
+            facts = [str(first.get("invariant") or "")[:100]]
+            try:
+                from case_engine.information_gap import list_gaps_for_case
+                for g in sorted(await list_gaps_for_case(s.case_id, resolved=False),
+                                key=lambda x: -(x.priority or 0))[:2]:
+                    facts.append(str(g.needed_evidence)[:100])
+            except Exception:
+                pass
+            memory = await memory_diagnostic_report(s.case_id, [f for f in facts if f])
+        except Exception as exc:
+            logger.debug("diagnose: memory diagnostic unavailable: %s", exc)
+
+    mem["diagnosed_at_seq"] = s.event_seq
     mem["last_first_failure"] = first.get("invariant") if isinstance(first, dict) else None
-    return {
+
+    # the localization re-enters the loop (CI-1C)
+    if isinstance(first, dict):
+        try:
+            from case_engine.opportunity import record_opportunity
+
+            await record_opportunity(
+                s.case_id,
+                f"First trajectory failure localized at invariant "
+                f"\"{first.get('invariant', '?')}\" ({first.get('violation_type', '?')}).",
+                origin="diagnose:trajectory",
+                classification="defect",
+                significance=0.7,
+                evidence=[{"first_failure": {k: first.get(k) for k in
+                                             ("invariant", "violation_type", "event_seq")}}],
+            )
+        except Exception as exc:
+            logger.debug("diagnose: opportunity recording failed: %s", exc)
+
+    out = {
         "first_failure": mem["last_first_failure"],
         "violations": len(res.get("violations") or []),
         "scanned": res.get("scanned", 0),
     }
+    if flow:
+        out["flow"] = {
+            k: flow.get(k) for k in
+            ("proposed", "executed", "failed", "stalled", "loops")
+            if flow.get(k) is not None
+        }
+    if memory and memory.get("results"):
+        out["memory_failures"] = sorted({
+            r.get("failure") for r in memory["results"] if r.get("failure")
+        })
+    return out
 
 
 async def _ks_observe_architecture(s: Snapshot, mem: dict) -> dict:
@@ -563,6 +624,59 @@ def _falsification_enabled() -> bool:
         return env.strip().lower() in ("1", "true", "yes", "on")
     from case_engine.action import ENABLE_FALSIFICATION_LOOP
     return bool(ENABLE_FALSIFICATION_LOOP)
+
+
+async def _ks_verify_integrity(s: Snapshot, mem: dict) -> dict:
+    """CI-1C: verify_event_chain had no in-loop caller — tamper evidence
+    was exercised only by tests. Scheduled here every ~24 events; a broken
+    chain is a defect-class noticing, never a crash."""
+    from case_engine.retention import verify_event_chain
+
+    rep = await verify_event_chain(s.case_id)
+    mem["verified_at_seq"] = s.event_seq
+    out = {
+        "valid": bool(rep.get("valid")),
+        "events": rep.get("events", 0),
+        "first_broken_seq": rep.get("first_broken_seq"),
+    }
+    if not out["valid"] and rep.get("error") is None:
+        try:
+            from case_engine.opportunity import record_opportunity
+
+            await record_opportunity(
+                s.case_id,
+                f"Event-chain verification failed: the tamper-evidence chain "
+                f"breaks at seq {out['first_broken_seq']}.",
+                origin="verify_event_chain",
+                classification="defect",
+                significance=0.9,
+                evidence=[{"first_broken_seq": out["first_broken_seq"]}],
+            )
+            out["recorded"] = True
+        except Exception as exc:
+            logger.warning("verify_integrity: opportunity recording failed: %s", exc)
+    return out
+
+
+async def _ks_consolidate(s: Snapshot, mem: dict) -> dict:
+    """CI-1C: the ecology chain (consolidation_laws) had no in-loop caller.
+    Scheduled here every ~16 events: >=3 similar cards -> pattern, every
+    open contradiction -> a curiosity question, >=5 questions on one theme
+    across >=3 cases -> a standing interest, resolved outcomes -> lessons.
+    Idempotent at every boundary (dedup on card keys), so re-running is a
+    no-op, never a duplicate."""
+    from case_engine.consolidation_laws import run_consolidation
+
+    res = await run_consolidation(s.case_id)
+    mem["consolidated_at_seq"] = s.event_seq
+    return {
+        "patterns": len(res.get("patterns") or []),
+        "curiosity_questions": len(res.get("curiosity") or []),
+        "interests": len(res.get("interests") or []),
+        "investigations": len(res.get("investigations") or []),
+        "lessons": len(res.get("lessons") or []),
+    }
+
 
 
 def _consult_voi_min() -> float:
@@ -722,6 +836,14 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "localize any first trajectory invariant failure"
        if (s.hypotheses > 0 or s.contradictions_active > 0) and m.get("diagnosed_at_seq", -1) < s.event_seq else None,
        _ks_diagnose),
+    KS("verify_integrity", 1, False,
+       lambda s, m: "re-verify the case event hash chain (tamper evidence)"
+       if m.get("verified_at_seq", -1) + 24 <= s.event_seq else None,
+       _ks_verify_integrity),
+    KS("consolidate", 2, False,
+       lambda s, m: "run the ecology laws (patterns, curiosity questions, interests, lessons) over recent knowledge"
+       if m.get("consolidated_at_seq", -1) + 16 <= s.event_seq else None,
+       _ks_consolidate),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.

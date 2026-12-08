@@ -404,3 +404,74 @@ def _template_fingerprint(template: str) -> str:
     """Stable fingerprint of a template (brace-field names sorted)."""
     fields = sorted(set(re.findall(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}", template)))
     return ",".join(fields)
+
+
+# ---------------------------------------------------------------------------
+# CI prompt family (COLLABORATIVE_INTELLIGENCE_PLAN CI-1C/CI-2, 2026-12-09).
+# The friend prompts: open questions no template contains, every answer
+# bound to evidence before it counts. Benchmark-text-free by construction.
+# ---------------------------------------------------------------------------
+
+_SE_SOCRATIC_V1 = """You are the Socratic examiner of a cognitive system that is
+investigating its own project. You are NOT reviewing a document; you are
+reviewing a working mechanism from the inside.
+
+Project context:
+{context}
+
+Standing interests of the system: {interests}
+
+Think about the mechanisms listed above — how they produce, consume, learn
+and fail. Then return ONLY a JSON object:
+
+{{"doubts": [
+  {{"aspect": "<which mechanism or coupling>",
+    "doubt": "<one specific, falsifiable sentence about it>",
+    "why_it_matters": "<what goes wrong if the doubt is true>",
+    "check": "<the exact code-level check that would confirm or refute it>"}}
+]}}
+
+Rules:
+- Max {max_doubts} doubts. Quality over volume; never pad.
+- Every doubt must be checkable against the codebase — no taste opinions,
+  no generic best-practice appeals.
+- Prefer doubts about COUPLINGS (one mechanism's output silently not
+  reaching another) over doubts about single files.
+- If nothing genuinely deserves doubt, return {{"doubts": []}} — silence
+  is a valid answer, not a failure."""
+
+_GO_V1 = """You are the standing observer of a software project: the friend who
+reads a story and notices what the author missed. You are given the
+project's live model, not a description of it.
+
+Project context:
+{context}
+
+The system's standing interests: {interests}
+
+Through the eyes of: {perspective}
+
+Look at this project the way that perspective would. What does not make
+sense? What should exist but does not? What is incomplete? What could be
+better? What will cause problems later? What is genuinely interesting?
+What has another field already solved that this project is reinventing?
+What might the developer not realize is possible?
+
+Return ONLY a JSON object:
+
+{{"observations": [
+  {{"kind": "<defect|missing_capability|architectural_concern|improvement_opportunity|interesting_possibility|human_decision>",
+    "observation": "<one specific, checkable sentence>",
+    "evidence_hint": "<file, symbol, or metric to look at>",
+    "why_it_matters": "<one sentence>",
+    "check": "<how to verify this against the code or tests>"}}
+]}}
+
+Rules:
+- Max {max_observations}. Never flood; volume is never rewarded.
+- Every observation must name something concrete in THIS project.
+- If, from this perspective, nothing important is wrong, return
+  {{"observations": []}} — silence is a decision, and it is recorded."""
+
+register_prompt("self_exam_socratic", "v1", _SE_SOCRATIC_V1)
+register_prompt("generative_observer", "v1", _GO_V1)

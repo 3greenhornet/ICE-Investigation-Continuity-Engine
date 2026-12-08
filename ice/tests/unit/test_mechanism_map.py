@@ -24,15 +24,12 @@ except Exception:  # pragma: no cover
 
 # The surface-only / unwired set as of 2026-12-09. Every entry is a real
 # integration finding with a note in the map; none is padding.
-KNOWN_ORPHANS = {
-    "consolidation_laws -> pattern",      # Hari ecology chain: built, no in-loop caller
-    "consolidation_laws -> interest",
-    "consolidation_laws -> lesson",
-    "diagnose -> failure_localization",   # trajectory output: surface (routes/MCP) only
-    "guide_engine -> guide_probe",        # Socratic engine: API/MCP only, not the self-exam
-    "introspection -> flow_report",       # PM4Py inversion: surface only
-    "memory_diagnostics -> memory_diagnostic",  # EvalMem-lite: Lab + routes only
-}
+# The surface-only / unwired set as of 2026-12-09 AFTER CI-1C: EMPTY.
+# Every entry below was wired by CI-1C (the consolidate and
+# verify_integrity KS, the diagnose inputs, the socratic_guide angle) and
+# the set shrank on purpose, as the docstring promised. The test failing
+# on a NEW orphan is the alarm working.
+KNOWN_ORPHANS: set[str] = set()
 
 
 def test_no_starved_consumers():

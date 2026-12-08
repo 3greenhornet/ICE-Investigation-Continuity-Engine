@@ -26,6 +26,20 @@ ANGLES: tuple[str, ...] = (
     "outcome_flatline",
 )
 
+
+def _available_angles() -> tuple[str, ...]:
+    """CI-1C: the socratic_guide angle exists only when an LLM is
+    reachable (it generates open doubts no template contains). Without
+    credentials the five deterministic angles carry the exam alone."""
+    try:
+        from case_engine.llm import llm_available
+
+        if llm_available():
+            return ANGLES + ("socratic_guide",)
+    except Exception:
+        pass
+    return ANGLES
+
 BANDIT_PATH = Path(
     os.getenv(
         "ICE_SELF_EXAM_STATE",
@@ -94,12 +108,13 @@ def select_probe_angle(
     (§5.0: one reward signal). Without it, the JSON file remains the
     fallback cache — environments without a reachable ledger keep working.
     """
-    if explicit and explicit in ANGLES:
+    if explicit and explicit in _available_angles():
         return explicit
     bandit = stats if stats is not None else _load_bandit()
-    best_angle = ANGLES[0]
+    angles = _available_angles()
+    best_angle = angles[0]
     best_draw = -1.0
-    for angle in ANGLES:
+    for angle in angles:
         a, b = bandit.get(angle, [1.0, 1.0])
         draw = random.betavariate(max(0.1, a), max(0.1, b))
         if draw > best_draw:
@@ -125,7 +140,7 @@ async def ledger_bandit_stats() -> Optional[dict[str, list[float]]]:
     out: dict[str, list[float]] = {}
     for r in rows:
         key = str(r.get("target_key") or "").strip()
-        if not key or key not in ANGLES:
+        if not key or key not in _available_angles():
             continue
         a, b = out.get(key, [1.0, 1.0])
         if str(r.get("outcome") or "") == "helped":
@@ -312,6 +327,13 @@ async def run_self_examination(
         explicit=angle,
         stats=await ledger_bandit_stats(),
     )
+
+    # CI-1C (BvD #1, finally wired): the Socratic engine asks ICE about
+    # ICE — LLM-generated doubts about the project's own mechanisms, each
+    # graded against code by RepoIntel before it counts.
+    if chosen == "socratic_guide":
+        return await _socratic_guide_pass(case_id, repo)
+
     recalled_known: list[dict[str, Any]] = []
     try:
         from case_engine.knowledge import recall_for_need
@@ -393,4 +415,218 @@ async def run_self_examination(
         "finding": verdict["finding"],
         "gap_id": gap.gap_id,
         "confirmed_doubt": True,
+    }
+
+
+# ---------------------------------------------------------------------------
+# CI-1C: the socratic_guide angle — the BvD #1 design, finally wired.
+# The Socratic engine asks ICE about ICE; RepoIntel grades every doubt
+# against code before it counts. Silence (no LLM, no doubts) is valid.
+# ---------------------------------------------------------------------------
+
+async def _socratic_context(case_id: str, repo: Optional[str]) -> str:
+    """A bounded view of the project for the examiner (<= ~700 chars)."""
+    parts: list[str] = []
+    try:
+        from case_engine.atlas import build_atlas
+
+        atlas = await build_atlas(case_id, repo=repo)
+        stats = atlas.get("stats", {}) or {}
+        parts.append(
+            f"Project: {atlas.get('case_id', '?')} — modules {stats.get('module_count', 0)}, "
+            f"subsystems {stats.get('subsystem_count', stats.get('structural', 0))}, "
+            f"goals {len(atlas.get('unlinked_goals') or []) + sum(len(m.get('active_goals') or []) for m in atlas.get('modules', []))}"
+        )
+        questioned = [
+            m.get("label") for m in atlas.get("modules", [])
+            if m.get("open_questions")
+        ][:4]
+        if questioned:
+            parts.append("Modules with open questions: " + ", ".join(q for q in questioned if q))
+    except Exception:
+        parts.append("Project: atlas unavailable")
+    if repo:
+        try:
+            from case_engine.collaboration import _repo_freshness, _safe_repo_client
+
+            client = _safe_repo_client(repo)
+            if client:
+                fresh = _repo_freshness(client, repo)
+                parts.append(
+                    f"Repo: {repo} @ {str(fresh.get('commit_hash') or '?')[:12]} "
+                    f"({fresh.get('findings_count', '?')} findings)"
+                )
+        except Exception:
+            parts.append(f"Repo: {repo} (freshness unavailable)")
+    try:
+        from case_engine.outcome_ledger import read_outcomes_pg
+
+        rows = await read_outcomes_pg(limit=40)
+        helped = sum(1 for r in rows if r.get("outcome") == "helped")
+        parts.append(f"Recent outcomes: {len(rows)} rows, {helped} helped")
+    except Exception:
+        pass
+    return "\n".join(parts)[:700] or "Project: no context available"
+
+
+async def _socratic_guide_pass(case_id: str, repo: Optional[str]) -> dict[str, Any]:
+    """One socratic examination: LLM doubts, RepoIntel grading, ledger credit.
+
+    Every doubt comes back GROUNDED (code evidence attached) or SPECULATIVE
+    (carrying its discriminating test). Grounded doubts become information
+    gaps + defect-class opportunities; speculative ones become risk-class
+    opportunities with their test. The bandit learns from the ledger row
+    like every other angle — one reward signal, no private learner.
+    """
+    from case_engine.llm import _call_llm_json
+    from case_engine.prompts import get_prompt
+
+    version, template = get_prompt("self_exam_socratic")
+    try:
+        from case_engine.knowledge import open_interests
+        interests = "; ".join(
+            (c.get("topic") or "")[:40] for c in await open_interests(limit=3)
+        ) or "none yet"
+    except Exception:
+        interests = "none yet"
+
+    context = await _socratic_context(case_id, repo)
+    prompt = template.format(context=context, interests=interests, max_doubts=4)
+
+    data = await _call_llm_json(
+        prompt,
+        system_prompt=(
+            "You are a rigorous internal examiner. Doubts must be specific, "
+            "falsifiable and checkable against this codebase. Return ONLY JSON."
+        ),
+        role="CRITIC",
+        operation="self_exam_socratic",
+        prompt_id="self_exam_socratic",
+        prompt_version=version,
+        temperature=0.4,
+        case_id=case_id,
+    )
+    doubts = [d for d in ((data or {}).get("doubts") or []) if isinstance(d, dict)][:4]
+
+    # RepoIntel grading: a doubt is GROUNDED only if code evidence answers it
+    client = None
+    if repo:
+        try:
+            from case_engine.collaboration import _safe_repo_client
+
+            client = _safe_repo_client(repo)
+        except Exception:
+            client = None
+
+    grounded: list[dict[str, Any]] = []
+    speculative: list[dict[str, Any]] = []
+    for d in doubts:
+        doubt_text = str(d.get("doubt") or "").strip()
+        if not doubt_text:
+            continue
+        check = str(d.get("check") or "").strip()[:200]
+        entry = {
+            "aspect": str(d.get("aspect") or "")[:80],
+            "doubt": doubt_text[:300],
+            "check": check,
+        }
+        hits: list[dict[str, Any]] = []
+        if client and check:
+            try:
+                import asyncio as _aio
+
+                found = await _aio.to_thread(client.search_code, check[:120], repo, 2)
+                hits = [
+                    {
+                        "file_path": h.get("file_path") or h.get("file") or "?",
+                        "line_start": h.get("line_start") or h.get("line"),
+                    }
+                    for h in (found or [])[:2]
+                ]
+            except Exception:
+                hits = []
+        if hits:
+            entry["evidence"] = hits
+            grounded.append(entry)
+        else:
+            entry["discriminating_test"] = check
+            speculative.append(entry)
+
+    # grounded doubts -> information gaps + defect opportunities
+    for g in grounded:
+        try:
+            from case_engine.information_gap import create_gap
+
+            gap = await create_gap(
+                case_id=case_id,
+                needed_evidence=f"[self_exam:socratic] {g['doubt'][:240]}",
+                why_needed=f"Socratic examiner flagged the coupling '{g['aspect']}'",
+                priority=0.7,
+            )
+            g["gap_id"] = gap.gap_id
+        except Exception:
+            pass
+        try:
+            from case_engine.opportunity import record_opportunity
+
+            await record_opportunity(
+                case_id,
+                f"Socratic doubt (grounded): {g['doubt'][:200]}",
+                origin="self_exam:socratic",
+                classification="defect",
+                significance=0.6,
+                evidence=g.get("evidence"),
+            )
+        except Exception:
+            pass
+
+    # speculative doubts -> risk opportunities carrying their test
+    for sp in speculative:
+        try:
+            from case_engine.opportunity import record_opportunity
+
+            await record_opportunity(
+                case_id,
+                f"Socratic doubt (speculative): {sp['doubt'][:200]}",
+                origin="self_exam:socratic",
+                classification="risk",
+                significance=0.45,
+                discriminating_test=sp.get("discriminating_test"),
+            )
+        except Exception:
+            pass
+
+    # ledger credit: the shared reward bus, same as every angle
+    any_grounded = bool(grounded)
+    try:
+        from case_engine.outcome_ledger import record_outcome_pg
+
+        await record_outcome_pg(
+            mechanism="self_exam",
+            case_id=case_id,
+            target_key="socratic_guide",
+            outcome="helped" if any_grounded else "neutral",
+            delta=1.0 if any_grounded else 0.0,
+            cost=1,
+            metadata={
+                "referee": "llm_critic+repointel_code",
+                "doubt": (grounded or speculative or [{}])[0].get("doubt", ""),
+                "grounded": len(grounded),
+                "speculative": len(speculative),
+            },
+            need="self-examination socratic angle",
+            source="self_exam",
+        )
+    except Exception:
+        pass
+    _update_bandit("socratic_guide", any_grounded)
+
+    return {
+        "status": "socratic_guide",
+        "case_id": case_id,
+        "angle": "socratic_guide",
+        "doubt": (grounded or speculative or [{}])[0].get("doubt", ""),
+        "doubts": {"grounded": grounded, "speculative": speculative},
+        "referee": "llm_critic+repointel_code",
+        "confirmed_doubt": any_grounded,
     }

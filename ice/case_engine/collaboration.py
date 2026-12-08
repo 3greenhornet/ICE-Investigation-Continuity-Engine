@@ -736,6 +736,20 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
         except Exception:
             preferences = []
 
+    # CI-1B: one line of standing interests — the system's persistent
+    # cares, visible to every session that starts here.
+    standing_interests: list[dict[str, Any]] = []
+    try:
+        from case_engine.knowledge import open_interests
+
+        for c in await open_interests(limit=3):
+            standing_interests.append({
+                "topic": (c.get("topic") or "")[:80],
+                "title": (c.get("title") or "")[:120],
+            })
+    except Exception:
+        standing_interests = []
+
     return {
         "case_id": case_id,
         "title": summary.get("title"),
@@ -751,6 +765,7 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
             if briefing_map
         } or None,
         "preferences": preferences,
+        "standing_interests": standing_interests,
         "known": [
             {
                 "card_id": c.get("card_id"),

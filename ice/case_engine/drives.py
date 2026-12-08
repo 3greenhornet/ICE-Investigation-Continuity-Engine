@@ -210,6 +210,20 @@ async def compute_case_drives(case_id: str) -> dict[str, float]:
         unexplained_claims=unexplained_count,
     )
 
+    # CI-1B: standing interests amplify curiosity (a promise to keep
+    # caring). Bounded (<=1.4x) so a burst of interest cards cannot
+    # hijack the drive.
+    try:
+        from case_engine.knowledge import open_interests
+
+        n_interests = len(await open_interests(limit=8))
+        if n_interests:
+            pressures["curiosity"] = pressures["curiosity"] * min(
+                1.4, 1.0 + 0.05 * n_interests
+            )
+    except Exception as exc:
+        logger.debug("interest multiplier skipped: %s", exc)
+
     q_helped: Optional[float] = None
     q_hurt: Optional[float] = None
     try:

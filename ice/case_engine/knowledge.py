@@ -219,6 +219,19 @@ async def list_cards(
     return [_row_to_card(r) for r in rows]
 
 
+async def open_interests(limit: int = 10) -> list[dict[str, Any]]:
+    """Standing interests (CI-1B): global interest cards — the system's
+    persistent attention biases. Formed by consolidation Law 4 (>=5 open
+    questions on one theme across >=3 cases); read by drives (curiosity
+    multiplier), recall ranking (same-topic boost), the case briefing
+    (one line) and the generative observer's perspective sampler (CI-2).
+    """
+    try:
+        return await list_cards(kind="interest", limit=limit)
+    except Exception:
+        return []
+
+
 def rank_cards_for_need(
     need_text: str,
     cards: list[dict[str, Any]],
@@ -258,6 +271,13 @@ def rank_cards_for_need(
         helped = 1.0 if prov.get("outcome") == "helped" else 0.0
         seen = min(3, int(c.get("seen_count") or 1)) / 3.0  # repetition = robustness, capped
         score = 0.55 * overlap + 0.25 * recency + 0.10 * helped + 0.10 * seen
+        # CI-1B: standing interests bias recall toward their theme — a
+        # persisted interest is a promise to keep caring about this topic.
+        if c.get("kind") == "interest":
+            topic_toks = _tokens(str(c.get("topic") or ""))
+            topic_overlap = len(need_toks & topic_toks) / max(1, len(need_toks))
+            if topic_overlap > 0:
+                score += 0.20 * topic_overlap
         scored.append((score, c))
     # highest score first; recency breaks ties deterministically
     scored.sort(key=lambda pair: (-pair[0], str(pair[1].get("updated_at") or "")))
