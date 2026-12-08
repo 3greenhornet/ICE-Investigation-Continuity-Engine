@@ -553,7 +553,10 @@ def quality_diversity_select(
         cells.setdefault(key, []).append(cand)
     selected: list[HypothesisCandidate] = []
     for key in sorted(cells):
-        cell = sorted(cells[key], key=lambda c: -c.score)
+        cell = sorted(
+            cells[key],
+            key=lambda c: (c.origin == "ice_induction_deterministic", -c.score),
+        )
         selected.extend(cell[:per_cell])
     return selected
 
@@ -688,11 +691,15 @@ async def _llm_tournament(
 
 
 def _deterministic_tournament(candidates: list[HypothesisCandidate]) -> list:
-    """Offline ordering: score, then coverage, then testability (stable)."""
+    """Offline ordering: non-template origin, then score, coverage, testability."""
     return sorted(
         candidates,
-        key=lambda c: (-c.score, -len(c.supporting_observations),
-                       -len(c.predictions)),
+        key=lambda c: (
+            c.origin == "ice_induction_deterministic",
+            -c.score,
+            -len(c.supporting_observations),
+            -len(c.predictions),
+        ),
     )
 
 
@@ -811,9 +818,12 @@ async def induce_hypotheses(
                 "LLM hypothesis induction unavailable (%s); falling back to deterministic candidates",
                 exc,
             )
+    # Only fall back to generic fault-class templates when the LLM produced
+    # fewer than 2 hypotheses; otherwise canned templates outscore specific
+    # root causes via broad keyword overlap (E0 finding 2026-12-08).
     det_cands = (
         _deterministic_candidates(claims, case.objective)
-        if getattr(case, "case_type", "debug") == "debug"
+        if len(candidates) < 2 and getattr(case, "case_type", "debug") == "debug"
         else []
     )
     if det_cands:

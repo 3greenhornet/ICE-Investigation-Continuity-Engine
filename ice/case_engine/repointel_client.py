@@ -23,6 +23,8 @@ import logging
 import os
 import re
 import sqlite3
+import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -109,6 +111,11 @@ _GOAL_STOP_WORDS = {
     "repository", "repositories", "code", "codebase", "feature", "features", "work",
     "works", "every", "only", "less", "more", "such", "some", "each", "also", "very",
 }
+
+
+_SEMANTIC_CACHE: dict[tuple[str, str, int], tuple[float, List[str]]] = {}
+_SEMANTIC_CACHE_LOCK = threading.Lock()
+_SEMANTIC_CACHE_TTL_S = float(os.getenv("ICE_SEMANTIC_CACHE_TTL", "30"))
 
 
 class RepoIntelClient:
@@ -761,6 +768,13 @@ class RepoIntelClient:
         base = os.getenv("REPOINTEL_URL", "").rstrip("/")
         if not rid or not base:
             return []
+        cache_key = (rid, statement[:400], int(k))
+        now = time.monotonic()
+        if _SEMANTIC_CACHE_TTL_S > 0:
+            with _SEMANTIC_CACHE_LOCK:
+                cached = _SEMANTIC_CACHE.get(cache_key)
+                if cached and (now - cached[0]) < _SEMANTIC_CACHE_TTL_S:
+                    return list(cached[1])
         try:
             import httpx
 
@@ -775,7 +789,13 @@ class RepoIntelClient:
                 desc = f"{h['symbol_name']} (Function in {h['file_path']})"
                 if desc not in out:
                     out.append(desc)
-            return out[:5]
+            result = out[:5]
+            if _SEMANTIC_CACHE_TTL_S > 0:
+                with _SEMANTIC_CACHE_LOCK:
+                    if len(_SEMANTIC_CACHE) >= 128:
+                        _SEMANTIC_CACHE.clear()
+                    _SEMANTIC_CACHE[cache_key] = (time.monotonic(), list(result))
+            return result
         except Exception as exc:  # network / server down: keyword fallback
             logger.debug("RepoIntel semantic search unavailable: %s", exc)
             return []

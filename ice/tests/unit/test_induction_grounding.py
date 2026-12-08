@@ -146,3 +146,34 @@ class TestSemanticGroundingMatcher:
         monkeypatch.setattr(engine.memory, "EMBEDDING_BACKEND", "gemini")
         assert _embed_matrix(CLAIMS) is None
 
+
+@pytest.mark.unit
+def test_llm_candidates_outrank_generic_deterministic_templates():
+    """E0 regression (2026-12-08): canned fault templates must never evict
+    or outscore specific LLM hypotheses in the same cell or tournament."""
+    from case_engine.induction import (
+        HypothesisCandidate,
+        _deterministic_tournament,
+        quality_diversity_select,
+    )
+
+    llm_cand = HypothesisCandidate(
+        statement="Pool max_connections reduced from 100 to 20 in v42",
+        mechanism="Pool exhaustion",
+        origin="llm_inducer",
+        descriptors={"causal_level": "component", "mechanism_class": "resource_exhaustion"},
+        score=0.45,
+    )
+    det_cand = HypothesisCandidate(
+        statement="A resource is being exhausted (observed signals: pool)",
+        mechanism="Generic template",
+        origin="ice_induction_deterministic",
+        descriptors={"causal_level": "component", "mechanism_class": "resource_exhaustion"},
+        score=0.95,
+    )
+
+    selected = quality_diversity_select([det_cand, llm_cand], per_cell=1)
+    assert selected == [llm_cand]
+    ranked = _deterministic_tournament([det_cand, llm_cand])
+    assert ranked[0] is llm_cand
+

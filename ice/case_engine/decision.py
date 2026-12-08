@@ -397,6 +397,7 @@ async def _decide_explore(case) -> Decision:
     # its tables may be mid-migration — a broken workspace must not break
     # decisions).
     workspace_top = None
+    local_top = None
     try:
         from case_engine.workspace import run_workspace_cycle
 
@@ -404,6 +405,14 @@ async def _decide_explore(case) -> Decision:
         selected = ws.get("selected") or []
         if selected:
             workspace_top = selected[0]
+            local_top = next(
+                (
+                    c for c in selected
+                    if c.get("source") != "endogenous_global"
+                    and not str(c.get("candidate_key") or c.get("id") or "").startswith("global_")
+                ),
+                None,
+            )
     except Exception as exc:
         logger.debug("workspace pass in explore ladder failed: %s", exc)
 
@@ -423,31 +432,31 @@ async def _decide_explore(case) -> Decision:
             top_factors={"reason": "no_direction", "case_type": "explore"},
         )
 
-    # Rule 2 — a high-value exploration/speculation candidate exists
-    if workspace_top is not None and workspace_top.get("score", 0.0) >= 0.35:
+    # Rule 2a — a high-value case-local exploration candidate exists
+    if local_top is not None and local_top.get("score", 0.0) >= 0.35:
         return await _make_decision(
             case_id=case_id,
             decision_type="INVESTIGATE",
             recommended_action_id=None,
             rationale=(
                 f"Explore mode: workspace surfaced a "
-                f"{workspace_top.get('category')} candidate "
-                f"(score {workspace_top.get('score', 0):.2f}): "
-                f"{workspace_top.get('content', '')[:140]}"
+                f"{local_top.get('category')} candidate "
+                f"(score {local_top.get('score', 0):.2f}): "
+                f"{local_top.get('content', '')[:140]}"
             ),
-            confidence=float(workspace_top.get("score", 0.5)),
+            confidence=float(local_top.get("score", 0.5)),
             alternatives=[],
             top_factors={
                 "reason": "workspace_candidate",
-                "candidate_key": workspace_top.get("candidate_key"),
-                "category": workspace_top.get("category"),
-                "factors": workspace_top.get("factors"),
+                "candidate_key": local_top.get("candidate_key"),
+                "category": local_top.get("category"),
+                "factors": local_top.get("factors"),
                 "case_type": "explore",
             },
         )
 
-    # Rule 3 — stale: hypotheses exist but nothing new is arriving
-    if hypotheses and workspace_top is None:
+    # Rule 3 — stale: hypotheses exist, no case-local candidates, and nothing new is arriving
+    if hypotheses and local_top is None:
         pool = await get_pool()
         recent_events = 0
         if pool is not None:
@@ -472,7 +481,7 @@ async def _decide_explore(case) -> Decision:
                 recommended_action_id=None,
                 rationale=(
                     "Explore mode: no new evidence or hypothesis movement "
-                    "for 7 days and no workspace candidates. Consider "
+                    "for 7 days and no case-local workspace candidates. Consider "
                     "resolving, archiving, or deliberately reopening this "
                     "case instead of leaving it half-explored."
                 ),
@@ -484,6 +493,29 @@ async def _decide_explore(case) -> Decision:
                     "case_type": "explore",
                 },
             )
+
+    # Rule 2b — active (non-stale) explore case with a global cross-case candidate
+    if workspace_top is not None and workspace_top.get("score", 0.0) >= 0.35:
+        return await _make_decision(
+            case_id=case_id,
+            decision_type="INVESTIGATE",
+            recommended_action_id=None,
+            rationale=(
+                f"Explore mode: workspace surfaced a "
+                f"{workspace_top.get('category')} candidate "
+                f"(score {workspace_top.get('score', 0):.2f}): "
+                f"{workspace_top.get('content', '')[:140]}"
+            ),
+            confidence=float(workspace_top.get("score", 0.5)),
+            alternatives=[],
+            top_factors={
+                "reason": "workspace_candidate",
+                "candidate_key": workspace_top.get("candidate_key"),
+                "category": workspace_top.get("category"),
+                "factors": workspace_top.get("factors"),
+                "case_type": "explore",
+            },
+        )
 
     # Rule 4 — default
     return await _make_decision(

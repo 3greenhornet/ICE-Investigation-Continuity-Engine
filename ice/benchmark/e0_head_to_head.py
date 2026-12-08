@@ -86,23 +86,26 @@ async def arm_a_model_alone(case_dir: str) -> dict:
     if llm_available():
         # the LLM slot: one call, raw text in, one explanation out.
         # (Never the evaluator's judge model — this is the ARM itself.)
-        from case_engine.llm import _call_llm_json
+        try:
+            from case_engine.llm import _call_llm_json
 
-        raw = await _call_llm_json(
-            "You are diagnosing an incident. Read the evidence and name "
-            "the single most likely root cause in one sentence, plus two "
-            "alternatives.\n\nEVIDENCE:\n" + corpus[:12000] + "\n\n"
-            'Return ONLY JSON: {"leading": "...", "alternatives": ["...", "..."]}',
-            temperature=0.2,
-            operation="e0_model_alone",
-        )
-        if raw and raw.get("leading"):
-            return {
-                "path": "llm",
-                "leading": str(raw["leading"]),
-                "top3": [str(raw.get("leading", ""))]
-                + [str(a) for a in (raw.get("alternatives") or [])][:2],
-            }
+            raw = await _call_llm_json(
+                "You are diagnosing an incident. Read the evidence and name "
+                "the single most likely root cause in one sentence, plus two "
+                "alternatives.\n\nEVIDENCE:\n" + corpus[:12000] + "\n\n"
+                'Return ONLY JSON: {"leading": "...", "alternatives": ["...", "..."]}',
+                temperature=0.2,
+                operation="e0_model_alone",
+            )
+            if raw and raw.get("leading"):
+                return {
+                    "path": "llm",
+                    "leading": str(raw["leading"]),
+                    "top3": [str(raw.get("leading", ""))]
+                    + [str(a) for a in (raw.get("alternatives") or [])][:2],
+                }
+        except Exception:
+            pass  # degrade cleanly to deterministic_naive when quota/breaker trips
 
     # deterministic naive twin: token-frequency sentence scoring
     all_tokens = _tokens(corpus)

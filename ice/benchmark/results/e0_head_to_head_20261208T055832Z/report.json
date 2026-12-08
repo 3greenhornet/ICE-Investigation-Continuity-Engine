@@ -1,0 +1,122 @@
+{
+  "summary": {
+    "cases": 2,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.5,
+      "top3_hit_rate": 0.5
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.5
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.5,
+      "top3_hit_rate": 0.5
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.0,
+      "top3_delta": 0.0
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.5,
+      "top3_delta": 0.0,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-08T05:58:32.949640+00:00",
+    "duration_s": 505.1
+  },
+  "per_case": {
+    "case_01_latency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The reduction of the database connection pool's max_connections from 100 to 20 in deployment v42 caused database connection exhaustion and request queueing.",
+        "top3": [
+          "The reduction of the database connection pool's max_connections from 100 to 20 in deployment v42 caused database connection exhaustion and request queueing.",
+          "Shortening the cache TTL from 300s to 60s in deployment v42 increased database load and contributed to resource saturation.",
+          "A sudden surge in incoming checkout traffic coinciding with the v42 deployment overwhelmed the application pods."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "deterministic",
+        "leading": "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: checkout identify increase latency)",
+        "top3": [
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: checkout identify increase latency)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, queue, p95; case focus: checkout identify increase latency)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, v42, version; case focus: checkout identify increase latency)"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, p95; case focus: checkout identify increase latency)",
+        "top3": [
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, pool, connection, p95; case focus: checkout identify increase latency)",
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: checkout identify increase latency)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, v42; case focus: checkout identify increase latency)"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_02_memory_leak": {
+      "arm_a_model_alone": {
+        "path": "deterministic_naive",
+        "leading": "Server memory usage is growing over time on the api-server cluster",
+        "top3": [
+          "Server memory usage is growing over time on the api-server cluster",
+          "Server memory usage is growing over time, saw it on the api-server today",
+          "We noticed server memory usage is growing over time on api-server"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "deterministic",
+        "leading": "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: stale, cache, duplicate; case focus: identify cluster release growth)",
+        "top3": [
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: stale, cache, duplicate; case focus: identify cluster release growth)",
+          "An external or downstream dependency degraded and propagated the failure (observed signals: api; case focus: identify cluster release growth)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: memory, leak, oom; case focus: identify cluster release growth)"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: stale, cache, duplicate; case focus: identify cluster release growth)",
+        "top3": [
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: stale, cache, duplicate; case focus: identify cluster release growth)",
+          "An external or downstream dependency degraded and propagated the failure (observed signals: api; case focus: identify cluster release growth)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: memory, leak, oom; case focus: identify cluster release growth)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

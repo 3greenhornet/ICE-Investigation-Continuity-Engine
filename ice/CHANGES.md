@@ -9,6 +9,14 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## E0 Induction Ranking, Advise Caching & Warm-DB Explore Isolation (2026-12-08)
+
+- **E0 induction ranking (`case_engine/induction.py`, `tests/unit/test_induction_grounding.py`)**: Skip injecting generic `_FAULT_TEMPLATES` when the LLM already generates `>= 2` specific hypotheses, and prefer non-template candidates in `quality_diversity_select` and `_deterministic_tournament` so boilerplate templates never evict or outrank specific root causes. Added unit regression guard. On `benchmark.e0_head_to_head --case case_01_latency --case case_02_memory_leak`, `arm_c_full_ice` improved from `0.00` -> `0.50` leading hit (matching `arm_a_model_alone`, which also gained a `try/except` fallback to `deterministic_naive` in `benchmark/e0_head_to_head.py`).
+- **Semantic search cache (`case_engine/repointel_client.py`)**: Added 30s thread-safe TTL cache (`ICE_SEMANTIC_CACHE_TTL`, max 128 entries) on `_semantic_candidates`; `POST /repointel/advise` p50 dropped `7.3s -> 2.45s` in `integration_smoke.py`.
+- **Warm-DB explore abstention (`case_engine/decision.py`)**: `_decide_explore` now filters `global_*` / `source="endogenous_global"` candidates from `local_top` so cross-case candidates on warm multi-case DBs no longer block `Rule 3 ABSTAIN` on stale explore cases. `benchmark.unknown_cards` on warm `ice_eval` now passes **`11/11`**.
+
+---
+
 ## Async Offload, Live Stress & Evaluation Hardening Pass (2026-12-08)
 
 - **Async `RepoIntelClient` offloads & silent bug fix**: Offloaded `repointel_event_sync` (`app/routes/repointel.py`), `self_exam._check_external_referee`, and `goals.critique_goal` to `asyncio.to_thread(...)`; fixed `goals.critique_goal` calling nonexistent `await rc.find_findings(...)` (now `rc.get_findings(severity="critical", limit=4)`), which previously threw `AttributeError` silently inside `except Exception`; lowered `REPOINTEL_SEARCH_TIMEOUT` default from `20s` to `5s` in `repointel_client.py`. Measured via live `scripts/integration_smoke.py` (600 requests, concurrency=25): `errors` dropped `23/600` -> `0/600`, `GET /health` p95 improved `13,913ms` -> `508.2ms` (`27x`), `/repointel/architecture` p95 `24.3s` -> `2.1s`.
