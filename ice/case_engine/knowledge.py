@@ -60,7 +60,8 @@ def _tokens(text: str) -> set[str]:
 _CARD_COLUMNS = (
     "card_id, kind, title, content, topic, dedupe_key, source, "
     "extractor_version, content_hash, seen_count, home_store, case_id, "
-    "status, provenance, created_at, updated_at"
+    "status, provenance, created_at, updated_at, "
+    "recall_count, last_recalled_at"
 )
 
 
@@ -73,7 +74,7 @@ def _row_to_card(row) -> dict[str, Any]:
                 d[k] = json.loads(v)
             except (TypeError, ValueError):
                 d[k] = {}
-    for k in ("created_at", "updated_at"):
+    for k in ("created_at", "updated_at", "last_recalled_at"):
         if hasattr(d.get(k), "isoformat"):
             d[k] = d[k].isoformat()
     return d
@@ -274,6 +275,10 @@ async def recall_for_need(
     What consult / self-exam / synthesis / discovery call BEFORE the
     LLM: past insights, lessons, decisions and dead ends relevant to
     the need at hand. Never fabricates; returns what the index holds.
+
+    Every recall is now USAGE-TRACKED (migration 033): recall_count /
+    last_recalled_at make "stored but never retrieved" measurable by the
+    mechanism-map audit — the read path can no longer be invisible.
     """
     pool = await get_pool()
     if pool is None:
@@ -295,8 +300,32 @@ async def recall_for_need(
                 out.append(c)
             if len(out) >= limit:
                 break
-        return out
-    return rank_cards_for_need(need_text, cards, limit=limit)
+        result = out
+    else:
+        result = rank_cards_for_need(need_text, cards, limit=limit)
+    if result:
+        try:
+            await _touch_recalled([c["card_id"] for c in result if c.get("card_id")])
+        except Exception:
+            pass  # tracking must never break the read path
+    return result
+
+
+async def _touch_recalled(card_ids: list[str]) -> None:
+    """Bump recall usage on the cards a recall actually returned (033).
+    One UPDATE per recall call; idempotent per recall (incrementing by
+    definition of a new recall)."""
+    if not card_ids:
+        return
+    pool = await get_pool()
+    if pool is None:
+        return
+    async with pool.acquire() as conn:
+        await conn.execute(
+            "UPDATE knowledge_cards SET recall_count = COALESCE(recall_count, 0) + 1, "
+            "last_recalled_at = NOW() WHERE card_id = ANY($1::text[])",
+            card_ids,
+        )
 
 
 async def supersede_card(card_id: str, superseded_by: Optional[str] = None) -> dict[str, Any]:

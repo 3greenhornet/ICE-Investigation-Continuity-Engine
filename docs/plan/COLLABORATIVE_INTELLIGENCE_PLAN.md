@@ -1,0 +1,386 @@
+# COLLABORATIVE INTELLIGENCE PROGRAMME — CI-0 … CI-6
+
+> **What this is.** The plan for the capability the user has asked for three
+> times now, in three different words: a system that *notices on its own* —
+> the friend who listens to a story and says "wait, why didn't he react?",
+> who adds "I've seen this in other films, add this", who cares enough to
+> find the gaps nobody asked about. Not tech support. Not a cog.
+>
+> **How to read it.** CI-0 is DONE (2026-12-09, this repo, all tests green —
+> see `ice/CHANGES.md` "CI-0"). CI-1 is next and needs nothing external.
+> CI-2 is the heart — the generative observer — and it needs the one thing
+> no session has ever had: **LLM credentials**. CI-3/4 upgrade RepoIntel's
+> side of the friendship. CI-5 is the acceptance test that decides whether
+> any of this worked. CI-6 is the learning loop that makes it compound.
+>
+> **Rule inherited from PLAN.md §2:** nothing is "built" until it carries its
+> number and its result file; "wired" is not "validated"; a wiring check is
+> `integrated`, a quality measurement is `validated`, a day of real use is
+> `adopted`. Every phase below has a done-check in those terms.
+
+---
+
+## 0. Ground truth first (what the two external reviews got wrong)
+
+Two external reviews (2026-12-09, pasted by the user) proposed architectures
+for this capability. Both are serious, and both were written against the
+GitHub `main`, which is **5 commits behind** the local repo — everything from
+the 2026-12-08 engineering pass (Project Atlas, Project Observer, drives,
+homeostatic adaptive parameters, the f2f event feed, the empirical harness,
+the personal layer) exists locally and in the delivered zips but was never
+pushed. This section is the correction; the plan builds on the real state.
+
+| External claim | Reality (local HEAD `3a12e2d` + CI-0) |
+|---|---|
+| "Project Atlas still doesn't exist as the unified semantic model" | **Built** (`case_engine/atlas.py`, derived views over goals/architecture/claims/decisions — no new store), live-verified in the dogfood (8 real subsystems found) |
+| "Project Observer missing" | **Built** (`case_engine/project_observer.py`), correctly silent in the live dogfood, raises `stale_atlas` etc. |
+| "PageRank briefing map not built" | **Built** (`case_engine/briefing_map.py`) — the audit doc row was stale; corrected 2026-12-09 |
+| "Situated Reasoning Engine open" | The **substrate** exists (the seven abilities are distributed across `collaboration.py`, `questions.py`, `self_exam.py`, `research.py`); the unified *generative* pass does not — that is CI-2, honestly |
+| "self-exam still uses its own bandit file" | Was true; **fixed in CI-0** — selection now reads the shared outcome ledger (`ledger_bandit_stats()`), the JSON is a fallback cache |
+| "commonsense probe verification vs code" | Was broken (silent TypeError); **fixed in CI-0** with visible degradation |
+| "proactive inquiry not an autopilot source" | Was true; **fixed in CI-0** with the anti-stacking deferral rule |
+| "ICE should not have to be told every missing capability" | Agreed — this is the programme's thesis; the mechanism is CI-2's perspective-sampled generative pass, not another question bank |
+
+**What the reviews got right, and this plan adopts:** the epistemic
+opportunity as a first-class record (CI-1); perspective sampling for the
+observer (CI-2); the `need → evidence package` API on RepoIntel (CI-3); the
+workflow-graph edges `EXPOSES_ROUTE`/`READS_TABLE`/`VERIFIED_BY` (CI-3);
+the mechanism interaction map (done in CI-0, ahead of their proposal);
+"reward falsification as progress" (CI-6); the anti-spam classification
+ladder for suggestions; the evaluation scenarios and the E0 four-arm
+design (CI-5); the references list (§8).
+
+**What this plan rejects, with reasons:**
+- *A separate "Situated Reasoner" component with its own state* — ICE's own
+  history (PLAN §5.0) is the lesson: every new component is a new island.
+  The reusable reasoning path is a **library** (context composer + protocol),
+  called BY existing mechanisms, never a new store. Adopted from the review
+  in exactly the form it conceded: "not a separate memory engine."
+- *OpenTelemetry runtime instrumentation now* — there is no adopted running
+  product to observe. Dhriti's adoption (PLAN Phase 3) is the precondition;
+  premature instrumentation would measure a test bench. Deferred to CI-5+.
+- *Another 50 questions in `common_sense.py`* — the review itself banned this
+  and it stays banned: the bank is a floor, the generative pass is the ceiling.
+
+---
+
+## 1. The diagnosis, in one screen
+
+The user's complaint, decomposed (it is accurate, and CI-0 already changed
+two of the six numbers):
+
+| # | Defect | Status after CI-0 |
+|---|---|---|
+| 1 | Questions come only from fixed templates over DB rows and graph checks; when nothing matches, the rest drive stays silent — and silence-by-design is indistinguishable from not caring | **Partly fixed** — the interviewer now runs on its own trigger; the generative pass (outside all templates) is CI-2 |
+| 2 | The only layer capable of friend-behaviour (the LLM) has never been switched on — no session in the project's history has run with credentials | **Unchanged** — CI-2's precondition; P1 on the user's checklist |
+| 3 | Even when called, the LLM gets narrow pre-framed slots, never the whole project and an open question | CI-2's design fixes exactly this (Atlas in view + open prompt) |
+| 4 | Nothing persists as *interest* — findings are stored, "what the system found interesting" has no store | CI-1 (interests) — the personal layer (032) is the substrate |
+| 5 | Mechanisms work individually; one mechanism's output rarely changes another's input; learners each keep private state | **Largely fixed in CI-0** — interaction map + audit + ledger-backed self-exam + recall tracking; remaining orphans are CI-1 wiring tasks |
+| 6 | Verification steps can silently fail while looking like they ran (the commonsense probe bug the user's review found) | **Fixed** — and the class of bug is now un-hidden: failures annotate, count and log |
+
+The intelligence hierarchy the programme climbs (the review's framing,
+kept because it is correct):
+
+individual (a mechanism does its job) → **integrated** (one mechanism's
+output changes another's input — CI-0 made this auditable) → **evolving**
+(the system learns from combined outcomes and changes how it works — CI-6).
+
+---
+
+## 2. The two direct questions, answered
+
+### 2.1 "Can it ingest repos/files to improve the project it's working on — even its own indexed repo? Where is that stored — RepoIntel or ICE?"
+
+The division is already the architecture's law; the programme makes it
+operational:
+
+- **RepoIntel is perception.** The donor repo (a repo ingested to learn
+  from, including ICE's own) is indexed by RepoIntel — symbols, call graph,
+  findings, architecture. RepoIntel never stores what it *means*.
+- **ICE is interpretation.** What the donor taught *us* is an ICE knowledge
+  card (kind: `mechanism_card` / `insight` / `lesson`) whose provenance
+  points BACK into RepoIntel: `repointel:<repo>@<commit>:<file>:<line>`.
+  "The index references; it does not copy" (PLAN §5.0 item 2).
+- **The synthesis is marked by origin**: donor fact / memory / own idea —
+  the own-idea part is the most valuable and the most likely wrong, which
+  is why it ends at a test, not a paragraph.
+- **The outcome ledger grades the transfer** — did the borrowed mechanism
+  actually improve the receiving system? "Nothing useful" and "README
+  claimed it, code doesn't" count as successes (they saved work).
+
+Concretely for the friend analogy: RepoIntel is the friend's eyes (it can
+*see* the other film); ICE's knowledge cards are the friend's memory (it
+*remembers* what worked in a story before); the outcome ledger is whether
+the suggestion actually improved the story.
+
+### 2.2 "Is ICE using RepoIntel as grep?"
+
+Partly, yes — and the fix is two-sided (CI-3/CI-4):
+- **ICE side:** the commonsense probe already used the right tools but the
+  verification call was broken (fixed in CI-0); the consult VOI gate exists;
+  what is missing is the *need → evidence package* path so ICE asks for an
+  investigation, not ten greps (CI-3).
+- **RepoIntel side:** it has 22 MCP tools and 56 routes far beyond grep
+  (hybrid retrieval, impact analysis, lifecycle/UI-parity audits, intent
+  rules) — but no cross-layer workflow graph (`EXPOSES_ROUTE`, `READS_TABLE`,
+  `VERIFIED_BY`), which is what makes "is this feature actually complete?"
+  answerable (CI-3).
+
+---
+
+## 3. The phases
+
+### CI-0 — integration repairs + the mechanism map (DONE, 2026-12-09)
+
+Everything in `ice/CHANGES.md` "CI-0": the three verified defects, the
+ledger-backed self-exam, migration 033 (recall usage tracking), the
+interaction map + audits + 14 new tests, the audit's first findings
+(consolidation_laws unwired; guide engine API-only; event-chain verify
+no in-loop caller; introspection/memory-diagnostics surface-only;
+diagnose output never re-enters the loop).
+
+**Done-check (met):** 566 unit + 224 integration + 12 stress green (the
+3 discovery-DPP failures are pre-existing on HEAD, stash-verified, open
+issue); `audit_static()` clean except the declared orphan set; the flow
+test proves produce→consume closes on a real DB.
+
+### CI-1 — foundations: epistemic opportunities, interests, wiring the orphans
+
+Nothing here needs credentials. Three work streams:
+
+**A. The epistemic opportunity record (migration 034).**
+One table + lifecycle, no new learner, no new queue:
+`observation → classification (defect / missing_capability / risk /
+opportunity / contradiction) → significance → assumptions → alternatives
+→ discriminating_test → outcome → lesson_ref`.
+Fields carry evidence ids and RepoIntel locators. Sources that create
+them: the observer (deterministic path today), self-exam (confirmed
+doubts), commonsense probe (verified gaps — already annotates `[verified
+in file:line]`), discovery. They enter `request_queue` only when they
+need a human; they enter `knowledge.py` when resolved.
+
+**B. The interests store (extend 032, not a new migration family).**
+Standing attention biases with reinforcement from the ledger:
+`interest(topic, weight, last_reinforced, provenance)`. Wired into:
+drives (curiosity pressure multiplier), `rank_cards_for_need`
+(same-topic boost), briefing (one line: "standing interests"), DPP
+perspective sampling (CI-2) as the seed set. A new interest forms from
+≥3 similar insights (the Hari ecology law — which is exactly why the
+ecology chain must be wired first, see C).
+
+**C. Wire the audit's orphans.** The five findings, in dependency order:
+1. `consolidation_laws` into the loop: patterns form when ≥3 similar
+   knowledge cards exist (called from the cycle or the observer), each
+   contradiction raises a curiosity question (already the law's design),
+   interests emerge from patterns. This is CI-1's keystone — without it,
+   B has no way for interests to FORM.
+2. `guide_engine` into self-exam: the BvD #1 design — the Socratic
+   probe questions ICE about ICE, graded against code by RepoIntel.
+3. `verify_event_chain` as a scheduled integrity check (self-audit lane).
+4. `introspection`/`memory_diagnostics` as `diagnose` inputs (they are
+   its natural food; today diagnose only reads trajectory).
+5. `diagnose` output back into the loop: a localization becomes an
+   epistemic opportunity (A) instead of a log line.
+
+**Done-check:** every orphan in the map's declared set shrinks (the
+unit test's `KNOWN_ORPHANS` set shrinks ON PURPOSE and the diff names
+what got wired); an end-to-end offline test: seed 3 similar cards → a
+pattern forms → an interest exists → the next briefing mentions it →
+the next discovery DPP is biased by it. All offline, all deterministic.
+
+### CI-2 — the generative observer (the heart; needs credentials)
+
+The knowledge source the system has never had: on its own trigger, with
+the whole project in view, ask the LLM an *open* question no template
+contains.
+
+**Composition (per pass, budget-capped):**
+1. **In view:** the Atlas briefing (already built) + capability-completeness
+   map (which mechanisms are implemented/integrated/operable/validated — the
+   map's own statuses) + top epistemic opportunities + standing interests +
+   the last N outcomes (what worked recently) + the questions protocol's
+   open items.
+2. **Perspectives, DPP-sampled** (the review's list, adopted): principal
+   architect / reliability engineer / product thinking / ordinary user /
+   security / performance / future maintainer / researcher / *cognitive
+   architecture reviewer* (the one this project deserves: "are memory,
+   attention, curiosity and learning actually cooperating, or merely
+   coexisting?" — the user's own question, asked continuously). DPP over
+   perspective embeddings keeps variety; the model may propose a new
+   perspective, which is recorded as an interest if it produced value.
+3. **The open prompt** (the review's wording, kept — it is the right one):
+   identify what doesn't make sense; what should exist but doesn't; what
+   is incomplete; what could be better; what will cause problems later;
+   what is interesting; what another field already solved; what the
+   developer might not realize is possible. **Outside all templates.**
+4. **Referee, before anything is shown:** every observation must bind to
+   evidence (RepoIntel check, test, ledger) or be classified `speculative`
+   with its discriminating test. The commonsense probe's repaired 2-step
+   Answer-Before-You-Ask is the pattern, scaled up.
+5. **Triage, never flood:** the review's classification ladder
+   (confirmed defect / missing capability / architectural concern /
+   improvement opportunity / interesting possibility / human decision),
+   with the dismissal memory that already exists (a `hurt` outcome
+   suppresses the angle — the probe already does this).
+6. **Silence is a decision:** the rest drive governs when the observer
+   says nothing; "nothing important is wrong" is a valid, recorded
+   outcome (the evalsuite's silence controls already test this shape).
+
+**What it is NOT:** not a new agent, not a new store, not a personality
+setting. One knowledge source in the existing autopilot, one prompt
+family in `prompts.py` (versioned, archived, benchmark-text-free by the
+existing leakage test), one consumer chain (opportunities → queue).
+
+**Done-check (the honest one):** on ICE's own repo, unprompted, it
+produces observations that are (a) novel — not in any card, question,
+gap or goal; (b) grounded — evidence id or `speculative` label on every
+one; (c) useful — ≥1 finding the user accepts as real per session,
+measured over ≥5 sessions; (d) cheap — measured tokens/call vs the
+value the ledger records. The E0 arm (CI-5) is the controlled version.
+
+### CI-3 — RepoIntel: the workflow graph + the need→evidence package
+
+**A. Cross-layer edges** (the review's table, adopted as-is):
+`EXPOSES_ROUTE` (UI element → route), `CALLS_SERVICE`, `READS_TABLE`,
+`WRITES_TABLE`, `PUBLISHES_EVENT`, `CONSUMES_EVENT`, `VERIFIED_BY`
+(test → implementation), `CONFIGURED_BY`, `DEPENDS_ON_EXTERNAL`.
+Evolve the existing lifecycle/UI-parity auditors into a traversable
+graph (no new analyzer). This is what makes "is this feature complete?"
+— the user's upload example — a graph query instead of a grep.
+
+**B. `analyze_need`** (MCP `get_project_evidence`): ICE states what it is
+trying to establish; RepoIntel chooses retrieval + graph expansion,
+returns an evidence bundle with provenance, coverage and honest
+`unknowns` (confirmed-present / confirmed-absent-within-scope / not-
+discovered — never "absent" from a failed search). The f2f goal-ranked
+feed (already live, rel 0.588) is the transport this rides on.
+
+**C. Goal→implementation verification v2:** the existing
+`sync_maturity_from_code` + f2f ranking, extended to answer per-
+requirement: connected / partial / unverified / needs-test.
+
+**Done-check:** on a real repo with a UI (Dhriti), the query "show the
+complete path for X, button to database, and what verifies it" returns
+a connected traversal; ICE's consult uses `analyze_need` instead of raw
+`search_code` (mechanism map updated — the drift guard enforces it).
+
+### CI-4 — two-way teaching
+
+- **ICE → RepoIntel:** already begun (f2f). Extend: approved decisions
+  become RepoIntel architecture rules (`intent_checker`, opt-in
+  `ENABLE_INTENT_LAYER` — only user-approved constraints, never inferred
+  goals); case relevance down-weights finding classes the project doesn't
+  care about (noise reduction, measured by finding precision on the case).
+- **RepoIntel → ICE:** change-intelligence: a structured "since commit X"
+  report (symbols, callers, findings, freshness) so Atlas updates
+  incrementally instead of rebuilding.
+**Done-check:** a change to a repo the case cares about produces, within
+one cycle: a re-ranked finding list, an Atlas delta, and a briefing line
+— without anyone asking.
+
+### CI-5 — the acceptance test (the friend test)
+
+**The test, stated once:** point ICE at an unfamiliar, substantial repo.
+Say only: "understand this project and help me improve it." No hints.
+It must return a small set of genuinely useful observations the owner
+hadn't already identified — the review's formulation, adopted as the
+programme's success criterion.
+
+**Arms (E0, the design PLAN §5 E0 already reserves):** model alone /
++RepoIntel / +ICE memory / +ICE with the generative observer — same
+model in every arm, blind judge from a different model family
+(position-bias controlled, the review's LLM-as-a-judge warnings apply).
+
+**Metrics (the review's table, adopted):** discovery precision and
+recall against planted gaps; novelty (not already recorded); evidence
+grounding; actionability; false-question rate (did it ask what it
+knew?); routing accuracy; interruption cost; tokens per accepted
+finding. **Never reward question count.**
+
+**Scenarios:** the review's 12, adopted, plus the two this project's own
+history has already paid for: a mechanism that exists but is not
+invoked (the guide-engine finding), and a verification step that fails
+silently (the commonsense probe bug). Both are now regression scenarios.
+
+### CI-6 — the learning loop (making it compound)
+
+- **Reward rules, written down so they are auditable:** falsifying a
+  wrong hypothesis counts as progress; a useful question that prevented
+  bad work counts; silence that avoided an interruption counts; volume
+  never counts.
+- **Interests reinforced** by accepted findings; weakened by dismissals.
+- **Cross-case lessons**: the same theme in ≥3 cases becomes a standing
+  interest and a briefing line.
+- **The double-loop measurement** (the programme's own open question):
+  does the system get faster at finding things over weeks — measured as
+  time-to-first-useful-observation per session, per project. If it
+  plateaus at single-loop fixes, the architecture says so, and that is
+  a result, not a failure to hide.
+
+---
+
+## 4. What cannot be done yet, and why (no hedging)
+
+1. **Everything in CI-2** — one free-tier LLM key. The same key unblocks
+   P1–P3 of the standing checklist (contradiction recall, E0/E1, judge
+   spot-check). This is the single highest-leverage item in the programme.
+2. **Runtime telemetry** — needs an adopted running product (Dhriti Phase 3
+   is the precondition). Until then, "is latency high?" is honestly
+   unanswerable by the system and stays a CI-5+ item.
+3. **"Passion"** is not implementable and will not be claimed. What IS
+   implementable, and is the honest version of the friend: unprompted
+   relevant noticings, persisted across sessions, improving with
+   feedback, willing to challenge. The difference between that and
+   passion is the difference between CI-6 and HARI — and it is HARI's
+   problem, by design (ECOSYSTEM_VISION §2.3: ICE is not HARI).
+4. **The 3 discovery-DPP test failures** — pre-existing on HEAD in the
+   rebuilt environment, stash-verified; cause isolated by elimination;
+   needs its own investigation before any discovery tuning is trusted.
+
+---
+
+## 5. Decision points for the user (only these)
+
+1. **The LLM key** (P1) — one free-tier key, any provider in the chain.
+   Unblocks CI-2 and five standing checklist items at once.
+2. **Push policy** — 5 local commits + CI-0 are unpushed. Push to GitHub
+   main, or keep the zip-only channel? (The zips carry full history.)
+3. **The CI-5 target repo** — an unfamiliar substantial repo is needed.
+   Any real project the user cares about qualifies; Dhriti is already
+   the designed Phase 3 target.
+4. **f2f branch merge** — still unmerged into RepoIntel main (user's call
+   from the last session, unchanged).
+
+---
+
+## 6. References (each with how it is used)
+
+| Reference | Used for |
+|---|---|
+| ReAct (Yao et al.) | CI-2's observe→think→tool→observe loop — already the autopilot's shape; the observer's referee step is the same discipline |
+| Self-Refine (Madaan et al.) | CI-2 step 4: generate → critic → investigate → evaluate, on THIS repo's existing referee rule (never self-only) |
+| Reflexion (Shinn et al.) | CI-6: verbal lessons in knowledge cards, not weights — already the architecture; CI-6 makes the feedback close |
+| Lost in the Middle (Liu et al.) | CI-2 step 1: bounded composition (Atlas summary + targeted retrieval), never the whole repo in one prompt |
+| ETSI ENI blackboard (2026) | Names what the autopilot already is (Hearsay-II/ENI style); the interaction map is its missing dependency view |
+| ISO/IEC 25010:2023 | CI-2 perspectives: quality dimensions the observer samples across |
+| ATAM (CMU SEI) | CI-2: trade-off perspective ("this improvement has a modifiability cost") |
+| Google SRE book | CI-5+ telemetry vocabulary; not built before adoption |
+| OWASP ASVS 5.0 | CI-2 security perspective's checklist (a seed, never a substitute) |
+| SWE-bench Verified | CI-5 external slot: solving known issues ≠ discovering unreported gaps — the arms are designed to keep that distinction |
+| AgentBench (ICLR) | CI-5: interactive capability ≠ text quality; the scenario battery follows its logic |
+| LLM-as-a-Judge biases (position/verbosity/self-enhancement) | CI-5 judge protocol: blind, reversed-order, different family |
+| Huang et al. 2023 (self-correct) | PLAN §2's referee rule, already standing; repeated here because CI-2 leans on it hardest |
+
+---
+
+## 7. One-line status per phase
+
+| Phase | Status |
+|---|---|
+| CI-0 integration + map | **done 2026-12-09** — tests green, findings recorded |
+| CI-1 foundations | next; offline; no external dependency |
+| CI-2 generative observer | designed; blocked only on credentials |
+| CI-3 RepoIntel workflow graph | designed; offline-buildable |
+| CI-4 two-way teaching | designed; f2f is the seed already live |
+| CI-5 acceptance test | defined; needs CI-2 + a target repo |
+| CI-6 learning loop | defined; measured only after CI-2 runs |

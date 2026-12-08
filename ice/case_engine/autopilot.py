@@ -374,7 +374,50 @@ async def _ks_commonsense_probe(s: Snapshot, mem: dict) -> dict:
     out = await commonsense_workflow_probe(s.case_id, repo=s.repo, max_questions=2)
     mem["commonsense_probed_at_seq"] = s.event_seq
     mem["commonsense_probed_at_index"] = _repo_indexed_at(s.repo) or ""
-    return {"created": out.get("count", 0)}
+    return {
+        "created": out.get("count", 0),
+        # CI-0 repair: verification degradation is now visible to the
+        # scheduler/step log instead of silently passing (see the 2026-12-09
+        # integration repair in commonsense_workflow_probe).
+        "verify_attempted": out.get("verify_attempted", 0),
+        "verify_unavailable": out.get("verify_unavailable", 0),
+    }
+
+
+async def _ks_proactive_inquiry(s: Snapshot, mem: dict) -> dict:
+    """ECOSYSTEM_VISION §5.3 gap 1 — the pre-repo interviewer, now an
+    autopilot knowledge source (PROACTIVE-INQUIRY-REPORT recommendation 1).
+
+    Anti-stacking rule: if interview questions from a previous probe are
+    still unanswered, the KS defers — generating more questions while the
+    old ones await answers is exactly the spam the §5.4 cycle bans. The
+    probe is deterministic offline (an LLM pass may rephrase, never
+    invent), so deferral costs no budget."""
+    from case_engine.collaboration import proactive_inquiry_probe
+    from case_engine.questions import OPEN_STATUSES, list_questions
+    try:
+        pending = await list_questions(
+            s.case_id, statuses=list(OPEN_STATUSES), limit=25,
+        )
+    except Exception:
+        pending = []
+    pending_interview = [
+        q for q in (pending or [])
+        if (q.get("status") or "") in OPEN_STATUSES
+        and str(q.get("scope") or "").startswith("intent/")
+    ]
+    mem["inquiry_probed_at_seq"] = s.event_seq
+    if pending_interview:
+        return {
+            "status": "deferred",
+            "pending_interview_answers": len(pending_interview),
+            "note": "earlier interview questions still unanswered; not stacking more",
+        }
+    out = await proactive_inquiry_probe(s.case_id, max_questions=3)
+    return {
+        "raised": len(out.get("raised") or []),
+        "slots_filled": out.get("intent_slots_filled"),
+    }
 
 
 async def _ks_decompose(s: Snapshot, mem: dict) -> dict:
@@ -639,11 +682,15 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: f"{s.goals_unchecked_24h} goals not checked against the code for 24 h"
        if s.repo and s.goals_unchecked_24h and (_repo_indexed_at(s.repo) or "") != (m.get("maturity_at_index") or "") else None,
        _ks_check_maturity),
-    KS("commonsense_probe", 2, False,
+    KS("commonsense_probe", 2, True,
        lambda s, m: "ask practical 'what happens when...' workflow questions against charter & code"
        if s.repo and ((_repo_indexed_at(s.repo) or "") > (m.get("commonsense_probed_at_index") or "")
                       or m.get("commonsense_probed_at_seq", -1) + 8 <= s.event_seq) else None,
        _ks_commonsense_probe),
+    KS("proactive_inquiry", 2, True,
+       lambda s, m: "interview the project's intent for open slots (works before any repo)"
+       if m.get("inquiry_probed_at_seq", -1) + 24 <= s.event_seq else None,
+       _ks_proactive_inquiry),
     KS("decompose_vague_goal", 2, True,
        lambda s, m: f"{s.goals_vague} goals still vague (clarity 1)"
        if s.goals_vague > len(set(m.get("decomposed", []))) else None,
@@ -869,6 +916,7 @@ _PLAIN = {
     "induce_hypotheses": "propose explanations", "consult_repointel": "ask RepoIntel about the code",
     "check_contradictions": "look for contradictions", "check_predictions": "check earlier predictions",
     "research_open_gap": "research an open question", "commonsense_probe": "sanity-check the leading explanation",
+    "proactive_inquiry": "interview the project for missing intent (pre-repo)",
     "decompose_vague_goal": "split a vague goal into smaller ones", "causal_links_from_timeline": "learn cause-and-effect links from the timeline",
     "self_examine": "review its own recent work", "diagnose": "diagnose why the investigation is stuck",
 }

@@ -1043,6 +1043,8 @@ async def commonsense_workflow_probe(
 
     created: list[dict[str, Any]] = []
     skipped_already_handled = 0
+    verify_attempted = 0
+    verify_unavailable = 0
     try:
         data = await _call_llm_json(
             prompt,
@@ -1061,12 +1063,22 @@ async def commonsense_workflow_probe(
                 continue
 
             rat = _clean_trim(str(item.get("rationale") or "commonsense workflow probe"), 220)
-            # 2-step Answer-Before-You-Ask via RepoIntel code search
+            # 2-step Answer-Before-You-Ask via RepoIntel code search.
+            # Integration repair 2026-12-09 (found by the collaborator review):
+            # the call passed top_k=, but the client contract is limit= — so
+            # verification ALWAYS raised TypeError and the bare except swallowed
+            # it: every question surfaced unverified while looking checked.
+            # Now: the right contract, the sync client off the event loop, and
+            # failures VISIBLE (counted + annotated) — never presented as
+            # verified, never silently skipped.
             if client and hasattr(client, "search_code"):
                 try:
-                    hits = client.search_code(q[:120], top_k=2)
-                    if inspect.isawaitable(hits):
-                        hits = await hits
+                    _sc = client.search_code
+                    if inspect.iscoroutinefunction(_sc):
+                        hits = await _sc(q[:120], repo_id=repo, limit=2)
+                    else:
+                        hits = await asyncio.to_thread(_sc, q[:120], repo, 2)
+                    verify_attempted += 1
                     snippets = [
                         f"{h.get('file_path', '?')}:{h.get('line_start', '?')} — {str(h.get('snippet') or h.get('content') or '')[:180]}"
                         for h in (hits or [])[:2]
@@ -1089,8 +1101,21 @@ async def commonsense_workflow_probe(
                                 cit = str(ver["citation"])[:60]
                                 note = _clean_trim(str(ver.get("note") or rat), 160)
                                 rat = _clean_trim(f"[verified in {cit}] {note}", 220)
-                except Exception:
-                    pass
+                            else:
+                                verify_unavailable += 1
+                                rat = _clean_trim(f"[unverified: judge inconclusive] {rat}", 240)
+                        else:
+                            verify_unavailable += 1
+                            rat = _clean_trim(f"[unverified: judge unavailable] {rat}", 240)
+                    else:
+                        verify_unavailable += 1
+                        rat = _clean_trim(f"[unverified: no code hits] {rat}", 240)
+                except Exception as exc:
+                    verify_unavailable += 1
+                    logger.warning(
+                        "commonsense code-verify unavailable (case %s, repo %r): %s", case_id, repo, exc,
+                    )
+                    rat = _clean_trim(f"[unverified: code search failed] {rat}", 240)
 
             existing_norm.add(q_norm)
             g = await create_goal(
@@ -1150,4 +1175,6 @@ async def commonsense_workflow_probe(
         "created": created,
         "count": len(created),
         "skipped_already_handled": skipped_already_handled,
+        "verify_attempted": verify_attempted,
+        "verify_unavailable": verify_unavailable,
     }

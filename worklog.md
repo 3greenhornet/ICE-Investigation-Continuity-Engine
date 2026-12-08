@@ -1,4 +1,37 @@
 
+## 2026-12-09 — CI-0: the collaborator review, answered in code
+
+The user's question: is ICE a collaborator or tech support — do the
+mechanisms work individually while nothing connects? The review verified
+it: three real integration defects (the commonsense probe's code
+verification NEVER ran — wrong kwarg, swallowed TypeError; the probe
+declared uses_llm=False while calling the LLM; the pre-repo interviewer
+was not an autopilot source), one remaining fragmented learner
+(self-exam angle selection on a private file), and no way to SEE any of
+this. All repaired this pass; see CHANGES.md "CI-0".
+
+The structural answer is the mechanism interaction map: every mechanism
+declares what it produces and consumes; static audit catches orphan
+producers, starved consumers, duplicate producers, and autopilot-map
+drift; live audit checks that the loop closes (recalls tracked by
+migration 033, questions answered, ledger origins with outcomes). First
+findings, all real: the Hari ecology chain (consolidation_laws) is
+built but invoked by nothing; the Socratic guide engine is
+API/MCP-reachable only; event-chain verification has no in-loop
+caller; introspection/memory-diagnostics are surface-only; diagnose
+output never re-enters the loop. These are CI-1 work items now, not
+discoveries to be re-made.
+
+Suites: 566 unit passed (3 pre-existing discovery-DPP failures fail
+deterministically on HEAD in the rebuilt environment — stash-verified
+as not-this-pass; open issue), 224 integration passed (+2 flow tests
+proving produce→consume closes end to end), 12 stress passed earlier.
+
+The full programme is now a plan: docs/plan/COLLABORATIVE_INTELLIGENCE_PLAN.md
+(CI-0 done; CI-1 foundations; CI-2 the generative observer, needs
+credentials; CI-3/4 RepoIntel workflow graph + two-way teaching; CI-5
+the acceptance test on an unfamiliar repo; CI-6 the learning loop).
+
 ## 2026-12-08 (later) — the engineering pass: phases 1-6 + live dogfood
 
 Six phases over the master directive's specification, every mechanism

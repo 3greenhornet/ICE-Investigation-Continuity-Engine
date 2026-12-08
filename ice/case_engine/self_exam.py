@@ -84,15 +84,23 @@ def _save_bandit(stats: dict[str, list[float]]) -> None:
     write_json(BANDIT_PATH, stats, indent=1)
 
 
-def select_probe_angle(explicit: Optional[str] = None) -> str:
-    """Pick a diverse probe angle via Thompson sampling unless explicitly requested."""
+def select_probe_angle(
+    explicit: Optional[str] = None,
+    stats: Optional[dict[str, list[float]]] = None,
+) -> str:
+    """Pick a diverse probe angle via Thompson sampling unless explicitly requested.
+
+    ``stats`` lets the async caller pass LEDGER-derived Beta statistics
+    (§5.0: one reward signal). Without it, the JSON file remains the
+    fallback cache — environments without a reachable ledger keep working.
+    """
     if explicit and explicit in ANGLES:
         return explicit
-    stats = _load_bandit()
+    bandit = stats if stats is not None else _load_bandit()
     best_angle = ANGLES[0]
     best_draw = -1.0
     for angle in ANGLES:
-        a, b = stats.get(angle, [1.0, 1.0])
+        a, b = bandit.get(angle, [1.0, 1.0])
         draw = random.betavariate(max(0.1, a), max(0.1, b))
         if draw > best_draw:
             best_draw = draw
@@ -100,7 +108,37 @@ def select_probe_angle(explicit: Optional[str] = None) -> str:
     return best_angle
 
 
+async def ledger_bandit_stats() -> Optional[dict[str, list[float]]]:
+    """§5.0 repair (2026-12-09): the angle-selection reward now comes from
+    the shared outcome ledger instead of a private file. Each self_exam
+    ledger row (helped / neutral / hurt) becomes one Beta observation for
+    its target_key angle; cross-case by design (which angle FINDS issues
+    in general). Returns None when the ledger is empty or unreachable —
+    the caller then falls back to the file cache."""
+    try:
+        from case_engine.outcome_ledger import read_outcomes_pg
+        rows = await read_outcomes_pg(mechanism="self_exam", limit=200)
+    except Exception:
+        return None
+    if not rows:
+        return None
+    out: dict[str, list[float]] = {}
+    for r in rows:
+        key = str(r.get("target_key") or "").strip()
+        if not key or key not in ANGLES:
+            continue
+        a, b = out.get(key, [1.0, 1.0])
+        if str(r.get("outcome") or "") == "helped":
+            out[key] = [a + 1.0, b]
+        else:  # neutral / hurt: the angle did not surface a real issue
+            out[key] = [a, b + 1.0]
+    return out or None
+
+
 def _update_bandit(angle: str, found_issue: bool) -> dict[str, list[float]]:
+    # The file is only the FALLBACK cache now; the ledger read
+    # (ledger_bandit_stats) is the primary reward path. Keeping both in
+    # sync costs one write per cycle and preserves offline operation.
     stats = _load_bandit()
     a, b = stats.get(angle, [1.0, 1.0])
     stats[angle] = [a + (1.0 if found_issue else 0.0), b + (0.0 if found_issue else 1.0)]
@@ -270,7 +308,10 @@ async def run_self_examination(
     if not self_exam_enabled():
         return {"status": "disabled", "case_id": case_id}
 
-    chosen = select_probe_angle(explicit=angle)
+    chosen = select_probe_angle(
+        explicit=angle,
+        stats=await ledger_bandit_stats(),
+    )
     recalled_known: list[dict[str, Any]] = []
     try:
         from case_engine.knowledge import recall_for_need

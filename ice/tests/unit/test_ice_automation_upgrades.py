@@ -252,3 +252,148 @@ async def test_archive_stale_proposals_preserves_top_and_supersedes_old_excess()
     assert res["kept"] == 1
     assert res["archived"] == ["g_old_excess"]
     conn.execute.assert_awaited_once()
+
+
+# ---------------------------------------------------------------------------
+# CI-0 integration repairs (2026-12-09): the verification contract, the
+# uses_llm declaration, and the proactive_inquiry knowledge source.
+# ---------------------------------------------------------------------------
+class _RecordingClient:
+    """Real search_code signature (query, repo_id, limit) — the contract the
+    commonsense probe must honor. Records every call for the regression test."""
+
+    def __init__(self, hits=None, raise_exc=None):
+        self.calls = []
+        self._hits = hits or []
+        self._raise = raise_exc
+
+    def find_findings(self, repo, severity="critical"):
+        return []
+
+    def list_gaps(self, repo):
+        return []
+
+    def search_code(self, query, repo_id=None, limit=5):
+        self.calls.append({"query": query, "repo_id": repo_id, "limit": limit})
+        if self._raise:
+            raise self._raise
+        return self._hits
+
+
+@pytest.mark.asyncio
+async def test_commonsense_probe_honors_search_code_contract():
+    """Regression for the 2026-12-09 repair: the probe used to call
+    search_code(top_k=2) — a TypeError swallowed by a bare except, so
+    verification NEVER ran while every question looked checked. The probe
+    must now pass the real contract (repo_id + limit) and surface the
+    verified citation."""
+    from case_engine import collaboration as col_mod
+
+    fake_case = SimpleNamespace(
+        case_id="case_1", title="RepoIntel: ICE-improved", objective="Improve ICE"
+    )
+    rc = _RecordingClient(hits=[
+        {"file_path": "ice/case_engine/evidence.py", "line_start": 450, "snippet": "if coalesce: ..."}
+    ])
+    created = []
+
+    async def fake_create_goal(**kwargs):
+        created.append(kwargs)
+        return {"goal_id": "g_1", **kwargs}
+
+    llm_side_effect = [
+        {"questions": [{"question": "Does ingest_evidence coalesce duplicates?",
+                        "rationale": "Avoid dupes"}]},
+        {"status": "confirmed_gap", "citation": "evidence.py:450", "note": "No coalescing found."},
+    ]
+    with patch("case_engine.case.get_case", new=AsyncMock(return_value=fake_case)), \
+         patch("case_engine.goals.list_goals", new=AsyncMock(return_value=[])), \
+         patch("case_engine.goals.create_goal", side_effect=fake_create_goal), \
+         patch.object(col_mod, "_safe_repo_client", return_value=rc), \
+         patch("case_engine.llm._call_llm_json", new=AsyncMock(side_effect=llm_side_effect)):
+        res = await col_mod.commonsense_workflow_probe("case_1", max_questions=2)
+
+    assert rc.calls, "search_code was never called — verification silently skipped again"
+    assert rc.calls[0]["limit"] == 2 and rc.calls[0]["repo_id"] == "ICE-improved"
+    assert res["verify_attempted"] == 1 and res["verify_unavailable"] == 0
+    assert created and created[0]["rationale"].startswith("[verified in evidence.py:450")
+
+
+@pytest.mark.asyncio
+async def test_commonsense_probe_failure_is_visible_never_silent():
+    """A failing code search must be COUNTED and ANNOTATED, never swallowed:
+    an unverified question must present itself as unverified."""
+    from case_engine import collaboration as col_mod
+
+    fake_case = SimpleNamespace(
+        case_id="case_1", title="RepoIntel: ICE-improved", objective="Improve ICE"
+    )
+    rc = _RecordingClient(raise_exc=RuntimeError("repointel down"))
+    created = []
+
+    async def fake_create_goal(**kwargs):
+        created.append(kwargs)
+        return {"goal_id": "g_1", **kwargs}
+
+    with patch("case_engine.case.get_case", new=AsyncMock(return_value=fake_case)), \
+         patch("case_engine.goals.list_goals", new=AsyncMock(return_value=[])), \
+         patch("case_engine.goals.create_goal", side_effect=fake_create_goal), \
+         patch.object(col_mod, "_safe_repo_client", return_value=rc), \
+         patch("case_engine.llm._call_llm_json", new=AsyncMock(
+             side_effect=[{"questions": [{"question": "What happens on a partial write?",
+                                          "rationale": "Silent failures"}]}])):
+        res = await col_mod.commonsense_workflow_probe("case_1", max_questions=2)
+
+    assert res["count"] == 1
+    assert res["verify_unavailable"] == 1 and res["verify_attempted"] == 0
+    assert created[0]["rationale"].startswith("[unverified: code search failed]")
+
+
+def test_commonsense_probe_declares_llm_use_and_inquiry_ks_registered():
+    """Regression: commonsense_probe used to declare uses_llm=False while
+    calling the LLM twice — letting it run after the budget was exhausted.
+    And the pre-repo interviewer must now be an autopilot source."""
+    from case_engine import autopilot as ap
+
+    by_name = {ks.name: ks for ks in ap.KNOWLEDGE_SOURCES}
+    assert by_name["commonsense_probe"].uses_llm is True
+    assert "proactive_inquiry" in by_name, "the pre-repo interviewer is not registered"
+    assert by_name["proactive_inquiry"].uses_llm is True
+    # the step-log wording covers it too
+    import case_engine.autopilot as _ap
+    assert "proactive_inquiry" in _ap._PLAIN, "step-log wording missing for proactive_inquiry"
+
+
+@pytest.mark.asyncio
+async def test_proactive_inquiry_ks_defers_when_interview_pending():
+    """Anti-stacking: with unanswered intent questions in the queue, the
+    interviewer defers instead of generating more (economy of presence)."""
+    from case_engine import autopilot as ap
+
+    snap = ap.Snapshot(
+        case_id="c1", title="Vague idea", case_type="product", status="open",
+        repo=None, evidence=0, evidence_unextracted=0,
+        claims=0, claims_after_cursor=0, hypotheses=0, contradictions_active=0,
+        gaps_open=0, predictions_open=0, actions_approved=0, goals=1,
+        goals_vague=1, goals_unchecked_24h=0, maturity_sum=0, causal_edges=0,
+        event_seq=5, last_event_at=datetime.now(timezone.utc),
+    )
+    pending = [
+        {"status": "awaiting_answer", "scope": "intent/users", "question": "Who is this for?"},
+        {"status": "answered", "scope": "intent/users", "question": "Answered one"},
+    ]
+    with patch("case_engine.questions.list_questions", new=AsyncMock(return_value=pending)), \
+         patch("case_engine.collaboration.proactive_inquiry_probe") as probe:
+        out = await ap._ks_proactive_inquiry(snap, {})
+    assert out["status"] == "deferred"
+    assert out["pending_interview_answers"] == 1
+    probe.assert_not_called()
+
+    # and with nothing pending, the probe runs (cooldown gate is the trigger's job)
+    with patch("case_engine.questions.list_questions", new=AsyncMock(return_value=[])), \
+         patch("case_engine.collaboration.proactive_inquiry_probe",
+               new=AsyncMock(return_value={"raised": [{"question": "q1"}, {"question": "q2"}],
+                                          "intent_slots_filled": 5})) as probe:
+        out2 = await ap._ks_proactive_inquiry(snap, {})
+    assert out2["raised"] == 2 and out2["slots_filled"] == 5
+    probe.assert_awaited_once()

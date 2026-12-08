@@ -9,6 +9,94 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## CI-0 — collaborator-intelligence integration repairs + the mechanism map (2026-12-09)
+
+The response to the collaborator review: three verified integration
+defects repaired, the last fragmented learner unified on the shared
+ledger, and the mechanism interaction map introduced so fragmentation
+becomes mechanically auditable. All commits local; nothing pushed.
+
+**Integration repairs (all three verified in the review, all real):**
+- `collaboration.py` commonsense_workflow_probe: the code-verification
+  step called `search_code(top_k=2)` against a client whose contract is
+  `search_code(query, repo_id=None, limit=5)` — a permanent TypeError
+  swallowed by a bare `except: pass`, so EVERY question surfaced
+  unverified while looking checked. Now: the right contract
+  (`repo_id` + `limit`), the sync client off the event loop
+  (`asyncio.to_thread`), and failures VISIBLE — counted
+  (`verify_attempted` / `verify_unavailable` in the return payload),
+  logged (`logger.warning`), and annotated on the goal row
+  (`[unverified: code search failed]` etc.). A failed verification is
+  never presented as a verified gap.
+- `autopilot.py`: `commonsense_probe` declared `uses_llm=False` while
+  calling the LLM twice per question — it could run after the LLM budget
+  was exhausted and its calls escaped the scheduler's budget gate.
+  Now declared truthfully; the KS step payload carries the verification
+  counters.
+- `autopilot.py`: `proactive_inquiry` registered as a knowledge source
+  (min_autonomy 2, cooldown 24 events, `uses_llm=True`) with the
+  anti-stacking rule: if interview questions from a previous probe are
+  still unanswered (`scope` starting `intent/`), the KS DEFERS instead
+  of stacking more — economy of presence, per the §5.4 cycle.
+
+**Learner unification (§5.0 one-reward-signal, the last fragment):**
+- `self_exam.py`: probe-angle selection now reads the SHARED outcome
+  ledger (`ledger_bandit_stats()` — helped→alpha, neutral/hurt→beta,
+  cross-case by design). The JSON file is demoted to a fallback cache;
+  offline environments keep working (`select_probe_angle(stats=...)`).
+
+**The mechanism interaction map (new):**
+- `case_engine/mechanism_map.py`: every reasoning mechanism declares
+  the shared vocabulary types it PRODUCES and CONSUMES (a declaration
+  over existing code, each entry citing its module — not a new store).
+  `audit_static()`: orphan producers, starved consumers, duplicate
+  producers, and the drift guard (autopilot KS names missing from the
+  map). `audit_live()`: on a real DB — knowledge cards recalled vs
+  stored, questions raised vs answered, ledger origins with outcomes.
+  `render_findings()`: the one-screen self-audit.
+- First audit findings (all real, all now tracked as CI-1 work):
+  the Hari ecology chain (`consolidation_laws`) is built but wired to
+  nothing — patterns/interests/lessons never form in the loop;
+  `verify_event_chain` has no in-loop caller; the Socratic guide engine
+  is API/MCP-reachable only, not part of self-examination (BvD #1
+  residue); `introspection` and `memory_diagnostics` are surface-only;
+  `diagnose` output goes to surfaces, not back into the loop.
+
+**Recall usage tracking (migration 033):**
+- `knowledge_cards.recall_count` / `last_recalled_at`; `recall_for_need`
+  bumps them per recall; `_CARD_COLUMNS` extended (the explicit-columns
+  contract caught the omission — the read path had been extended without
+  its projection, the exact no-SELECT-* drift the convention exists to
+  prevent). "Stored but never retrieved" is now measurable; the audit
+  reports it live.
+
+**Environment (this session, outside the repo):** the sandbox was
+recycled mid-session: the venv lost asyncpg/pgvector/pgserver/
+sentence-transformers/streamlit/litellm, the embedded Postgres cluster
+was wiped (rebuilt; the three DBs recreated; migrations reapplied), a
+filesystem scramble flipped modes on ~700 files (repaired) and stripped
+execute bits from the repo directories (repaired). Restored to green:
+566 unit passed (3 pre-existing discovery-DPP failures — see below),
+224 integration passed (2 new flow tests), 12 stress passed earlier in
+the session. **Open issue, pre-existing on HEAD (stash-verified, not
+caused by this pass): 3 discovery DPP tests
+(`test_select_fields_spreads_across_areas_and_away_from_home`,
+`test_exploration_lane_takes_its_share_and_is_labelled`,
+`test_cross_domain_benchmark_selects_diverse_non_origin_domains`) fail
+deterministically in the rebuilt environment and passed pre-recycle.
+Cause isolated by elimination: not the CI-0 changes, not embeddings
+(the similarity is lexical), not sentence-transformers version
+(downgrade tried), not EXPERIMENT_MODE. Needs its own investigation.
+
+**Files:** migrations/033; `mechanism_map.py` (new);
+`collaboration.py`, `autopilot.py`, `self_exam.py`, `knowledge.py`,
+`conftest.py` (033 in the migration list); tests:
+`test_mechanism_map.py` (new, 8), `test_mechanism_flow.py` (new, 2),
+`test_ice_automation_upgrades.py` (+4), `test_self_exam.py` (+4).
+
+---
+
+
 ## Synthesized Engineering Pass Integration: Phases 1–6 & Opt-In Toggles (2026-12-08)
 
 Synthesized commit `5897296..3a12e2d` from sibling engineering pass (`C:\claude.env\ICE-Investigation-Continuity-Engine_complete_2026-12-08\ICE-Investigation-Continuity-Engine`) onto `ICE-improved` (`b096309`), keeping all `.env` multi-provider auto-loading, TTL caches (`_semantic_candidates`, `check_goal_code_maturity`), `semantic_judge` `await`, and inline ISO-8601 timestamp separation intact while adding opt-in runtime toggles and synthesis fixes:
@@ -39,6 +127,145 @@ Synthesized commit `5897296..3a12e2d` from sibling engineering pass (`C:\claude.
     - Fixed stale negative cache in `temporal.py::_LAZY_MEMO` (invalidated on `evidence.ingest_evidence` and bounded `claim.create_claim`) and eliminated redundant `SELECT case_id` in `_apply_resolution`.
 
 ---
+
+## Epistemology completion, Project Atlas, adaptive parameters, f2f contract, empirical harness (2026-12-08, engineering pass)
+
+Five phases, each with tests and (where applicable) live verification.
+All commits are local; nothing is pushed (the session's hard constraint).
+
+**Phase 1 — epistemology completion (CONSOLIDATION §2.2-2, §2.4-3)**
+- `case_engine/temporal.py`: relative-time RESOLUTION. The 2026-12-07
+  abstention was only honest when the anchor event's time cannot be
+  recovered; now the gate first tries to resolve 'after the rollback'
+  against (1) a pinning claim with explicit bounds, (2) evidence with
+  `observed_at`, (3) a completed action target — punctuation-tolerant
+  matching, direction-aware bounds, window cues deliberately unresolved.
+  Every resolution updates the claim row + emits one
+  `relative_time_resolved` event with full provenance. Wired into the
+  contradiction gate (lazy, memoized) and the autopilot's
+  check_contradictions KS.
+- Replay round-trip CI test (`tests/integration/test_replay_roundtrip.py`)
+  found and fixed TWO real drift bugs: (a) `create_claim` never emitted
+  `claim_extracted`, so directly-created claims were invisible to
+  event-sourced replay (extraction batch paths keep their single
+  aggregate event via `emit_event=False`); (b) replay mapped
+  `action_executed` to 'executed' while the persisted status is
+  'completed' — the event now carries the final status.
+
+**Phase 2 — Project Atlas + Observer + briefing map + epistemic
+opportunities (ECOSYSTEM_VISION §7, PLAN §6)**
+- `case_engine/atlas.py`: the Living Project Model as a DERIVED view
+  (no new store): L0 project identity, L1 subsystems (RepoIntel hubs or
+  derived directory clusters), L2 modules with questions/goals/
+  contradictions, typed links, commit stamp + staleness flagging, and
+  the §7.4 architectural question rules.
+- `case_engine/project_observer.py`: the §7.5 observer cycle —
+  deterministic, §5.5-routed, anti-flood capped, never re-asks open
+  questions, silence is a valid mode.
+- `case_engine/briefing_map.py`: goal-biased Personalized PageRank
+  (networkx) over the case graph, packed ≤ ~1k tokens, empty-map-never-
+  error; wired into `build_case_briefing` (`ICE_BRIEFING_MAP`).
+- endogenous Source 9: epistemic opportunities — stuck, decision-relevant
+  hypotheses become candidates carrying the 5-field chain with
+  target-bound provenance.
+- 4 REST routes (`/atlas`, `/atlas/questions`, `/observer/run`,
+  `/briefing-map`); autopilot `observe_architecture` KS.
+
+**Phase 3 — homeostatic dynamics + adaptive parameters (Hari synthesis)**
+- migration 031 (`drive_dynamics`, `adaptive_params`);
+  `case_engine/homeostasis.py`: Hari's asymptotic update (α=0.25),
+  drift, velocity, desire tension, viability reward — persisted via a
+  write-through in `compute_case_drives`.
+- `case_engine/adaptive_params.py`: 6-param whitelist; precedence
+  env > user > measured > default; STRICT bounds (out-of-range writes
+  raise, never clamp); user rows never overwritten by sweeps;
+  `measure_complexity` (6 auditable components); `ramped_param` —
+  thresholds relax toward 0.5× under exploration license and tighten
+  toward 1.5× under economy of presence, budgets scale to 2×; full
+  audit chain. The autopilot's consult executor re-checks the RAMPED
+  VOI floor (skipped consults recorded as `skipped_low_voi`).
+- 4 REST routes; conftest + the three hardcoded migration lists updated
+  (they were also missing 029/030 — pre-existing gap).
+
+**Phase 4 — the friend-to-friend contract (PLAN §5 A / CONSOLIDATION
+§2.4-2) — spans BOTH repos**
+- RepoIntel side (branch `f2f/versioned-feed-and-goal-ranking`):
+  `app/core/bridge/event_ledger.py` — the versioned pull event feed
+  (`integration_events` table, monotonic seq, cursor reads, head);
+  wired into the indexing pipeline (IndexCompleted, FindingDetected,
+  RepositoryFilesChanged all recorded beside the webhook push).
+  `app/core/bridge/goal_ranked_findings.py` — ICE-goal-weighted
+  finding ranking (score = 0.55·relevance + 0.30·severity +
+  0.15·triage-open; per-row matched-goal provenance; honest degradation
+  to severity-only). Routes: `GET /events`, `GET /events/head`,
+  `GET /findings/{repo}/ranked`.
+- ICE side: `RepoIntelClient.get_events_since` / `get_ranked_findings`
+  (honest `unavailable` degradation); routes `/repointel/events/feed`
+  and `/repointel/findings/ranked`; 4 contract tests (offline-passing,
+  live-aware when `REPOINTEL_URL` is set).
+
+**Phase 5 — the empirical harness (the directive's §4)**
+- `benchmark/param_sweeps.py`: Min/Optimal/Max sweeps with FRESH
+  scenario per point (idempotent engines otherwise measure run order,
+  not the parameter), per-point deltas, flat-signal honesty (a "measured
+  optimal" is never fabricated from a tie), optional `--apply` into
+  adaptive_params. First run FOUND AND FIXED a real bug: the observer's
+  routing returned answerability='repointel' (not in the protocol
+  vocabulary) so it silently never raised ANY question — now routed
+  correctly and failures are visible in the report.
+- `benchmark/ablation_matrix.py`: baseline / each-mechanism-solo /
+  combined arms over an identical seeded scenario; interference
+  detection (masked / redundant / amplified). Result: no destructive
+  interference; combined arm composes every solo contribution.
+- `benchmark/adversarial_suite.py`: AD1–AD10 (corrupted payloads +
+  orphan rows, cross-session contradictions, cyclic goal deps, stale
+  context, empty case, 600-claim volume, common-sense trap, tampered
+  event chain, question flood, replay-vs-live divergence). 10/10 PASS;
+  two DB-level defenses confirmed along the way (jsonb validity, FK on
+  contradiction claims). All results in `benchmark/results/`.
+
+**Phase 6 — personal cognitive layer foundations (GAP-ACCOUNTING §G)**
+- migration 032 (`person_identity`, `preference_records`): the implicit
+  single operator as a REAL row (keys cross-case memory without
+  inventing multi-tenancy — the multi-user decision stays open, §2.1-1)
+  + preferences/aversions/metapreferences with provenance categories,
+  scope, supersession chains (never delete) and outcome links.
+- `case_engine/personal.py`: idempotent dedupe, user-only confirmation
+  promotion (the goal system's rule), scoped+global recall,
+  `recall_preferences_for` (the memory read path pattern).
+- 6 integration tests.
+
+**Live dogfood (ICE on ICE, live RepoIntel — directive §4.4)**
+- `scripts/dogfood_live.py` (19 steps, all against running services):
+  the autopilot chose real mechanisms (check_goal_maturity,
+  commonsense_probe, extract_claims, check_contradictions) with Thompson
+  scores; the DYNAMIC RAMP fired live (`skipped_low_voi`, voi=0.35 <
+  ramped_floor=0.39); form_goals created goals from REAL RepoIntel
+  findings; RepoIntel then read those goals back and ranked its findings
+  by them (top relevance 0.588) — the friend-to-friend loop closed
+  end-to-end; the consult returned `explains_blocker` with 4 state
+  changes; the Atlas went STRUCTURAL (8 subsystems: get_pool,
+  DatabaseUnavailableError, _emit_event, RepoIntelClient...) after the
+  HTTP fallback below; the observer stayed SILENT on the healthy case
+  (economy of presence, correct); the event feed paged with cursors.
+- Two REAL integration bugs found live and fixed:
+  (a) non-sqlite graph store: deployments using NetworkXGraphStore have
+      no `nodes` table, which aborted the whole consult ('no such table:
+      nodes') — `_search_code_sql` now probes sqlite_master and degrades
+      to no SQL hits (HTTP semantic + findings still serve), and
+      `get_architecture` falls back to the HTTP endpoint;
+  (b) the HTTP architecture payload's `top_hub_symbols` format
+      (list-of-lists) is now handled by the Atlas (SQLite dicts and HTTP
+      tuples both).
+- Honest environment findings recorded: the sandbox's global
+  `DATABASE_URL=file:...` default must be overridden explicitly (the
+  dogfood script does); the standalone import chain (litellm +
+  sentence-transformers) is slow under memory pressure — preference
+  writes inside the dogfood run via the DB path directly.
+
+Suites after all six phases: **553 unit + 222 integration green**
+(29 new tests this pass), offline, on embedded Postgres 16 + pgvector.
+
 
 ## Contradiction Temporal Precision, Judge Await Fix & Live Ingestion Timeout (2026-12-08)
 

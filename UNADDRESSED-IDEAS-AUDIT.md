@@ -135,6 +135,15 @@ legacy. Same for `engine/volition_engine.py` and `engine/pursuits.py`.
 
 ## 7. PLAN.md §6 idea backlog (24 rows) — not yet built
 
+> **Correction (2026-12-09, CI-0):** this list predates the 2026-12-08
+> engineering pass. Since then the PageRank-over-graph briefing map IS
+> BUILT (`case_engine/briefing_map.py`), as are Project Atlas + Observer
+> (`atlas.py`, `project_observer.py`) and the epistemic-opportunity LEDGER
+> fields (provenance chain, migration 028). The remaining open epistemic
+> object is the workspace-candidate extension and the reward-epistemic-
+> quality row. Rows below are otherwise accurate; treat "not yet built"
+> against the worklog's newest entry, not this file.
+
 PageRank-over-graph briefing map; correlation IDs across services;
 bounded cross-project tool loops; git "what changed before it broke" in
 briefings; product registry of the user's projects; "feature complete"
