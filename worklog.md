@@ -324,3 +324,27 @@ from CI-0 through CI-3-partial in one day, on top of the GitHub merge:
   DBs need migrations (scripts/ice_migrate.py); the editable install is
   REQUIRED (`pip install -e ice/`) or discovery-DPP degrades — that was
   the "3 pre-existing failures" all along (plan §4.4 closed).
+
+### CI-2 live pass — the numbers (benchmark/results/ci2_live_20261208T202732Z.json)
+
+- Fresh full index of ICE's own repo: 697 files, 1269 findings, graph
+  5486 nodes — 3854.6s (the semantic embedding phase dominates on CPU;
+  re-index is incremental and fast after this).
+- 3 passes, 3 DIFFERENT perspectives (cognitive architecture reviewer ->
+  future maintainer -> ordinary user — the refractory works): 13
+  noticings admitted, p50 27.2s per pass, attention sees 10 of 13.
+- All 13 honestly SPECULATIVE (grounded=0): every observation was an
+  absence or a meta-claim, so no positive code evidence exists to attach
+  — each carries its discriminating test instead. Two independent
+  perspectives converged on the same gap ("no standing interests defined
+  despite the goal") — a cross-perspective confirmation signal is a CI-6
+  candidate (currently they land as separate rows).
+- The best catch: a meta-observation — "the open noticings are
+  meta-noticings about the project's own gaps rather than domain-level;
+  the noticing pipeline has no domain input sources." The observer
+  critiquing its own output, unprompted.
+- Honest limits: the f2f feed's transport is HTTP-only, so the in-process
+  dogfood recorded ledger rows but did not page them (ok=false in the
+  step log); the full-stack HTTP dogfood remains the exercise for that
+  path. The referee cannot yet ground an ABSENCE (confirmed-absent-
+  within-scope) — that is analyze_need's job (CI-3, designed not built).

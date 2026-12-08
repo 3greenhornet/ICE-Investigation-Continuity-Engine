@@ -1,0 +1,136 @@
+{
+  "started_at": "2026-12-08T19:21:47.413028+00:00",
+  "steps": [
+    {
+      "step": "index_ice_repo",
+      "ok": true,
+      "seconds": 3854.6,
+      "repo_id": "61790fee-5be0-5ff6-8507-64941ba1ad6f",
+      "db_path": "/home/z/my-project/repos/Repo-Intel/data/repointel.db",
+      "findings": 2172
+    },
+    {
+      "step": "case_setup",
+      "ok": true,
+      "case_id": "case_95e4d0682625",
+      "repo": "61790fee-5be0-5ff6-8507-64941ba1ad6f"
+    },
+    {
+      "step": "generative_passes",
+      "ok": true,
+      "latency": {
+        "n": 3,
+        "min_s": 26.22,
+        "p50_s": 27.2,
+        "max_s": 27.36
+      },
+      "passes": [
+        {
+          "status": "observed",
+          "case_id": "case_95e4d0682625",
+          "perspective": "cognitive architecture reviewer: are memory, attention, curiosity and learning actually cooperating here, or merely coexisting?",
+          "observations": 4,
+          "grounded": 0,
+          "speculative": 4,
+          "human_decisions": 0,
+          "admitted_new": 4
+        },
+        {
+          "status": "observed",
+          "case_id": "case_95e4d0682625",
+          "perspective": "future maintainer: you inherit this code next year, cold",
+          "observations": 5,
+          "grounded": 0,
+          "speculative": 5,
+          "human_decisions": 0,
+          "admitted_new": 5
+        },
+        {
+          "status": "observed",
+          "case_id": "case_95e4d0682625",
+          "perspective": "ordinary user: you just want the thing to work; mystery is a defect",
+          "observations": 4,
+          "grounded": 0,
+          "speculative": 4,
+          "human_decisions": 0,
+          "admitted_new": 4
+        }
+      ]
+    },
+    {
+      "step": "record_state",
+      "ok": true,
+      "opportunities": 13,
+      "snapshot": {
+        "open": 13,
+        "needs_human": 0,
+        "by_classification": {
+          "architectural_concern": 4,
+          "defect": 1,
+          "missing_capability": 3,
+          "opportunity": 5
+        }
+      },
+      "attention_candidates": 10,
+      "sample": [
+        {
+          "classification": "architectural_concern",
+          "origin": "generative:cognitive architecture reviewer",
+          "observation": "[generative:architectural_concern] The project declares cognitive architecture goals (memory, attention, curiosity, learning cooperation) bu",
+          "discriminating_test": "List repository directories and confirm no Python/Rust/TypeScript packages exist under src/ or equiv"
+        },
+        {
+          "classification": "missing_capability",
+          "origin": "generative:cognitive architecture reviewer",
+          "observation": "[generative:missing_capability] No standing interests are defined, yet the goal 'make unprompted noticings compound: interests from patterns",
+          "discriminating_test": "Search codebase for interest/preference/curiosity initialization; verify empty configuration"
+        },
+        {
+          "classification": "opportunity",
+          "origin": "generative:cognitive architecture reviewer",
+          "observation": "[generative:improvement_opportunity] The goal 'keep one reward signal: no private learners' implies a global reward architecture, but no rew",
+          "discriminating_test": "Search for reward/, value/, or credit/ modules; confirm absence"
+        },
+        {
+          "classification": "opportunity",
+          "origin": "generative:cognitive architecture reviewer",
+          "observation": "[generative:interesting_possibility] The goal 'broaden common sense beyond operational concerns' suggests integrating semantic memory with p",
+          "discriminating_test": "Review literature on Complementary Learning Systems (McClelland et al., 1995; Kumaran et al., 2016) "
+        },
+        {
+          "classification": "architectural_concern",
+          "origin": "generative:future maintainer",
+          "observation": "[generative:architectural_concern] The project declares ambitious cognitive architecture goals (information-flow loop, unprompted noticings,",
+          "discriminating_test": "Verify the module/subsystem count in the Atlas model matches the declared goals"
+        },
+        {
+          "classification": "missing_capability",
+          "origin": "generative:future maintainer",
+          "observation": "[generative:missing_capability] No standing interests are defined despite the goal 'make unprompted noticings compound: interests from patte",
+          "discriminating_test": "Search codebase for any interest registration, persistence, or retrieval mechanism"
+        },
+        {
+          "classification": "architectural_concern",
+          "origin": "generative:future maintainer",
+          "observation": "[generative:architectural_concern] The goal 'keep one reward signal: no private learners' implies a centralized reward architecture, but no ",
+          "discriminating_test": "Confirm no reward signal module, interface, or shared state exists in the repository"
+        },
+        {
+          "classification": "opportunity",
+          "origin": "generative:future maintainer",
+          "observation": "[generative:improvement_opportunity] The open noticings are meta-noticings about the project's own architectural gaps rather than domain-lev",
+          "discriminating_test": "Examine the noticing generation pipeline to see if it has any domain input sources"
+        }
+      ]
+    },
+    {
+      "step": "f2f_feed",
+      "ok": true,
+      "feed": {
+        "events": [],
+        "unavailable": true,
+        "reason": "REPOINTEL_URL not set"
+      }
+    }
+  ]
+}
