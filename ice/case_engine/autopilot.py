@@ -678,6 +678,27 @@ async def _ks_consolidate(s: Snapshot, mem: dict) -> dict:
     }
 
 
+async def _ks_generative_observer(s: Snapshot, mem: dict) -> dict:
+    """CI-2, the heart: on its own trigger, with the whole project in view,
+    ask the LLM an OPEN question no template contains — through a
+    DPP-sampled perspective, every observation refereed against code by
+    RepoIntel before it counts. Opt-in (ICE_GENERATIVE_OBSERVER=1) and
+    budget-bound like every LLM source; silence is a recorded decision."""
+    from case_engine.generative_observer import observe_generatively
+
+    rep = await observe_generatively(s.case_id, repo=s.repo, max_observations=5)
+    mem["generative_at_seq"] = s.event_seq
+    return {
+        "status": rep.get("status"),
+        "perspective": rep.get("perspective"),
+        "observations": rep.get("observations", 0),
+        "grounded": rep.get("grounded", 0),
+        "speculative": rep.get("speculative", 0),
+        "human_decisions": rep.get("human_decisions", 0),
+        "admitted_new": rep.get("admitted_new", 0),
+    }
+
+
 
 def _consult_voi_min() -> float:
     """The BASE VOI floor (synchronous, for the KS trigger lambda).
@@ -844,6 +865,12 @@ KNOWLEDGE_SOURCES: list[KS] = [
        lambda s, m: "run the ecology laws (patterns, curiosity questions, interests, lessons) over recent knowledge"
        if m.get("consolidated_at_seq", -1) + 16 <= s.event_seq else None,
        _ks_consolidate),
+    KS("generative_observer", 2, True,
+       lambda s, m: "ask an open question about the whole project through a sampled perspective"
+       if (os.getenv("ICE_GENERATIVE_OBSERVER", "0").strip().lower() in ("1", "true", "yes", "on")
+           and s.repo
+           and m.get("generative_at_seq", -1) + 12 <= s.event_seq) else None,
+       _ks_generative_observer),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.
