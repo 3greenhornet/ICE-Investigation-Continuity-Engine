@@ -22,7 +22,12 @@ from pathlib import Path
 
 import pytest
 
-_REPOINTEL_SRC = Path("/home/z/my-project/repos/Repo-Intel/backend")
+_REPOINTEL_SRC = (
+    Path(os.getenv("REPOINTEL_DIR", str(Path(__file__).resolve().parents[4] / "repointel-ai-2")))
+    / "backend"
+)
+if not _REPOINTEL_SRC.exists():
+    _REPOINTEL_SRC = Path(__file__).resolve().parents[4] / "repointel-ai-2" / "backend"
 _LIVE = bool(os.getenv("REPOINTEL_URL"))
 
 
@@ -79,7 +84,7 @@ def test_event_ledger_record_read_paging():
     out = _run_sibling("""
 import json, tempfile
 from pathlib import Path
-from app.core.bridge.event_ledger import latest_seq, read_events, record_event
+from app.core.bridge.event_ledger import close_connections, latest_seq, read_events, record_event
 
 with tempfile.TemporaryDirectory() as td:
     db = Path(td) / "f2f.db"
@@ -102,6 +107,7 @@ with tempfile.TemporaryDirectory() as td:
     assert page2["has_more"] is False and page2["next_cursor"] == 2
     assert page2["feed_version"] == "v1"
     assert all(e["repo_id"] == "r1" for e in page2["events"])
+    close_connections()
 print(json.dumps({"ok": True}))
 """)
     assert out == {"ok": True}
@@ -170,7 +176,7 @@ def test_f2f_routes_registered():
     from fastapi.testclient import TestClient
     from app.main import app
 
-    paths = {r.path for r in app.routes if hasattr(r, "path")}
+    paths = set(app.openapi().get("paths", {}).keys())
     assert "/api/v1/repointel/events/feed" in paths
     assert "/api/v1/repointel/findings/ranked" in paths
 

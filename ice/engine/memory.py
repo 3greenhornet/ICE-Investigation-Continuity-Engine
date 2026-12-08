@@ -96,6 +96,10 @@ async def embed(text: str) -> List[float]:
     if EMBEDDING_BACKEND != "gemini":
         import asyncio
 
+        if _local_model is None:
+            # Import sentence_transformers/sklearn/pyarrow on the main thread before
+            # spawning worker threads (avoids Python 3.14 Windows pyarrow C-init crash).
+            import sentence_transformers  # noqa: F401
         return (await asyncio.to_thread(embed_local_sync, [text]))[0]
     client = get_genai_client()
     response = await client.aio.models.embed_content(

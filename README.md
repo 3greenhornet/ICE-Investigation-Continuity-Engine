@@ -210,6 +210,25 @@ Use a separate `ice_test` database for integration tests, never your working dat
 A contract test on the RepoIntel side checks that every ICE route it calls exists in ICE's OpenAPI
 spec.
 
+## Verified vs. Experimental Status (2026-12-08)
+
+| Category | Scope | Latest Measured Result | Source / Command |
+|---|---|---|---|
+| **Offline unit & contract checks** | Core unit suite + bridge + stdio MCP | `59 passed, 1 skipped` (fast) + `30 passed` (contract) + `ICE(compact)=9, RepoIntel=22` MCP tools | `scripts/fast_check.ps1` |
+| **Phase 1–6 DB integration** | Migrations `031`–`032`, temporal, replay, atlas/observer, homeostasis, personal layer | `34 passed` (`test_temporal_resolution`, `test_replay_roundtrip`, `test_atlas_observer`, `test_homeostasis_adaptive`, `test_personal_layer`) + `9 passed` (`test_atlas_observer.py`) | `pytest tests/integration/...` on `ice_eval` |
+| **Safety & abstention** | `unknown_cards` on warm multi-case `ice_eval` | **`11/11` passed** (`0` failed) | `python -m benchmark.unknown_cards` |
+| **Adversarial & empirical harness** | `AD1`–`AD10`, ablations, parameter sweeps | **`10/10` passed**; no destructive interference; closed-loop `nli_contradiction_min` (`2 -> 0`) & `observer_severity_floor` (`1 -> 0`) verified (`curiosity_max_per_run` flat) | `benchmark.adversarial_suite`, `ablation_matrix`, `param_sweeps` |
+| **5-case E0 (practice set)** | `default "0"` opt-in toggles on `ice_eval` | `arm_a_model_alone`: `1.00 / 1.00`, `arm_b_plus_repointel`: `0.80 / 1.00`, `arm_c_full_ice`: **`1.00 / 1.00`** (`leading_delta: 0.0`) | `python -m benchmark.e0_head_to_head` (`e0_head_to_head_20261208T160830Z`) |
+| **Live cross-service smoke & dogfood** | `:8000` + `:8001` (`ice_eval`, Phases 2–6 toggles `"1"`) | `dogfood_live.py`: **`19/19` steps OK**; `integration_smoke.py`: **`26/26` checks passed**, `0/600` errors, overall p95 **`1130.4 ms`** (`41.7 rps`) | `scripts/dogfood_live.py`, `scripts/integration_smoke.py` |
+
+**Opt-in / Experimental (`"0"` by default):**
+- `ICE_TEMPORAL_RESOLUTION`, `ICE_OBSERVER_AUTOPILOT`, `ICE_DYNAMIC_RAMP`, `ICE_HOMEOSTASIS_ENABLED`, `ICE_EPISTEMIC_OPPORTUNITIES`, `ICE_BRIEFING_MAP`, `ICE_ADAPTIVE_PARAMS_ENABLED`, `ICE_PERSONAL_LAYER`. Direct API routes and targeted integration tests exercise these modules directly, while default autopilot runs keep them opt-in until multi-case LLM A/B results prove net gain.
+
+**Not yet proven:**
+- Generality on **held-out cases** outside the 5 practice cases (`ice/benchmark/cases/*`).
+- Live end-to-end **LLM quality A/B delta** of enabling Phases 2–6 toggles (`"1"` vs `"0"`).
+- Full 5-case `benchmark.card_pipeline` re-run on the post-synthesis HEAD (last 5-case run was on pre-synthesis `b096309`: `5/5` induction top-1/top-3, `3/5` planted contradictions).
+
 ## Repository layout
 
 ```

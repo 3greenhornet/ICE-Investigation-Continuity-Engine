@@ -132,9 +132,9 @@ async def _subsystem_level(case_id: str, repo: Optional[str]) -> list[dict[str, 
                         # (HTTP architecture endpoint)
                         if isinstance(hub, dict):
                             name = (hub.get("symbol") or hub.get("qualified_name")
-                                    or "?")
+                                    or hub.get("name") or "?")
                             callers = hub.get("callers")
-                            file_path = hub.get("file_path")
+                            file_path = hub.get("file_path") or hub.get("file")
                         elif isinstance(hub, (list, tuple)) and hub:
                             name = hub[0]
                             callers = hub[1] if len(hub) > 1 else None
