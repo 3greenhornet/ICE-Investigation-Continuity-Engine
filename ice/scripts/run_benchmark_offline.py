@@ -56,6 +56,8 @@ IDEMPOTENT_MIGRATIONS = [
     "db/migrations/030_llm_registry_columns.sql",
     "db/migrations/031_adaptive_state.sql",
     "db/migrations/032_personal_layer.sql",
+    "db/migrations/033_knowledge_recall_tracking.sql",
+    "db/migrations/034_epistemic_opportunities.sql",
 ]
 
 

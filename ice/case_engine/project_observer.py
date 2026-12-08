@@ -122,6 +122,37 @@ async def observe_case(
         if not _text_seen(o["question"], already_asked)
     ]
 
+    # Every fresh noticing ALSO lands in the epistemic-opportunities record
+    # (CI-1A) — the store the workspace attention pass, self-exam, discovery
+    # and the briefing all read. This is the consumer hand-off the observer
+    # was missing (the consumed=0 defect): a candidate dict returned to an
+    # API caller never entered the attention competition. Dedup means
+    # re-noticing an open item is a no-op; `consumed` counts rows actually
+    # admitted this cycle.
+    consumed = 0
+    try:
+        from case_engine.opportunity import (
+            CLASSIFICATION_FOR_RULE,
+            record_opportunity,
+        )
+        for o in fresh:
+            recorded = await record_opportunity(
+                case_id,
+                o["question"],
+                origin=f"observer:{o['rule']}",
+                classification=CLASSIFICATION_FOR_RULE.get(
+                    o["rule"], "architectural_concern"
+                ),
+                significance=float(o.get("severity", 0.3)),
+                evidence=[{"rule": o["rule"], "node": o.get("node")}],
+                observed_seq=None,
+            )
+            if recorded is not None:
+                consumed += 1
+    except Exception as exc:  # one bad landing must not kill the cycle
+        logger.warning("observer: opportunity recording failed: %s", exc)
+
+
     # Workspace candidates: every fresh observation competes for attention.
     candidates = [
         {
@@ -179,6 +210,7 @@ async def observe_case(
         "candidates": candidates,
         "questions": raised,
         "mode": mode,
+        "consumed": consumed,
         "atlas_version": atlas.get("atlas_version"),
     }
 

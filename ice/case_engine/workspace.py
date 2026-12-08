@@ -69,6 +69,7 @@ _CATEGORY_BY_TYPE = {
     "novel_connection": "exploration",
     "contrarian_candidate": "speculation",
     "prediction_failure": "speculation",
+    "epistemic_opportunity": "development",
 }
 
 # Semantic-refractory decay: urgency multiplier for recently surfaced
@@ -196,6 +197,30 @@ async def _contrarian_candidates(case_id: str) -> list[dict]:
         return []
 
 
+async def _opportunity_candidates(case_id: str) -> list[dict]:
+    """Open epistemic opportunities (CI-1A): every unresolved noticing with a
+    classification competes for attention here — this is the consumer side of
+    the store the Project Observer (and later self-exam, the commonsense
+    probe and the generative observer) writes into."""
+    from case_engine.opportunity import open_opportunities
+
+    opps = await open_opportunities(case_id, limit=10)
+    return [
+        {
+            "id": f"opportunity_{o['opp_id']}",
+            "content": (
+                f"[{o['classification']}] {o['observation'][:200]}"
+            ),
+            "item_type": "epistemic_opportunity",
+            "urgency": float(o.get("significance", 0.3)),
+            "internal_activation": float(o.get("significance", 0.3)),
+            "origin": f"opportunity:{o.get('origin', 'unknown')}",
+            "activated_by": "epistemic_opportunity",
+        }
+        for o in opps
+    ]
+
+
 async def collect_workspace_candidates(case_id: str) -> list[dict]:
     """Gather candidates from every source for one case's workspace pass."""
     candidates: list[dict] = []
@@ -205,6 +230,7 @@ async def collect_workspace_candidates(case_id: str) -> list[dict]:
         _prediction_candidates,
         _contrarian_candidates,
         _endogenous_global_candidates,
+        _opportunity_candidates,
     ):
         try:
             candidates.extend(await source(case_id))

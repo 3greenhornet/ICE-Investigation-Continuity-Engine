@@ -30,6 +30,8 @@ MIGRATIONS = [
     "030_llm_registry_columns",
     "031_adaptive_state",
     "032_personal_layer",
+    "033_knowledge_recall_tracking",
+    "034_epistemic_opportunities",
 ]
 
 

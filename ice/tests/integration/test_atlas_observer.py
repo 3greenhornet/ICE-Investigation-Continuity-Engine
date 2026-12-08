@@ -206,3 +206,83 @@ async def test_epistemic_opportunity_skips_fresh(case_id, db_pool, monkeypatch):
     cands = await collect_case_endogenous_candidates(case_id)
     epos = [c for c in cands if c["item_type"] == "epistemic_opportunity"]
     assert epos == []
+
+
+# ---------------------------------------------------------------------------
+# 7. CI-1A: the noticing record — observer -> epistemic opportunities ->
+#    workspace attention (the consumed=0 hand-off repair, 2026-12-09)
+# ---------------------------------------------------------------------------
+
+async def test_observer_noticings_consumed_and_dedup(case_id, db_pool):
+    """First cycle records fresh noticings (consumed > 0); the workspace
+    attention collection sees them; a second cycle re-notices nothing
+    (dedup), so consumed drops to 0 without anyone asking it to."""
+    from case_engine.project_observer import observe_case
+    from case_engine.opportunity import (
+        open_opportunities,
+        opportunities_snapshot,
+    )
+    from case_engine.workspace import collect_workspace_candidates
+
+    await _seed_graph_case(case_id)
+
+    first = await observe_case(case_id, severity_floor=0.3)
+    assert first.get("consumed", 0) >= 1, "fresh noticings must land in the record"
+
+    opps = await open_opportunities(case_id)
+    assert opps, "the noticing record must be readable after a cycle"
+    for o in opps:
+        assert o["classification"] in (
+            "defect", "missing_capability", "risk", "opportunity",
+            "contradiction", "architectural_concern",
+        )
+        assert o["origin"].startswith("observer:")
+
+    # the attention collection now sees them: the hand-off is closed
+    cand_ids = [c["id"] for c in await collect_workspace_candidates(case_id)]
+    assert any(cid.startswith("opportunity_") for cid in cand_ids), (
+        "open noticings must compete for attention (was consumed=0 before)"
+    )
+
+    second = await observe_case(case_id, severity_floor=0.3)
+    assert second.get("consumed", 0) == 0, (
+        "re-noticing an open item is a dedup no-op, never a second row"
+    )
+
+    snap = await opportunities_snapshot(case_id)
+    assert snap["open"] + snap["needs_human"] >= 1
+
+
+async def test_opportunity_resolve_lifecycle(case_id, db_pool):
+    """resolve_opportunity walks the lifecycle; a resolved noticing stops
+    competing for attention."""
+    from case_engine.opportunity import (
+        open_opportunities,
+        record_opportunity,
+        resolve_opportunity,
+    )
+    from case_engine.workspace import collect_workspace_candidates
+
+    row = await record_opportunity(
+        case_id, "A discriminating test for this noticing is missing.",
+        origin="test:unit", classification="risk", significance=0.6,
+    )
+    assert row and row["opp_id"]
+    dup = await record_opportunity(
+        case_id, "A  discriminating   test for this noticing is missing.",
+        origin="test:unit", classification="risk", significance=0.6,
+    )
+    assert dup is None, "same text, different spacing: still a duplicate"
+
+    ok = await resolve_opportunity(
+        case_id, row["opp_id"], "needs_human", note="wants a human call",
+    )
+    assert ok
+    # needs_human items still compete; dismissed ones do not
+    cand_ids = [c["id"] for c in await collect_workspace_candidates(case_id)]
+    assert f"opportunity_{row['opp_id']}" in cand_ids
+
+    ok2 = await resolve_opportunity(case_id, row["opp_id"], "dismissed")
+    assert ok2
+    cand_ids2 = [c["id"] for c in await collect_workspace_candidates(case_id)]
+    assert f"opportunity_{row['opp_id']}" not in cand_ids2

@@ -384,7 +384,13 @@ def atlas_questions(atlas: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     mods = atlas.get("modules", [])
     mod_ids = {m["node_id"] for m in mods}
-    linked_mod_ids = {lk["to"] for lk in atlas.get("links", [])}
+    # Only a goal→module link counts as "targeted": a question→module link
+    # exists for EVERY module with an open question (see _links), so counting
+    # any link here made questioned_but_unlinked unfirable (dead rule, found
+    # by the external review 2026-12-09; regression test added alongside).
+    goal_linked_mod_ids = {
+        lk["to"] for lk in atlas.get("links", []) if lk.get("kind") == "goal→module"
+    }
 
     for sub in atlas.get("subsystems", []):
         if sub.get("kind") == "derived_directory_cluster" and sub.get("reference_count", 0) < 2:
@@ -400,7 +406,7 @@ def atlas_questions(atlas: dict[str, Any]) -> list[dict[str, Any]]:
             })
 
     for m in mods:
-        if m["node_id"] not in linked_mod_ids and m.get("open_questions"):
+        if m["node_id"] not in goal_linked_mod_ids and m.get("open_questions"):
             out.append({
                 "rule": "questioned_but_unlinked",
                 "question": (

@@ -8,6 +8,10 @@ Requires-Dist: asyncpg>=0.29
 Requires-Dist: pgvector>=0.3
 Requires-Dist: numpy>=1.26
 Requires-Dist: networkx>=3.2
+Requires-Dist: scikit-learn>=1.4
+Requires-Dist: sentence-transformers>=2.6
+Requires-Dist: ddgs>=6.0
+Requires-Dist: trafilatura>=1.8
 Requires-Dist: litellm>=1.40
 Requires-Dist: google-genai>=0.3
 Requires-Dist: python-dotenv>=1.0
@@ -34,26 +38,24 @@ Requires-Dist: torch>=2.0; extra == "nli"
 
 # ICE — Investigation Continuity Engine
 
+> **Start with the [main README](../README.md).** This page keeps the detailed history of the improvement passes.
+
 ICE is a persistent reasoning system that maintains evidence, competing
 hypotheses, contradictions, and unresolved questions across sessions, and
 selects the next best investigation step using attention and
 uncertainty-guided action selection.
 
-It was built by **semantic inversion of the Hari cognitive-architecture
-substrate**: the same memory, attention, curiosity, and tick machinery, aimed
-at investigations instead of inner life.
-
 - **Primary output:** structured case state — *not* chat text. Natural
   language is a projection, not the product.
 - **Boundary:** ICE does not act autonomously. All `EXTERNAL_SIDE_EFFECT`
   actions require human approval.
-- **Non-goals:** it does not simulate consciousness, does not claim calibrated
-  probabilities, and does not replace human judgment.
+- **Non-goals:** it does not claim calibrated probabilities and does not
+  replace human judgment.
 
 
 ---
 
-## Hari ICE "Addition and Improvements" pass — what changed
+## Improvement pass — what changed
 
 This pass closed the reasoning loop the audits identified
 ("infrastructure-rich, reasoning-loop-thin") while preserving the four-plane
@@ -91,6 +93,51 @@ duplicate detection and thread matching all have deterministic fallbacks
 the benchmark now run with zero credentials. `python
 scripts/run_benchmark_offline.py` reproduces the baselines.
 
+**Goal system — the Evolving Project Model** (`case_engine/goals.py`,
+migration 021). ICE now represents project INTENTION as a first-class
+typed graph, from the first vague conversation (clarity Level 1) to a
+defined engineering objective (Level 4):
+
+* intent nodes with the document's full kind vocabulary (goal / need /
+  actor / scenario / requirement / quality_objective / constraint /
+  assumption / decision / alternative / risk / open_question / milestone);
+* ORIGIN preserves the epistemic category — developer_statement /
+  developer_confirmed / ice_inference / ice_proposal / repo_observation —
+  and a user decision PROMOTES an inference to confirmed; the reverse
+  never happens silently;
+* revision = supersede chain: old intents stay visible, crossed out,
+  never deleted;
+* maturity ladder per goal (no_candidate → scaffolded → candidate →
+  connected → tested → verified → runtime_observed) where any claim
+  above `scaffolded` REQUIRES evidence ids — "a class existing does not
+  prove a feature works";
+* `intent-profile` — ICE's current understanding of a project INCLUDING
+  its gaps, before any repository exists;
+* `decompose` — GORE-lite goal decomposition that PROPOSES open
+  questions (origin=ice_proposal), never decides;
+* `reconcile` — intent-vs-implementation classification (aligned /
+  accidental_divergence / intentional_evolution / temporary_deviation /
+  unresolved / intent_questioned) where intentional evolution requires a
+  user-recorded chain; keyword overlap alone can never produce it.
+
+**Research mode completes (the start of) the research PROCESS**
+(`case_engine/research.py`): STORM-lite perspective discovery (lenses
+derived from the actual claim-type/evidence mix PLUS defaults nobody had
+to think of, with unexplored ones flagged), perspective-guided questions
+that evidence does NOT answer become REAL information gaps (dedup'd,
+never auto-executed), and a synthesis outline that separates
+established / contested / interpreted claims with citations and a
+marginal-value signal instead of deciding for you. `research_brief()`
+runs the whole pass.
+
+**New surfaces for both:** `ice goals <add|list|show|status|supersede|
+decompose|maturity|intent-profile|reconcile>` and `ice research
+<perspectives|questions|outline|brief>` (CLI), 17 new `/api/v1` routes
+(`POST /cases/{id}/goals`, `/goals/{id}/decompose`,
+`GET /cases/{id}/intent-profile`, `GET /cases/{id}/goal-reconciliation`,
+`GET /cases/{id}/perspectives`, `POST /cases/{id}/research-questions`,
+`GET /cases/{id}/research-outline`, …).
+
 ## Architecture — four planes
 
 | Plane | Implemented by | Rule |
@@ -109,7 +156,8 @@ scripts/run_benchmark_offline.py` reproduces the baselines.
 | `cli/` | `ice` command-line interface (case, evidence, hypothesis, contradiction, gap, thread, action, decision, investigate, export, benchmark groups) |
 | `ui/` | Streamlit app (`streamlit_app.py`, `api_client.py`, 5 screens) |
 | `benchmark/` | Runner, 5+ metrics (incl. Investigation Efficiency, Evidence Utilization), baselines B1–B6, ablation runner, 5 case fixtures |
-| `db/migrations/` | `002–011` legacy Hari schema; `012a–017` ICE schema (14 tables) |
+| `evalsuite/` | The separate dynamic evaluation package (2026-12-07): scenario generator with planted ground truth, property-based invariants P1–P8, metamorphic relations M1–M5, the detection study with Wilson CIs + paired McNemar/permutation tests vs statistical baselines, the standards comparison (rolling recorded-baseline regression gate + honest external slot), the spot-check protocol (Cohen's kappa). One command: `python -m evalsuite.run` |
+| `db/migrations/` | `002–011` legacy schema; `012a–017` ICE schema (14 tables) |
 | `engine/`, `psyche/`, `models/`, `providers/`, `db/`, `scripts/` | **LEGACY SUBSTRATE — kept as historical context.** Participates only as substrate for case mode: memory embeddings, attention, curiosity graph, tick runner, event logging. |
 | `conftest.py`, `pytest.ini`, `.github/workflows/test.yml`, `tests/` | Test harness (fixtures/markers/CI; the Part 3 §5 suite is landing in `tests/unit|integration|eval/` — see `tests/README.md`) |
 | `Dockerfile`, `Dockerfile.ui`, `docker-compose.yml`, `.env.example` | Deployment (spec §19) |
@@ -200,7 +248,7 @@ order. Legacy migrations (002–011) have their own runner (see
 
 ```bash
 python -m cli.cli case create --title "Checkout latency spike" --objective "Find root cause"   # debug (default)
-python -m cli.cli case create --title "Cognitive architecture survey" --objective "Synthesize" --type research
+python -m cli.cli case create --title "Recommender diversity survey" --objective "Synthesize" --type research
 python -m cli.cli investigate run <case_id>       # one investigation cycle
 python -m cli.cli investigate run <case_id> --falsify        # + falsification loop
 python -m cli.cli investigate run <case_id> --auto-execute   # + approve & execute the top action
@@ -242,7 +290,7 @@ Create examples:
 ```bash
 # CLI
 ice case create --title "Checkout latency spike" --objective "Find root cause"                 # debug
-ice case create --title "Cognitive architecture survey" --objective "Synthesize" --type research
+ice case create --title "Recommender diversity survey" --objective "Synthesize" --type research
 ice case create --title "Is my project ready to ship?" --objective "Decide" --type explore
 ```
 
@@ -250,7 +298,7 @@ ice case create --title "Is my project ready to ship?" --objective "Decide" --ty
 # API
 curl -X POST http://localhost:8000/api/v1/cases \
   -H 'Content-Type: application/json' \
-  -d '{"title": "Cognitive architecture survey", "objective": "Synthesize mechanisms", "case_type": "research"}'
+  -d '{"title": "Recommender diversity survey", "objective": "Synthesize mechanisms", "case_type": "research"}'
 # required_confidence may be omitted — the engine defaults it per type
 # (0.85 debug / 0.0 research & explore); an explicit value always wins.
 curl 'http://localhost:8000/api/v1/cases?case_type=research'   # list filter
@@ -353,7 +401,7 @@ the flat 0.8 proposal confidence discards the real probability
 
 | Files | Schema | Notes |
 |---|---|---|
-| `002–011` | Legacy Hari (memories, pursuits, decision traces, retrieval, sessions, edge weights) | SQL files; `scripts/migrate_all.py` applies the legacy INLINE schema (memory-consolidation + self_beliefs) — for the full legacy SQL set run the files via `psql` in order. Required by the legacy substrate (dialogue-mode `TurnPipeline`). |
+| `002–011` | Legacy (memories, pursuits, decision traces, retrieval, sessions, edge weights) | SQL files; `scripts/migrate_all.py` applies the legacy INLINE schema (memory-consolidation + self_beliefs) — for the full legacy SQL set run the files via `psql` in order. Required by the legacy substrate (dialogue-mode `TurnPipeline`). |
 | `012a_safety_check.sql` | ICE: pre-flight guard (no tables) | Aborts with `RAISE EXCEPTION` when the legacy `hypotheses`/`contradictions` tables still hold rows, before 012 drops them. |
 | `012_case_model.sql` | ICE: `cases, sources, evidence, claims, hypotheses, hypothesis_versions, contradictions, information_gaps, investigation_threads, actions, decisions` (11 tables) | Applied after 012a; all `TIMESTAMPTZ`; claims carry a lifecycle `status` column; drops the (verified-empty) legacy tables whose names collide. |
 | `013_evidence_graph.sql` | ICE: `evidence_graph_edges` (typed relations, 12th table) | |
@@ -361,6 +409,8 @@ the flat 0.8 proposal confidence discards the real probability
 | `015_external_analysis_and_case_type.sql` | ICE: `evidence.source_llm` (+partial index), `hypotheses.origin`/`origin_detail` (CHECKed), `cases.case_type` (CHECKed + `idx_cases_type_status`) | ALTER-only; idempotent (`IF NOT EXISTS` throughout) |
 | `016_contradiction_uniqueness.sql` | ICE: generated `contradictions.claim_pair_key` + `uq_contradictions_claim_pair`/`uq_contradictions_direct` + `idx_contradictions_pair` | **Precondition:** on a DB that already holds duplicate contradictions, run `scripts/dedupe_contradictions.sql` BEFORE 016, or the unique-constraint creation fails |
 | `017_proposed_edges.sql` | ICE: `proposed_edges` (NLI proposals pending review, `UNIQUE(case_id, from_node, to_node, relation)`) | 14th table; accept/reject emit INFO logs only (no new event types — documented deviation, doc §10.4 option 2) |
+
+Migration `024_external_llm_source.sql` (2026-12-07, idempotent DO block) adds `EXTERNAL_LLM` to the `sources.source_type` CHECK — see `ingest_external_analysis`.
 
 Order matters within each group. 012a–017 are applied automatically by the
 root `conftest.py` fixture in tests, and in deployment by the api container's
@@ -371,9 +421,9 @@ the `ice_migration_history` table records ALTER-only files such as 015/016
 exactly once). The Postgres `docker-entrypoint-initdb.d` mount does NOT
 execute SQL inside subdirectories, which is why the startup script exists.
 
-## Semantic inversion notes (what happened to the legacy files)
+## What happened to the legacy files
 
-| Hari (legacy) | ICE (new) |
+| Legacy module | ICE (new) |
 |---|---|
 | `engine/pursuits.py` PursuitRegistry | `case_engine/investigation_thread.py` InvestigationThreadRegistry |
 | psyche GenerativityEstimator | `case_engine/next_best_action.py` (re-exported by `action_value_estimator.py`) |
@@ -421,7 +471,7 @@ import time (spec §0 convention 13) — like `case_engine.llm`'s
 `ACTIVE_FALLBACK_MODELS`, API keys and these flags must be present in the
 environment **before** `case_engine` is first imported.
 
-Legacy Hari flags — `ENABLE_DETERMINISTIC_CASCADES`, `ENABLE_GRACE`,
+Legacy flags — `ENABLE_DETERMINISTIC_CASCADES`, `ENABLE_GRACE`,
 `ENABLE_VOLITION_CAUSAL`, `ENABLE_REFLEXION`, `ENABLE_BROADCAST_FEEDBACK`,
 `ENABLE_PRM`, `ENABLE_LECTURER_PENALTY`, `ENABLE_SEMANTIC_REFRACTORY`,
 `ENABLE_AUTHORITY_CAUSAL` — **all default false** and must stay false in the
@@ -444,14 +494,16 @@ boundary · Langfuse observability · omega-audit · DeepEval integration
 schema doc generation · prompt centralization. These appear in
 `.env.example` under "DEFERRED" for forward-compatibility only.
 
-Deferred to Part 4 polish (documented honest shortcuts — see
-`CHANGES.md`): embedding-based thread↔action matching (current:
-word-overlap), calibrated external-LLM evidence weight (current 0.4 is a
-placeholder), a real explore-mode decision ladder (current: documented
-INVESTIGATE stub), `EXTERNAL_LLM` as its own source type (current: HUMAN
-source + `source_llm` column), case-type-specific decision symbols, and
-proposed-edge accept/reject as real `EVENT_TYPES` entries (current: INFO
-logs only).
+Part 4 polish (2026-12-07 — four of six closed, see `CHANGES.md`):
+embedding-based thread↔action matching (semantic, word-overlap fallback),
+calibrated external-LLM evidence weight (`case_engine/calibration.py`,
+Bayesian shrinkage to the 0.4 placeholder until resolved-outcome data
+exists), `EXTERNAL_LLM` as its own source type (migration 024), and
+proposed-edge accept/reject as real `EVENT_TYPES` entries (emitted by
+`case_engine.nli.resolve_proposed_edge`). Still open: a real explore-mode
+decision ladder and case-type-specific decision symbols — the AGENTS.md
+guardrail forbids completing the documented INVESTIGATE stub without spec
+authority.
 
 See `CHANGES.md` for the full revamp change log and `AGENTS.md` for the
 guardrails that AI implementing agents must follow.

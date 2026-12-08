@@ -551,9 +551,9 @@ async def _ks_observe_architecture(s: Snapshot, mem: dict) -> dict:
         "observations": len(report["observations"]),
         "questions_raised": len(report["questions"]),
         "candidates": len(report["candidates"]),
+        "consumed": report.get("consumed", 0),
         "modules": report["atlas"]["stats"]["module_count"],
         "structural": report["atlas"]["stats"]["structural"],
-        "consumed": 0,
     }
 
 
