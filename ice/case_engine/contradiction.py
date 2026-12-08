@@ -197,6 +197,24 @@ def _is_point_measurement(claim: Claim) -> bool:
     )
 
 
+_ISO_TS_RE = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\b"
+)
+
+
+def _extract_inline_iso_point(statement: str) -> Optional[datetime]:
+    """Return a single explicit ISO-8601 timestamp when a claim is a point event."""
+    matches = _ISO_TS_RE.findall(statement or "")
+    if len(matches) != 1:
+        return None
+    raw = matches[0].replace(" ", "T").replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(raw)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
 def _unresolved_relative_reason(prose: Claim, point: Claim) -> str:
     return (
         "Unresolved relative time: '"
@@ -251,6 +269,14 @@ async def check_temporal_compatibility(
     a_end = claim_a.valid_until
     b_start = claim_b.valid_from
     b_end = claim_b.valid_until
+
+    if a_start is None and a_end is None and b_start is None and b_end is None:
+        pt_a = _extract_inline_iso_point(claim_a.statement or "")
+        pt_b = _extract_inline_iso_point(claim_b.statement or "")
+        if pt_a is not None and pt_b is not None and pt_a != pt_b:
+            return False, (
+                f"Distinct event timestamps: {pt_a.isoformat()} vs {pt_b.isoformat()}"
+            )
 
     if a_start is None and a_end is None:
         if _is_point_measurement(claim_b) and _has_relative_time_cue(claim_a):

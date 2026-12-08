@@ -9,6 +9,14 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Contradiction Temporal Precision, Judge Await Fix & Live Ingestion Timeout (2026-12-08)
+
+- **Inline ISO-8601 event timestamp separation (`case_engine/contradiction.py`, `tests/unit/test_contradiction_candidates.py`)**: Added `_ISO_TS_RE` and `_extract_inline_iso_point()` so `check_temporal_compatibility()` rejects pairs where both claims have `valid_from is None and valid_until is None` and carry distinct single inline ISO-8601 timestamps (preventing repeated auto-rollback / log events at different instants from colliding). Added unit test `test_temporal_gate_separates_distinct_inline_iso_event_timestamps`. On `benchmark.card_pipeline --cases case_05_deploy_loop --arms extracted` (`card_pipeline_20261208T094123.json`), `contradictions_detected` dropped from 6+ to `2` (`false_positives_semantic=1`, `real_unplanted_semantic=1`, `planted_found=True`, `primary_rank_semantic=1`).
+- **Benchmark semantic judge `await` fix (`benchmark/card_pipeline.py`)**: Fixed `semantic_judge()` returning an unawaited `_semantic_judge_field(...)` coroutine; it now `await`s `_semantic_judge_field(question, "same", case_id)` so `cohere_chat/command-a-03-2025` actually executes.
+- **Sibling `repointel-ai-2` bridge timeout fix (`repointel-ai-2/backend/app/core/bridge/ice_client.py`)**: Increased per-request timeout on `POST /cases` (in `resolve_case_id`) and `POST /cases/{cid}/evidence` (in `_send_evidence`) to `max(self.timeout, 20.0)` so cold/LLM-assisted case creation and evidence ingestion do not trip the 8s default and fall back to `queued_offline`. Verified via `test_ice_bridge_contract.py` (`30 passed`) and warm live `scripts/integration_smoke.py` (`25/26`: all 4 write checks passed including `finding -> ICE evidence (ingested)` and `FindingDetected` persisted; `0/600` errors, `overall p95 = 2310.3ms` vs `2000ms` threshold).
+
+---
+
 ## Multi-Provider Auto-Load, Maturity Cache & Full 5-Case E0/Pipeline Baselines (2026-12-08)
 
 - **Automatic `.env` key loading for CLI & benchmarks (`envfiles.py`, `case_engine/llm.py`)**: `envfiles.load_env_files()` now falls back to sibling `repointel-ai-2/.env` when `ICE_ENV_FILES` is unset and `ice/.env` is absent (skipped under `pytest`), and `case_engine/llm.py` calls it on import outside `pytest` alongside `litellm.suppress_debug_info = True`. Direct benchmark/CLI runs now automatically load all 7 configured free-tier providers (`Groq`, `Cloudflare`, `Cohere`, `OpenRouter`, `Mistral`, `Nvidia NIM`, `Gemini`).

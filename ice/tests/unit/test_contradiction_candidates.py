@@ -285,3 +285,26 @@ async def test_table_rows_with_repeated_timestamps_get_separate_series_scopes(mo
     b = SimpleNamespace(scope=made[3]["scope"])  # 15:00 series 2 (2.1 GB)
     ok, _ = await check_scope_compatibility(a, b)
     assert ok is False
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_temporal_gate_separates_distinct_inline_iso_event_timestamps():
+    """Repeated-event logs at distinct ISO timestamps (e.g. 09:18Z vs 09:36Z)
+    must not trigger false contradictions."""
+    from types import SimpleNamespace
+    from case_engine.contradiction import check_temporal_compatibility
+
+    a = SimpleNamespace(
+        statement="Auto-rollback was triggered at 2026-10-07T09:18:41Z due to health check failure.",
+        valid_from=None,
+        valid_until=None,
+    )
+    b = SimpleNamespace(
+        statement="Auto-rollback was triggered at 2026-10-07T09:36:41Z due to health check failure.",
+        valid_from=None,
+        valid_until=None,
+    )
+    ok, reason = await check_temporal_compatibility(a, b)
+    assert ok is False
+    assert reason and "Distinct event timestamps" in reason

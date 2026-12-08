@@ -80,7 +80,7 @@ JUDGE_MODELS = [m.strip() for m in os.getenv(
 async def semantic_judge(question: str, case_id: Optional[str] = None) -> Optional[bool]:
     """Ask a judge from a different model family than the detector, with a rubric whose examples
     come from no benchmark case (examples copied from the answer key leak it). None = no answer."""
-    return _semantic_judge_field(question, "same", case_id)
+    return await _semantic_judge_field(question, "same", case_id)
 
 
 async def semantic_judge_fields(
