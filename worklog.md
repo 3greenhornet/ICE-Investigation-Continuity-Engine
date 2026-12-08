@@ -348,3 +348,15 @@ from CI-0 through CI-3-partial in one day, on top of the GitHub merge:
   step log); the full-stack HTTP dogfood remains the exercise for that
   path. The referee cannot yet ground an ABSENCE (confirmed-absent-
   within-scope) — that is analyze_need's job (CI-3, designed not built).
+
+### E0 with credentials — honest status
+
+Launched (5-case practice set, all arms, live chain: the first credentialed
+E0 in the project's history). At packaging time it had not completed —
+each case x arm runs the full pipeline through the live model chain, and
+the fresh index + judge paths add up. It stays an open measurement: rerun
+with
+  DATABASE_URL=...ice_eval NVIDIA_NIM_API_KEY=... python -m benchmark.e0_head_to_head
+The standing comparison remains the offline E0 (arm_c_full_ice 1.00/1.00
+matching arm_a_model_alone, default toggles) — "matching" is the honest
+word there, not "beating"; the credentialed rerun is what can change it.
