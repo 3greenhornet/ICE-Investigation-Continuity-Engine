@@ -470,6 +470,18 @@ def _nli_contradiction_min() -> float:
         return 0.10
 
 
+async def _resolve_nli_contradiction_min() -> float:
+    """Resolve NLI floor, honoring adaptive_params when ICE_ADAPTIVE_PARAMS_ENABLED=1."""
+    if os.getenv("ICE_ADAPTIVE_PARAMS_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from case_engine.adaptive_params import get_param
+            res = await get_param("nli_contradiction_min")
+            return max(0.0, min(1.0, float(res["value"])))
+        except Exception:
+            pass
+    return _nli_contradiction_min()
+
+
 def _get_nli_cross_encoder():
     global _nli_cross_encoder, _nli_load_failed
     if _nli_cross_encoder is not None:
@@ -626,10 +638,11 @@ async def detect_contradiction(
         return None
 
     nli_prob = await asyncio.to_thread(nli_prefilter_pair, claim_a.statement, claim_b.statement)
-    if nli_prob is not None and nli_prob < _nli_contradiction_min():
+    nli_floor = await _resolve_nli_contradiction_min()
+    if nli_prob is not None and nli_prob < nli_floor:
         logger.debug(
             "NLI prefilter skipped (%s, %s): p_contradiction=%.3f < %.3f",
-            claim_a_id, claim_b_id, nli_prob, _nli_contradiction_min(),
+            claim_a_id, claim_b_id, nli_prob, nli_floor,
         )
         return None
 

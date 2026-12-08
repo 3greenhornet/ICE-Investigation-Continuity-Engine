@@ -204,7 +204,7 @@ async def active_preferences(
             FROM preference_records
             WHERE person_id = $1 AND superseded_by IS NULL
               AND ( $2::text IS NULL OR scope = $2
-                    OR ($2::text = 'case' AND scope = 'global') )
+                    OR ($2::text IN ('case', 'project') AND scope = 'global') )
               AND ( $3::text IS NULL OR scope_id = $3 OR scope = 'global' )
             ORDER BY created_at DESC LIMIT $4
             """,

@@ -716,6 +716,25 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
     except Exception:
         briefing_map = {}
 
+    preferences: Optional[list[dict[str, Any]]] = None
+    if os.getenv("ICE_PERSONAL_LAYER", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from case_engine.personal import active_preferences, recall_preferences_for
+            recalled = await recall_preferences_for(need_text, limit=5) if need_text.strip() else []
+            raw_prefs = recalled or await active_preferences(scope="case", scope_id=case_id, limit=5)
+            preferences = [
+                {
+                    "pref_id": p.get("pref_id"),
+                    "kind": p.get("kind"),
+                    "statement": (p.get("statement") or "")[:200],
+                    "origin": p.get("origin"),
+                    "scope": p.get("scope"),
+                }
+                for p in raw_prefs
+            ]
+        except Exception:
+            preferences = []
+
     return {
         "case_id": case_id,
         "title": summary.get("title"),
@@ -730,6 +749,7 @@ async def build_case_briefing(case_id: str) -> dict[str, Any]:
             for k in ("node_count", "edge_count", "personalization_mass")
             if briefing_map
         } or None,
+        "preferences": preferences,
         "known": [
             {
                 "card_id": c.get("card_id"),

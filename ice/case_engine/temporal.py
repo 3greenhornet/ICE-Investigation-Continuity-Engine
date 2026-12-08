@@ -323,7 +323,7 @@ async def resolve_relative_time(
 # Applying resolutions
 # ---------------------------------------------------------------------------
 
-async def _apply_resolution(res: Resolution) -> None:
+async def _apply_resolution(res: Resolution, case_id: Optional[str] = None) -> None:
     """Write the resolved bound to the claim row + emit the event."""
     pool = await get_pool()
     if pool is None:
@@ -342,8 +342,9 @@ async def _apply_resolution(res: Resolution) -> None:
             res.claim_id, res.new_valid_from, res.new_valid_until,
             datetime.now(timezone.utc),
         )
+    resolved_case_id = case_id or (await _claim_case_id(res.claim_id) if res.claim_id else "")
     await _emit_event(
-        res.claim_id and (await _claim_case_id(res.claim_id)) or "",
+        resolved_case_id,
         "relative_time_resolved",
         {
             "claim_id": res.claim_id,
@@ -407,7 +408,8 @@ async def resolve_case_relative_claims(case_id: str, limit: int = 50) -> list[Re
             matched_text=res.matched_text,
             new_valid_from=res.new_valid_from, new_valid_until=res.new_valid_until,
         )
-        await _apply_resolution(res)
+        await _apply_resolution(res, case_id=case_id)
+        _LAZY_MEMO[row["claim_id"]] = True
         out.append(res)
     return out
 
@@ -419,6 +421,11 @@ async def resolve_case_relative_claims(case_id: str, limit: int = 50) -> list[Re
 _LAZY_MEMO: dict[str, bool] = {}
 _LAZY_LOCK = asyncio.Lock()
 _LAZY_MEMO_MAX = 4096
+
+
+def invalidate_temporal_memo() -> None:
+    """Clear negative/stale lazy-resolution cache when new evidence/claims arrive."""
+    _LAZY_MEMO.clear()
 
 
 async def attempt_lazy_resolution(claim) -> bool:
@@ -450,7 +457,7 @@ async def attempt_lazy_resolution(claim) -> bool:
                         new_valid_from=res.new_valid_from,
                         new_valid_until=res.new_valid_until,
                     )
-                    await _apply_resolution(res)
+                    await _apply_resolution(res, case_id=getattr(claim, "case_id", None))
                     # Mutate the caller's in-memory claim so the re-check
                     # sees the resolved bounds (Claim is a pydantic model;
                     # assignment is allowed — validate_assignment off).

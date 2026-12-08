@@ -702,6 +702,12 @@ async def ingest_evidence(
         },
     )
 
+    try:
+        from case_engine.temporal import invalidate_temporal_memo
+        invalidate_temporal_memo()
+    except Exception:
+        pass
+
     return await get_evidence(evidence_id)
 
 

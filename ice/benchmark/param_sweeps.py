@@ -251,59 +251,68 @@ async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
     from db.connection import get_pool, init_db
 
     await init_db()
+    prev_env = {
+        k: os.environ.get(k)
+        for k in ("ICE_ADAPTIVE_PARAMS_ENABLED", "ICE_TEMPORAL_RESOLUTION", "ICE_EPISTEMIC_OPPORTUNITIES")
+    }
+    os.environ["ICE_ADAPTIVE_PARAMS_ENABLED"] = "1"
+    os.environ["ICE_TEMPORAL_RESOLUTION"] = "1"
+    os.environ["ICE_EPISTEMIC_OPPORTUNITIES"] = "1"
     report: dict[str, Any] = {
         "harness": "param_sweeps",
         "started_at": datetime.now(timezone.utc).isoformat(),
         "seed": seed,
         "sweeps": [],
     }
-    for spec in SWEEPS:
-        t0 = time.monotonic()
-        point_results = []
-        for label, value in spec["points"]:
-            # FRESH scenario per POINT: the engines are idempotent (an
-            # existing contradiction/question row short-circuits later
-            # runs), so reusing one case across points measures run
-            # ORDER, not the parameter. Each point gets its own seeded
-            # case; the delta is that point's true effect.
-            cid = await _seed_scenario(f"s{seed}", seed)
-            pre = await _case_state(cid)
-            prev_state = pre
-            # force the operating point through the production read path
-            forced = None
-            if spec["param"] in PARAM_SPECS:
-                forced = await set_param(spec["param"], float(value),
-                                         source="sweep",
-                                         evidence={"sweep": label, "seed": seed})
-            if spec["driver"] is _drive_observer:
-                obs = await spec["driver"](cid, float(value))
-            elif spec["driver"] is _drive_endogenous:
-                os.environ["ICE_CURIOSITY_MAX_PER_RUN"] = str(int(value))
-                try:
+    try:
+        for spec in SWEEPS:
+            t0 = time.monotonic()
+            point_results = []
+            for label, value in spec["points"]:
+                # FRESH scenario per POINT: the engines are idempotent (an
+                # existing contradiction/question row short-circuits later
+                # runs), so reusing one case across points measures run
+                # ORDER, not the parameter. Each point gets its own seeded
+                # case; the delta is that point's true effect.
+                cid = await _seed_scenario(f"s{seed}", seed)
+                pre = await _case_state(cid)
+                # force the operating point through the production read path
+                forced = None
+                if spec["param"] in PARAM_SPECS:
+                    forced = await set_param(spec["param"], float(value),
+                                             source="sweep",
+                                             evidence={"sweep": label, "seed": seed})
+                if spec["driver"] is _drive_observer:
                     obs = await spec["driver"](cid, float(value))
-                finally:
-                    os.environ.pop("ICE_CURIOSITY_MAX_PER_RUN", None)
-            elif spec["driver"] is _drive_ramp:
-                obs = await spec["driver"](cid)
-            else:
-                obs = await spec["driver"](cid)
-            post = await _case_state(cid)
-            point_results.append({
-                "point": label,
-                "value": value,
-                "case_id": cid,
-                "forced": bool(forced and forced.get("persisted")) if forced else None,
-                "observation": obs,
-                "state_delta": {k: post[k] - pre[k] for k in post},
-                "state_after": post,
+                elif spec["driver"] is _drive_endogenous:
+                    obs = await spec["driver"](cid, float(value))
+                elif spec["driver"] is _drive_ramp:
+                    obs = await spec["driver"](cid)
+                else:
+                    obs = await spec["driver"](cid)
+                post = await _case_state(cid)
+                point_results.append({
+                    "point": label,
+                    "value": value,
+                    "case_id": cid,
+                    "forced": bool(forced and forced.get("persisted")) if forced else None,
+                    "observation": obs,
+                    "state_delta": {k: post[k] - pre[k] for k in post},
+                    "state_after": post,
+                })
+            wall = round(time.monotonic() - t0, 3)
+            report["sweeps"].append({
+                "param": spec["param"],
+                "question": spec["question"],
+                "wall_seconds": wall,
+                "points": point_results,
             })
-        wall = round(time.monotonic() - t0, 3)
-        report["sweeps"].append({
-            "param": spec["param"],
-            "question": spec["question"],
-            "wall_seconds": wall,
-            "points": point_results,
-        })
+    finally:
+        for k, v in prev_env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
 
     # Derive measured operating points: for each real param, pick the
     # point that maximizes signal (fired=True + state_delta) while

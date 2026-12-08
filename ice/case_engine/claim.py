@@ -246,6 +246,13 @@ async def create_claim(
             },
         )
 
+    if valid_from is not None or valid_until is not None:
+        try:
+            from case_engine.temporal import invalidate_temporal_memo
+            invalidate_temporal_memo()
+        except Exception:
+            pass
+
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT * FROM claims WHERE claim_id = $1", claim_id)
     return _row_to_claim(row)

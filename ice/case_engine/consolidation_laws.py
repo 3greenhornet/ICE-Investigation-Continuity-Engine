@@ -220,10 +220,17 @@ async def curiosity_from_contradictions(case_id: str) -> list[dict[str, Any]]:
     # Cap per run, most severe first (merge review 2026-12-07): a case with
     # many unresolved contradictions must not flood the question queue in
     # one call — economy of presence. The rest are picked up on later runs.
-    try:
-        cap = max(0, int(os.getenv("ICE_CURIOSITY_MAX_PER_RUN", "10")))
-    except ValueError:
-        cap = 10
+    if os.getenv("ICE_ADAPTIVE_PARAMS_ENABLED", "0").strip().lower() in ("1", "true", "yes", "on"):
+        try:
+            from case_engine.adaptive_params import get_param
+            cap = max(0, int(round(float((await get_param("curiosity_max_per_run"))["value"]))))
+        except Exception:
+            cap = 10
+    else:
+        try:
+            cap = max(0, int(os.getenv("ICE_CURIOSITY_MAX_PER_RUN", "10")))
+        except ValueError:
+            cap = 10
     pending = sorted(
         (ct for ct in contras if ct.contradiction_id not in referenced),
         key=lambda ct: float(ct.severity or 0.0),

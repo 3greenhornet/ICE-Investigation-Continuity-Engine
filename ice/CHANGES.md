@@ -26,6 +26,12 @@ Synthesized commit `5897296..3a12e2d` from sibling engineering pass (`C:\claude.
   - **Fixed `_adaptive_base` cache poisoning (`autopilot.py`)**: Stopped caching `default` for 60s when `_aio.get_running_loop()` forces fallback inside an active asyncio loop.
   - **Unified HTTP helpers & timeouts (`repointel_client.py`)**: Extracted `_http_get_json` shared helper across `get_architecture_http`, `get_events_since`, and `get_ranked_findings` with consistent `5s` default `REPOINTEL_SEARCH_TIMEOUT`.
   - **Migration list parity & Windows dogfood fix**: Added `032_personal_layer` to `run_benchmark_offline.py`, `scripts/api_smoke.py`, and `scripts/run_verify.py` (missing upstream); updated `dogfood_live.py` default Postgres DSN from Linux `/tmp` socket to `127.0.0.1:5432/ice_cognitive` and matched repo name `ICE-improved`.
+  - **Deep-audit bugfixes & closed-loop hybrid wiring**:
+    - Fixed dead-code `goal_without_module` rule in `atlas.py` (added `_unlinked_active_goals` against `project_goals` and wired into `build_atlas` + `atlas_questions`).
+    - Fixed `personal.active_preferences` SQL filter so `scope="project"` includes `scope="global"` preferences as documented.
+    - Closed the `adaptive_params` sweep loop in `contradiction.py` (`nli_contradiction_min`) and `consolidation_laws.py` (`curiosity_max_per_run`) behind opt-in `ICE_ADAPTIVE_PARAMS_ENABLED` (enabled cleanly during `benchmark/param_sweeps.py::run_sweeps`).
+    - Wired opt-in `ICE_PERSONAL_LAYER` (default `"0"`) into `collaboration.py::build_case_briefing` (`preferences` digest).
+    - Fixed stale negative cache in `temporal.py::_LAZY_MEMO` (invalidated on `evidence.ingest_evidence` and bounded `claim.create_claim`) and eliminated redundant `SELECT case_id` in `_apply_resolution`.
 
 ---
 

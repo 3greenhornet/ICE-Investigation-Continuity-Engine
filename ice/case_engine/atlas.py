@@ -290,6 +290,24 @@ async def _links(case_id: str, modules: list[dict[str, Any]]) -> list[dict[str, 
 # The Atlas
 # ---------------------------------------------------------------------------
 
+async def _unlinked_active_goals(case_id: str, links: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Active goals for this case that matched no module in links."""
+    pool = await get_pool()
+    if pool is None:
+        return []
+    linked_ids = {lk["from"] for lk in links if lk.get("kind") == "goal→module"}
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT goal_id, statement FROM project_goals WHERE case_id=$1 AND status='active' LIMIT 100",
+            case_id,
+        )
+    return [
+        {"goal_id": r["goal_id"], "statement": (r["statement"] or "")[:120]}
+        for r in rows
+        if r["goal_id"] not in linked_ids
+    ]
+
+
 async def build_atlas(case_id: str, repo: Optional[str] = None) -> dict[str, Any]:
     """Build the Living Project Model for one case (pure derivation).
 
@@ -303,6 +321,7 @@ async def build_atlas(case_id: str, repo: Optional[str] = None) -> dict[str, Any
     subsystems = await _subsystem_level(case_id, repo)
     modules = await _module_level(case_id, repo)
     links = await _links(case_id, modules)
+    unlinked_goals = await _unlinked_active_goals(case_id, links) if modules else []
     indexed_commit = next(
         (n.get("indexed_commit") for n in subsystems if n.get("indexed_commit")), None
     )
@@ -316,10 +335,12 @@ async def build_atlas(case_id: str, repo: Optional[str] = None) -> dict[str, Any
         "subsystems": subsystems,
         "modules": modules,
         "links": links,
+        "unlinked_goals": unlinked_goals,
         "stats": {
             "subsystem_count": len(subsystems),
             "module_count": len(modules),
             "link_count": len(links),
+            "unlinked_goal_count": len(unlinked_goals),
             "structural": any(n.get("kind") == "repointel_hub" for n in subsystems),
         },
     }
@@ -400,16 +421,16 @@ def atlas_questions(atlas: dict[str, Any]) -> list[dict[str, Any]]:
                 "severity": 0.6,
             })
 
-    goals_unlinked = [
+    goals_unlinked = list(atlas.get("unlinked_goals") or []) or [
         lk for lk in atlas.get("links", []) if lk["kind"] == "goal→module"
         and lk["to"] not in mod_ids
     ]
-    if goals_unlinked:
+    if goals_unlinked and mods:
         out.append({
             "rule": "goal_without_module",
             "question": (
-                f"{len(goals_unlinked)} active goal link(s) point outside every known "
-                "module — is the goal scoped to this repository at all?"
+                f"{len(goals_unlinked)} active goal(s) reference none of the known "
+                "modules — is the goal scoped to this repository's files?"
             ),
             "severity": 0.7,
         })
