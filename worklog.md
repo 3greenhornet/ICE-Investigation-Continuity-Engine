@@ -257,3 +257,26 @@ exactly the behaviors the improvements document mandated removing).
   failures verified pre-existing on the clean tree).
 - Deliberately not wired: legacy `ice/psyche/`, `engine/volition_engine.py`,
   `engine/pursuits.py` (GAP §F ruling — ideas ported, code not).
+
+## 2026-12-09 — merge with GitHub main (9c63b46), CI-0 ported, environment rebuilt
+
+- Fetched GitHub main: `09cd031` (squashed synthesis of my 5897296..3a12e2d phases,
+  opt-in toggles) + `c95548e` + `9c63b46` (atlas hub labels, imports, verified-
+  status docs). Local line preserved at `archive/local-2026-12-08` (phases +
+  CI-0). New line = their synthesis + CI-0 cherry-picked (CHANGES.md union:
+  CI-0 / Synthesized / my Epistemology section, in that order).
+- Verified the auto-merged hunks semantically (commonsense KS `uses_llm=True`,
+  proactive_inquiry KS + anti-stacking, `search_code(query, repo, limit)` off the
+  event loop with visible `verify_attempted/verify_unavailable` counts,
+  self-exam on the shared ledger, conftest 033).
+- Environment (recycled): rebuilt — pgserver on `/home/z/my-project/.pgdata`
+  (persistent), three standing DBs migrated via `scripts/ice_migrate.py`
+  (mirrors conftest lists); `pip install -e ice/`.
+- **Plan §4.4 open issue closed:** the "3 pre-existing discovery-DPP failures"
+  were the missing editable install (serendipity package), NOT logic. With
+  `pip install -e .` all three pass. 568 unit + 7 skip / 224 integration + 1
+  skip / 12 stress — zero failures on the merged tree.
+- Found + fixed a test-hygiene issue along the way: two test_autopilot tests
+  call `get_pool()` against the standing DATABASE_URL DB without the db
+  fixture — they only pass when that DB carries the schema (why they were
+  "green" before). Standing DBs are now migrated; noted as a known wart.
