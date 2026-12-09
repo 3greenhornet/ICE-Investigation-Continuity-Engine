@@ -1939,7 +1939,10 @@ async def critique_goal(
 
             def _fetch_critical():
                 rc = RepoIntelClient(repo=repo)
-                return rc.get_findings(severity="critical", limit=4) if rc.is_available else []
+                if not rc.is_available:
+                    return []
+                rid = rc.resolve_repo_id(repo)
+                return rc.get_findings(repo_id=rid, severity="critical", limit=4) if rid else []
 
             findings = await asyncio.to_thread(_fetch_critical)
             if findings:

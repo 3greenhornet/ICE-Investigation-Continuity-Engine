@@ -241,7 +241,13 @@ async def _g_property_questions(ctx: GenContext) -> list[Candidate]:
         return []
     out: list[Candidate] = []
     try:
-        findings = list(ctx.client.get_findings(limit=10) or [])
+        rid = ctx.client.resolve_repo_id(ctx.repo) if hasattr(ctx.client, "resolve_repo_id") else None
+        if ctx.repo and hasattr(ctx.client, "resolve_repo_id") and not rid:
+            findings = []
+        elif rid is not None:
+            findings = list(ctx.client.get_findings(repo_id=rid, limit=10) or [])
+        else:
+            findings = list(ctx.client.get_findings(limit=10) or [])
     except Exception:
         return []
     for f in findings:

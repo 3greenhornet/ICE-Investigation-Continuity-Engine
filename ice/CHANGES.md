@@ -64,6 +64,14 @@ response fields. Fixed on the ICE side, still behind `ICE_EXPERIMENTAL`:
 Turning the feed on also needs `REPOINTEL_EVENT_LEDGER=1` on RepoIntel (off by default
 there, deliberately; its CHANGELOG records the default-on recommendation).
 
+**Verification, One-by-One `ICE_EXPERIMENTAL` Eval & Cross-Repo Leak Fix (2026-12-09):**
+- Applied migrations `033`–`035` to `ice_eval` (`doctor.py` parity restored with `ice_cognitive`).
+- Verified baseline gates on merged `main`: `fast_check.ps1` `ALL CHECKS PASSED`, `ICE tests/unit` `594 passed, 42 skipped`, `repointel-ai-2 tests/unit` `232 passed`, `test_ci1_done_check.py` + `test_experimental_gate.py` `5 passed`.
+- Ran 5-case `benchmark.e0_head_to_head` with `ICE_EXPERIMENTAL=""` and live RepoIntel (`:8000`) connected (`e0_head_to_head_20261209T100735Z`, `1457.3s`): `arm_a_model_alone` `1.00 / 1.00`, `arm_b_plus_repointel` `0.60 / 0.80`, `arm_c_full_ice` `0.40 / 0.80` (`leading_delta: -0.60`). Uncovered 3 concrete issues: free-tier rate-limit fallback to deterministic on `case_05`, token-overlap scorer sensitivity on `case_02`, and `e0_head_to_head.py` Arm B calling `consult_repointel_for_need` *after* `run_engine_on_case` completes.
+- Tested all `10` `ICE_EXPERIMENTAL` mechanisms **one by one** on `ICE-improved` (`ice_eval` + `:8000`) and caught + fixed a cross-repo leak in `case_engine/problemogenesis.py::_g_property_questions` and `case_engine/goals.py::critique_goal`: both called `get_findings(...)` without `repo_id`, pulling `demo-web-shop` findings into `ICE-improved`. Re-ran cleanly: `G3_property_questions` now scopes strictly to `ICE-improved` files (`chatbot.py`, `demo_chat.py`); `generative_observer` (`1.80s`, `1` LLM) and `self_exam.socratic_guide` (`4.28s`, `1` LLM) stayed cleanly `silent` (`0` speculative noise).
+- Ran `dhriti-repo` friend test (`CI-5`): `build_atlas` built `8` structural subsystems (`module_count=0`), `G3_property_questions` stayed `0` (zero cross-repo leak), `generative_observer` stayed `silent` (`0` observations), while `G4_counterfactuals` + `G6_open_exploration` emitted ICE-self-architecture templates (`G4` also rendered `(? -> 2)` placeholder).
+- Re-verified post-edit: `tests/unit/test_problemogenesis.py tests/integration/test_goals.py` **`25 passed`**, `scripts/fast_check.ps1` **`ALL CHECKS PASSED`** (`59 passed, 1 skipped` + `30 passed` + MCP OK).
+
 ---
 
 ## CI-0 — collaborator-intelligence integration repairs + the mechanism map (2026-12-09)
