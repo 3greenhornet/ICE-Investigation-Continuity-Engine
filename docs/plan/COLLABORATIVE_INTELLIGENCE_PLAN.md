@@ -321,9 +321,12 @@ silently (the commonsense probe bug). Both are now regression scenarios.
 
 ## 4. What cannot be done yet, and why (no hedging)
 
-1. **Everything in CI-2** — one free-tier LLM key. The same key unblocks
-   P1–P3 of the standing checklist (contradiction recall, E0/E1, judge
-   spot-check). This is the single highest-leverage item in the programme.
+1. **Everything in CI-2** — ~~one free-tier LLM key~~ RESOLVED
+   2026-12-09: NVIDIA NIM key provided; first credentialed calls in the
+   project's history (smoke p50 3.4s JSON-correct on nemotron-3-ultra-550b;
+   CI-2 live pass recorded in benchmark/results/ci2_live_*.json). The
+   credentialed E0 rerun is the remaining open measurement (launched,
+   incomplete at packaging).
 2. **Runtime telemetry** — needs an adopted running product (Dhriti Phase 3
    is the precondition). Until then, "is latency high?" is honestly
    unanswerable by the system and stays a CI-5+ item.
@@ -333,23 +336,27 @@ silently (the commonsense probe bug). Both are now regression scenarios.
    feedback, willing to challenge. The difference between that and
    passion is the difference between CI-6 and HARI — and it is HARI's
    problem, by design (ECOSYSTEM_VISION §2.3: ICE is not HARI).
-4. **The 3 discovery-DPP test failures** — pre-existing on HEAD in the
-   rebuilt environment, stash-verified; cause isolated by elimination;
-   needs its own investigation before any discovery tuning is trusted.
+4. **The 3 discovery-DPP test failures** — CLOSED 2026-12-09: the cause
+   was the missing editable install (`pip install -e ice/`), not logic.
+   All three pass on the merged tree (568 unit + 7 skip, 224 integration
+   + 1 skip, 12 stress — zero failures). Plan §4.4 closed with it.
 
 ---
 
 ## 5. Decision points for the user (only these)
 
-1. **The LLM key** (P1) — one free-tier key, any provider in the chain.
-   Unblocks CI-2 and five standing checklist items at once.
-2. **Push policy** — 5 local commits + CI-0 are unpushed. Push to GitHub
-   main, or keep the zip-only channel? (The zips carry full history.)
+1. **The LLM key** (P1) — RESOLVED 2026-12-09 (provided + first
+   credentialed runs done). Credentialed E0 rerun still pending.
+2. **Push policy** — 10 local commits (CI-0..CI-3 partial + docs) are
+   unpushed on `ci/merge`. Push to GitHub main, or keep the zip-only
+   channel? (The zips carry full history.)
 3. **The CI-5 target repo** — an unfamiliar substantial repo is needed.
    Any real project the user cares about qualifies; Dhriti is already
    the designed Phase 3 target.
-4. **f2f branch merge** — still unmerged into RepoIntel main (user's call
-   from the last session, unchanged).
+4. **f2f branch merge** — RESOLVED locally 2026-12-09: merged into
+   Repo-Intel main at 01e78d7 (unpushed; archive/local-f2f keeps
+   provenance). The `REPOINTEL_EVENT_LEDGER` default-off choice stands
+   with the default-on recommendation on record (CHANGELOG).
 
 ---
 
@@ -378,9 +385,9 @@ silently (the commonsense probe bug). Both are now regression scenarios.
 | Phase | Status |
 |---|---|
 | CI-0 integration + map | **done 2026-12-09** — tests green, findings recorded |
-| CI-1 foundations | next; offline; no external dependency |
-| CI-2 generative observer | designed; blocked only on credentials |
-| CI-3 RepoIntel workflow graph | designed; offline-buildable |
-| CI-4 two-way teaching | designed; f2f is the seed already live |
-| CI-5 acceptance test | defined; needs CI-2 + a target repo |
-| CI-6 learning loop | defined; measured only after CI-2 runs |
+| CI-1 foundations | **done 2026-12-09** (CI-1A 8c32299: opportunities record, real `consumed`, atlas dead-rule fix; CI-1B/1C 12ded46: interests read-paths, five orphans wired — ZERO orphans first time in project history) |
+| CI-2 generative observer | **done + first credentialed live pass 2026-12-09** (c4a8e8a): 3 passes, 3 different perspectives, 13 noticings, p50 27.2s/pass; referee grounded=0 honestly SPECULATIVE — grounding absences is CI-3's analyze_need job |
+| CI-3 RepoIntel workflow graph | **partial 2026-12-09** (0c263c4): consult reads goal-ranked findings FIRST; consume_feed KS with persisted cursor. The analyze_need evidence bundle (Watson's `investigate_technical_question`) is designed, NOT built — the next build item |
+| CI-4 two-way teaching | designed; f2f is the seed already live; ledger-default recommendation on record (Repo-Intel CHANGELOG) |
+| CI-5 acceptance test | defined; needs CI-2 (now done) + a target repo (user decision) |
+| CI-6 learning loop | defined; measured only after CI-2 runs (first runs now exist) |

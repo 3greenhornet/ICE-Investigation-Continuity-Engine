@@ -360,3 +360,19 @@ with
 The standing comparison remains the offline E0 (arm_c_full_ice 1.00/1.00
 matching arm_a_model_alone, default toggles) — "matching" is the honest
 word there, not "beating"; the credentialed rerun is what can change it.
+
+## 2026-12-09 (audit session) — accounting pass, mode normalization, plan sync
+
+- Full audit of the user's prompt list against the real git state (the
+  handoff summary was written mid-session and predated CI-1..CI-3; this
+  pass reconciled the record — see the accounting reply).
+- Normalized 708 file-mode changes (644->755, sandbox artifact, 0 content
+  changes) in BOTH repos to match committed trees; core.fileMode false set
+  as belt-and-braces. Working trees clean in both.
+- COLLABORATIVE_INTELLIGENCE_PLAN.md synced to reality: §4 items 1+4
+  closed (key resolved; discovery-DPP was the editable install), §5
+  decision points 1+4 resolved, §7 phase table updated to the true
+  CI-0..CI-3-partial state.
+- Key stored OUTSIDE both repos (never in zips): .secrets/ at workspace
+  root; runs source it explicitly.
+- Zips rebuilt with normalized modes.
