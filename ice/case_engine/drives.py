@@ -213,10 +213,13 @@ async def compute_case_drives(case_id: str) -> dict[str, float]:
     # CI-1B: standing interests amplify curiosity (a promise to keep
     # caring). Bounded (<=1.4x) so a burst of interest cards cannot
     # hijack the drive.
+    # Merge 2026-12-09: off until ICE_EXPERIMENTAL enables
+    # ``drives.interest_boost`` (case_engine/experimental.py).
     try:
+        from case_engine.experimental import enabled
         from case_engine.knowledge import open_interests
 
-        n_interests = len(await open_interests(limit=8))
+        n_interests = len(await open_interests(limit=8)) if enabled("drives.interest_boost") else 0
         if n_interests:
             pressures["curiosity"] = pressures["curiosity"] * min(
                 1.4, 1.0 + 0.05 * n_interests

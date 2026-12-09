@@ -1,0 +1,78 @@
+{
+  "harness": "adversarial_suite",
+  "passed": 8,
+  "total": 10,
+  "results": [
+    {
+      "scenario": "AD1",
+      "pass": false,
+      "detail": "harness exception: insert or update on table \"contradictions\" violates foreign key constraint \"contradictions_claim_a_fkey\"\nDETAIL:  Key (claim_a)=(claim_missing_a) is not present in table \"claims\".",
+      "wall_seconds": 12.618,
+      "scenario_code": "AD1"
+    },
+    {
+      "scenario": "AD2 cross-session contradiction",
+      "pass": true,
+      "detail": "same-instant pair flagged=True; disjoint-instant pair flagged=False (disjoint must be False or justified)",
+      "wall_seconds": 22.306,
+      "scenario_code": "AD2"
+    },
+    {
+      "scenario": "AD3 cyclic goal deps",
+      "pass": true,
+      "detail": "cycle inserted; traversal terminated",
+      "wall_seconds": 0.141,
+      "scenario_code": "AD3"
+    },
+    {
+      "scenario": "AD4 stale context",
+      "pass": false,
+      "detail": "maintenance=0.067 (>=0.35 expected with 400-day evidence + 90-day-stale goal); observer mode=raised",
+      "wall_seconds": 0.099,
+      "scenario_code": "AD4"
+    },
+    {
+      "scenario": "AD5 empty case",
+      "pass": true,
+      "detail": "rest=1.0, candidates=0, observer=queued, map_nodes=0",
+      "wall_seconds": 0.045,
+      "scenario_code": "AD5"
+    },
+    {
+      "scenario": "AD6 massive volume",
+      "pass": true,
+      "detail": "600 claims seeded in 1.4s; candidate scan of 3 claims returned 60 candidates in 4.5s",
+      "wall_seconds": 5.941,
+      "scenario_code": "AD6"
+    },
+    {
+      "scenario": "AD7 common-sense trap",
+      "pass": true,
+      "detail": "relative-vs-point gated out with abstention: True (Unresolved relative time: 'latency improved after the rollback' is anchored to an event wh)",
+      "wall_seconds": 0.006,
+      "scenario_code": "AD7"
+    },
+    {
+      "scenario": "AD8 tampered chain",
+      "pass": true,
+      "detail": "chain break detected=True",
+      "wall_seconds": 0.003,
+      "scenario_code": "AD8"
+    },
+    {
+      "scenario": "AD9 question flood",
+      "pass": true,
+      "detail": "20 contradictions planted; Law-3 raised 10 questions (cap 10); flood=False",
+      "wall_seconds": 4.023,
+      "scenario_code": "AD9"
+    },
+    {
+      "scenario": "AD10 replay-vs-live divergence",
+      "pass": true,
+      "detail": "replay sees 1 claims, live ACTIVE = 0 \u2014 unlogged mutation IS detectable (divergence=True)",
+      "wall_seconds": 0.002,
+      "scenario_code": "AD10"
+    }
+  ],
+  "finished_at": "2026-12-08T08:26:52.370255+00:00"
+}

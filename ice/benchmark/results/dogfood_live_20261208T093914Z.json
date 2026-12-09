@@ -1,0 +1,741 @@
+{
+  "harness": "dogfood_live",
+  "ran_at": "2026-12-08T09:39:14.030428+00:00",
+  "steps": [
+    {
+      "step": "create_case",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "case_id": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:39:05.158881Z",
+        "updated_at": "2026-12-08T09:39:05.158881Z"
+      }
+    },
+    {
+      "step": "confirm_case",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "case_id": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:39:05.158881Z",
+        "updated_at": "2026-12-08T09:39:05.158881Z"
+      }
+    },
+    {
+      "step": "create_goal",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "goal_id": "goal_e1467d72dbc4",
+        "case_id": "case_41b6a9cd7b12",
+        "kind": "quality_objective",
+        "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+        "clarity_level": 3,
+        "clarity": "partially specified project",
+        "status": "active",
+        "origin": "developer_statement",
+        "rationale": null,
+        "version": 1,
+        "supersedes": null,
+        "superseded_by": null,
+        "created_at": "2026-12-08T09:39:05.184773+00:00",
+        "updated_at": "2026-12-08T09:39:05.193493+00:00",
+        "priority": null,
+        "success_criteria": null,
+        "tags": [],
+        "target_date": null,
+        "metadata": {
+          "critique": {
+            "risks": [],
+            "method": "deterministic",
+            "summary": "No constraint conflicts or obvious operational risks detected.",
+            "verdict": "sound",
+            "conflicts": [],
+            "reviewed_at": "2026-12-08T09:39:05.193434+00:00",
+            "improved_alternative": null
+          }
+        },
+        "creator": "user",
+        "info_source": null,
+        "user_accepted_at": null,
+        "critique": {
+          "policy": "advisory",
+          "verdict": "sound",
+          "method": "deterministic",
+          "summary": "No constraint conflicts or obvious operational risks detected.",
+          "risk_goal_id": null,
+          "alternative_goal_id": null
+        }
+      }
+    },
+    {
+      "step": "ingest_evidence",
+      "ok": true,
+      "seconds": 7.26,
+      "result": {
+        "evidence_id": "ev_140cc1110678",
+        "case_id": "case_41b6a9cd7b12",
+        "source_id": "src_bc8fc1bde992",
+        "evidence_type": "OBSERVATION",
+        "content": "ICE dogfooding evidence (from GAP-ACCOUNTING.md, the repo's own honest audit): the LLM quality path has never completed a credentialed run; calibration offline was 0.66 before semantic grounding; RepoIntel integration was the missing half o",
+        "observed_at": null,
+        "recorded_at": "2026-12-08T09:39:12.460752Z",
+        "valid_from": null,
+        "valid_until": null,
+        "supersedes": null,
+        "superseded_by": null,
+        "source_lineage_id": "src_bc8fc1bde992",
+        "duplicate_cluster_id": "dup_a4d8206f",
+        "quality_score": 0.65,
+        "status": "ACTIVE",
+        "extracted_claim_ids": [],
+        "metadata": {
+          "content_sha256": "fc6222850c4bf85366ad7b3351c7a796effb8cfa613705db29bae66fda2cbdc4"
+        },
+        "source_llm": null
+      }
+    },
+    {
+      "step": "set_autonomy_2",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "autonomy_level": 2,
+        "until": "restart"
+      }
+    },
+    {
+      "step": "autopilot_step_1",
+      "ok": true,
+      "seconds": 1.02,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:39:12+00:00",
+        "case": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "mechanism": "check_goal_maturity",
+        "why": "1 goals not checked against the code for 24 h",
+        "score": 1.55,
+        "factors": {
+          "thompson_sample": 0.517,
+          "beta": [
+            1.0,
+            2.0
+          ],
+          "staleness": 3.0
+        },
+        "result": {},
+        "error": "OperationalError: no such table: nodes",
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 1.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 1.246
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "commonsense_probe",
+            "score": 1.243
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.646
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.51
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_2",
+      "ok": true,
+      "seconds": 0.02,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:39:13+00:00",
+        "case": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "mechanism": "commonsense_probe",
+        "why": "ask practical 'what happens when...' workflow questions against charter & code",
+        "score": 0.751,
+        "factors": {
+          "thompson_sample": 0.751,
+          "beta": [
+            1.0,
+            2.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "created": 0
+        },
+        "error": null,
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.399
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.09
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 0.052
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_3",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:39:13+00:00",
+        "case": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "mechanism": "extract_claims",
+        "why": "1 evidence items no claim cites",
+        "score": 0.932,
+        "factors": {
+          "thompson_sample": 0.932,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "evidence": 1,
+          "claims": 5,
+          "consumed": 1
+        },
+        "error": null,
+        "events": {
+          "claim_extracted": 1
+        },
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.139,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 0.704
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.605
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_4",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:39:13+00:00",
+        "case": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "mechanism": "check_contradictions",
+        "why": "5 claims never checked against the others",
+        "score": 0.898,
+        "factors": {
+          "thompson_sample": 0.898,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "claims_scanned": 4,
+          "pairs_checked": 0,
+          "contradictions": 0,
+          "temporal_resolutions": 0,
+          "consumed": 4
+        },
+        "error": null,
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.177
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 0.169
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "induce_hypotheses",
+            "score": 0.017
+          }
+        ]
+      }
+    },
+    {
+      "step": "briefing",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "case_id": "case_41b6a9cd7b12",
+        "title": "RepoIntel: ice",
+        "status": "open",
+        "found": {
+          "leading_hypothesis": null,
+          "claims_count": 5,
+          "repointel_insights": [],
+          "active_goals": [
+            {
+              "goal_id": "goal_e1467d72dbc4",
+              "kind": "quality_objective",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+            }
+          ],
+          "agent_notes": []
+        },
+        "unsure": {
+          "active_contradictions": 0,
+          "stale_insights": [],
+          "open_gaps": []
+        },
+        "needs_you": {
+          "proposed_actions": [],
+          "next_recommended_action": null,
+          "help_requests": []
+        },
+        "open_questions": [
+          {
+            "question_id": "q_710fe23b5791",
+            "question": "How would we know \"keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare\" worked \u2014 what observable evidence would confirm it, and what would falsify it?",
+            "why": "The goal has no success_criteria; without a falsifiable success test it cannot be validated or retired honestly.",
+            "recipient": "user",
+            "routing_hint": "ask the developer (intent, preference, authority)",
+            "expected_value": 0.6000000238418579,
+            "effective_ev": 0.6,
+            "urgency": "normal",
+            "status": "proposed",
+            "created_by": "ice",
+            "asked_at": "2026-12-08T09:39:05.197693+00:00"
+          }
+        ],
+        "map": null,
+        "map_stats": null,
+        "known": []
+      }
+    },
+    {
+      "step": "observer",
+      "ok": true,
+      "seconds": 0.03,
+      "result": {
+        "case_id": "case_41b6a9cd7b12",
+        "repo": "ice",
+        "staleness": {
+          "atlas_commit": null,
+          "current_commit": null,
+          "stale": false,
+          "note": "current"
+        },
+        "observations": [
+          {
+            "rule": "non_structural_atlas",
+            "question": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "severity": 0.4
+          }
+        ],
+        "candidates": [
+          {
+            "id": "observer_non_structural_atlas_3750",
+            "content": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "item_type": "architectural_observation",
+            "source": "project_observer",
+            "urgency": 0.4,
+            "internal_activation": 0.4,
+            "origin": "observer_non_structural_atlas",
+            "activated_by": "atlas_rule"
+          }
+        ],
+        "questions": [],
+        "mode": "queued",
+        "atlas_version": "atlas-v1",
+        "atlas_stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        },
+        "atlas_project": "RepoIntel: ice"
+      }
+    },
+    {
+      "step": "drives",
+      "ok": true,
+      "seconds": 0.05,
+      "result": {
+        "coherence": 0.0,
+        "completion": 0.0,
+        "maintenance": 0.0,
+        "curiosity": 0.125,
+        "care": 0.083,
+        "rest": 0.875
+      }
+    },
+    {
+      "step": "drive_dynamics",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "case_id": "case_41b6a9cd7b12",
+        "dynamics": {
+          "smoothed": {
+            "care": 0.0336,
+            "rest": 0.2349,
+            "coherence": 0.005,
+            "curiosity": 0.0385,
+            "completion": 0.0075,
+            "maintenance": 0.0025
+          },
+          "velocity": {
+            "care": 0.0498,
+            "rest": 0.525,
+            "coherence": 0.0,
+            "curiosity": 0.075,
+            "completion": 0.0,
+            "maintenance": 0.0
+          },
+          "setpoints": {
+            "care": 0.35,
+            "rest": 0.6,
+            "coherence": 0.1,
+            "curiosity": 0.2,
+            "completion": 0.15,
+            "maintenance": 0.05
+          },
+          "history": [
+            {
+              "t": "2026-12-08T09:39:13.644660+00:00",
+              "observed": {
+                "care": "...",
+                "rest": "...",
+                "coherence": "...",
+                "curiosity": "...",
+                "completion": "...",
+                "maintenance": "..."
+              }
+            }
+          ],
+          "reward": -0.1381,
+          "updated_at": "2026-12-08T09:39:13.644660+00:00"
+        }
+      }
+    },
+    {
+      "step": "consult_repointel",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "status": "repointel_unreachable",
+        "verdict": "insufficient_code_evidence",
+        "case_id": "case_41b6a9cd7b12",
+        "need": {
+          "need_type": "stuck_or_low_maturity_goal",
+          "priority": 1,
+          "goal_id": "goal_e1467d72dbc4",
+          "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+          "maturity": "unchecked",
+          "repo": null,
+          "query": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+        },
+        "reason": "RepoIntel unreachable mid-consult: OperationalError"
+      }
+    },
+    {
+      "step": "event_feed_page1",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "feed_version": "v1",
+        "repo_id": null,
+        "events": [
+          {
+            "seq": 1,
+            "event_type": "IndexIncremental",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "file_path": null,
+            "symbol": null,
+            "finding_id": null,
+            "severity": null,
+            "details": {
+              "changes": 24,
+              "last_commit": "2176a6abf56feb1c170473b08ddd71e31b4cf212"
+            },
+            "case_id": null,
+            "created_at": "2026-12-08T09:32:43.033340+00:00"
+          }
+        ],
+        "next_cursor": 1,
+        "count": 1,
+        "has_more": false
+      }
+    },
+    {
+      "step": "event_feed_head",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "repo_id": null,
+        "latest_seq": 1
+      }
+    },
+    {
+      "step": "ranked_findings",
+      "ok": true,
+      "seconds": 0.02,
+      "result": {
+        "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+        "case_id": "case_41b6a9cd7b12",
+        "goals_available": true,
+        "active_goal_count": 1,
+        "ranked_by": "ice_goals",
+        "findings": [
+          {
+            "id": "97c12e2299d32539e4e313775593341f",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:security/sql-string-concat",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "SQL built with f-string is passed to fetch(). If any interpolated value can come from user input this is an injection risk; pass values as query parameters ($1 / ? / %s) and keep only trusted identifiers in the text.",
+            "file_path": "app/routes/replay.py",
+            "line_start": 49,
+            "line_end": 53,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.083,
+            "matched_goal": {
+              "goal_id": "goal_e1467d72dbc4",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+              "overlap": 0.083,
+              "kind": "quality_objective"
+            },
+            "goal_rank_score": 0.4217
+          },
+          {
+            "id": "b23a130d867a9f483c9dd29d03c5560f",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:security/sql-string-concat",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "SQL built with f-string is passed to fetch(). If any interpolated value can come from user input this is an injection risk; pass values as query parameters ($1 / ? / %s) and keep only trusted identifiers in the text.",
+            "file_path": "app/routes/replay.py",
+            "line_start": 55,
+            "line_end": 59,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.083,
+            "matched_goal": {
+              "goal_id": "goal_e1467d72dbc4",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+              "overlap": 0.083,
+              "kind": "quality_objective"
+            },
+            "goal_rank_score": 0.4217
+          },
+          {
+            "id": "8b8279a56cdc33b2e6ca96be4ceea3fc",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:security/sql-string-concat",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "SQL built with f-string is passed to execute(). If any interpolated value can come from user input this is an injection risk; pass values as query parameters ($1 / ? / %s) and keep only trusted identifiers in the text.",
+            "file_path": "case_engine/action.py",
+            "line_start": 738,
+            "line_end": 741,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.083,
+            "matched_goal": {
+              "goal_id": "goal_e1467d72dbc4",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+              "overlap": 0.083,
+              "kind": "quality_objective"
+            },
+            "goal_rank_score": 0.4217
+          },
+          {
+            "id": "341fc371009189765a3747d74ec980b9",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:security/sql-string-concat",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "SQL built with f-string is passed to fetch(). If any interpolated value can come from user input this is an injection risk; pass values as query parameters ($1 / ? / %s) and keep only trusted identifiers in the text.",
+            "file_path": "case_engine/case.py",
+            "line_start": 364,
+            "line_end": 367,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.083,
+            "matched_goal": {
+              "goal_id": "goal_e1467d72dbc4",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+              "overlap": 0.083,
+              "kind": "quality_objective"
+            },
+            "goal_rank_score": 0.4217
+          },
+          {
+            "id": "7d60812e699e5741c822fc448115754c",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:security/sql-string-concat",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "SQL built with f-string is passed to execute(). If any interpolated value can come from user input this is an injection risk; pass values as query parameters ($1 / ? / %s) and keep only trusted identifiers in the text.",
+            "file_path": "case_engine/claim.py",
+            "line_start": 772,
+            "line_end": 785,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.083,
+            "matched_goal": {
+              "goal_id": "goal_e1467d72dbc4",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+              "overlap": 0.083,
+              "kind": "quality_objective"
+            },
+            "goal_rank_score": 0.4217
+          }
+        ],
+        "total": 5
+      }
+    },
+    {
+      "step": "record_preference",
+      "ok": true,
+      "seconds": 0.33,
+      "result": {
+        "pref_id": null,
+        "persisted": false,
+        "statement": "prefer mechanisms that stay silent when nothing matters"
+      }
+    },
+    {
+      "step": "atlas",
+      "ok": true,
+      "seconds": 0.03,
+      "result": {
+        "atlas_version": "atlas-v1",
+        "case_id": "case_41b6a9cd7b12",
+        "repo": "ice",
+        "indexed_commit": null,
+        "built_at": "2026-12-08T09:39:14.029197+00:00",
+        "project": {
+          "level": "project",
+          "node_id": "atlas:case_41b6a9cd7b12:project",
+          "label": "RepoIntel: ice",
+          "why": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "case_type": "debug",
+          "status": "open",
+          "active_goal_kinds": {
+            "quality_objective": 1
+          },
+          "sources": [
+            "case:case_41b6a9cd7b12",
+            "goals:case_41b6a9cd7b12"
+          ],
+          "confidence": 0.9,
+          "built_at": "2026-12-08T09:39:14.006332+00:00"
+        },
+        "subsystems": [],
+        "modules": [],
+        "links": [],
+        "stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        }
+      }
+    }
+  ]
+}

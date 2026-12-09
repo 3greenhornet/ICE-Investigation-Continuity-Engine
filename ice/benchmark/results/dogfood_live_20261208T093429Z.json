@@ -1,0 +1,491 @@
+{
+  "harness": "dogfood_live",
+  "ran_at": "2026-12-08T09:34:29.997120+00:00",
+  "steps": [
+    {
+      "step": "create_case",
+      "ok": true,
+      "seconds": 0.06,
+      "result": {
+        "case_id": "case_ee744356482c",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:34:15.104792Z",
+        "updated_at": "2026-12-08T09:34:15.104792Z"
+      }
+    },
+    {
+      "step": "confirm_case",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "case_id": "case_ee744356482c",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:34:15.104792Z",
+        "updated_at": "2026-12-08T09:34:15.104792Z"
+      }
+    },
+    {
+      "step": "create_goal",
+      "ok": true,
+      "seconds": 0.09,
+      "result": {
+        "goal_id": "goal_83c83de96818",
+        "case_id": "case_ee744356482c",
+        "kind": "quality_objective",
+        "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+        "clarity_level": 3,
+        "clarity": "partially specified project",
+        "status": "active",
+        "origin": "developer_statement",
+        "rationale": null,
+        "version": 1,
+        "supersedes": null,
+        "superseded_by": null,
+        "created_at": "2026-12-08T09:34:15.171589+00:00",
+        "updated_at": "2026-12-08T09:34:15.229037+00:00",
+        "priority": null,
+        "success_criteria": null,
+        "tags": [],
+        "target_date": null,
+        "metadata": {
+          "critique": {
+            "risks": [],
+            "method": "deterministic",
+            "summary": "No constraint conflicts or obvious operational risks detected.",
+            "verdict": "sound",
+            "conflicts": [],
+            "reviewed_at": "2026-12-08T09:34:15.228969+00:00",
+            "improved_alternative": null
+          }
+        },
+        "creator": "user",
+        "info_source": null,
+        "user_accepted_at": null,
+        "critique": {
+          "policy": "advisory",
+          "verdict": "sound",
+          "method": "deterministic",
+          "summary": "No constraint conflicts or obvious operational risks detected.",
+          "risk_goal_id": null,
+          "alternative_goal_id": null
+        }
+      }
+    },
+    {
+      "step": "ingest_evidence",
+      "ok": true,
+      "seconds": 14.24,
+      "result": {
+        "evidence_id": "ev_364a70bbd897",
+        "case_id": "case_ee744356482c",
+        "source_id": "src_19346e1f82d8",
+        "evidence_type": "OBSERVATION",
+        "content": "ICE dogfooding evidence (from GAP-ACCOUNTING.md, the repo's own honest audit): the LLM quality path has never completed a credentialed run; calibration offline was 0.66 before semantic grounding; RepoIntel integration was the missing half o",
+        "observed_at": null,
+        "recorded_at": "2026-12-08T09:34:29.476975Z",
+        "valid_from": null,
+        "valid_until": null,
+        "supersedes": null,
+        "superseded_by": null,
+        "source_lineage_id": "src_19346e1f82d8",
+        "duplicate_cluster_id": "dup_87825a01",
+        "quality_score": 0.65,
+        "status": "ACTIVE",
+        "extracted_claim_ids": [],
+        "metadata": {
+          "content_sha256": "fc6222850c4bf85366ad7b3351c7a796effb8cfa613705db29bae66fda2cbdc4"
+        },
+        "source_llm": null
+      }
+    },
+    {
+      "step": "autopilot_step_1",
+      "ok": true,
+      "seconds": 0.02,
+      "result": {
+        "status": "off",
+        "reason": "AUTONOMY_LEVEL is 0"
+      }
+    },
+    {
+      "step": "autopilot_step_2",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "status": "off",
+        "reason": "AUTONOMY_LEVEL is 0"
+      }
+    },
+    {
+      "step": "autopilot_step_3",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "status": "off",
+        "reason": "AUTONOMY_LEVEL is 0"
+      }
+    },
+    {
+      "step": "autopilot_step_4",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "status": "off",
+        "reason": "AUTONOMY_LEVEL is 0"
+      }
+    },
+    {
+      "step": "briefing",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "case_id": "case_ee744356482c",
+        "title": "RepoIntel: ice",
+        "status": "open",
+        "found": {
+          "leading_hypothesis": null,
+          "claims_count": 0,
+          "repointel_insights": [],
+          "active_goals": [
+            {
+              "goal_id": "goal_83c83de96818",
+              "kind": "quality_objective",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+            }
+          ],
+          "agent_notes": []
+        },
+        "unsure": {
+          "active_contradictions": 0,
+          "stale_insights": [],
+          "open_gaps": []
+        },
+        "needs_you": {
+          "proposed_actions": [],
+          "next_recommended_action": null,
+          "help_requests": []
+        },
+        "open_questions": [
+          {
+            "question_id": "q_cce0e9008cf5",
+            "question": "How would we know \"keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare\" worked \u2014 what observable evidence would confirm it, and what would falsify it?",
+            "why": "The goal has no success_criteria; without a falsifiable success test it cannot be validated or retired honestly.",
+            "recipient": "user",
+            "routing_hint": "ask the developer (intent, preference, authority)",
+            "expected_value": 0.6000000238418579,
+            "effective_ev": 0.6,
+            "urgency": "normal",
+            "status": "proposed",
+            "created_by": "ice",
+            "asked_at": "2026-12-08T09:34:15.234381+00:00"
+          }
+        ],
+        "map": null,
+        "map_stats": null,
+        "known": []
+      }
+    },
+    {
+      "step": "observer",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "case_id": "case_ee744356482c",
+        "repo": "ice",
+        "staleness": {
+          "stale": false
+        },
+        "observations": [
+          {
+            "rule": "non_structural_atlas",
+            "question": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "severity": 0.4
+          }
+        ],
+        "candidates": [
+          {
+            "id": "observer_non_structural_atlas_1782",
+            "content": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "item_type": "architectural_observation",
+            "source": "project_observer",
+            "urgency": 0.4,
+            "internal_activation": 0.4,
+            "origin": "observer_non_structural_atlas",
+            "activated_by": "atlas_rule"
+          }
+        ],
+        "questions": [],
+        "mode": "queued",
+        "atlas_version": "atlas-v1",
+        "atlas_stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        },
+        "atlas_project": "RepoIntel: ice"
+      }
+    },
+    {
+      "step": "drives",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "detail": "Not Found"
+      }
+    },
+    {
+      "step": "drive_dynamics",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "case_id": "case_ee744356482c",
+        "dynamics": null
+      }
+    },
+    {
+      "step": "consult_repointel",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "status": "repointel_unavailable",
+        "case_id": "case_ee744356482c",
+        "need": {
+          "need_type": "stuck_or_low_maturity_goal",
+          "priority": 1,
+          "goal_id": "goal_83c83de96818",
+          "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+          "maturity": "unchecked",
+          "repo": null,
+          "query": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+        }
+      }
+    },
+    {
+      "step": "event_feed_page1",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "feed_version": "v1",
+        "repo_id": null,
+        "events": [
+          {
+            "seq": 1,
+            "event_type": "IndexIncremental",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "file_path": null,
+            "symbol": null,
+            "finding_id": null,
+            "severity": null,
+            "details": {
+              "changes": 24,
+              "last_commit": "2176a6abf56feb1c170473b08ddd71e31b4cf212"
+            },
+            "case_id": null,
+            "created_at": "2026-12-08T09:32:43.033340+00:00"
+          }
+        ],
+        "next_cursor": 1,
+        "count": 1,
+        "has_more": false
+      }
+    },
+    {
+      "step": "event_feed_head",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "repo_id": null,
+        "latest_seq": 1
+      }
+    },
+    {
+      "step": "ranked_findings",
+      "ok": true,
+      "seconds": 0.09,
+      "result": {
+        "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+        "case_id": null,
+        "goals_available": true,
+        "active_goal_count": 1,
+        "ranked_by": "ice_goals",
+        "findings": [
+          {
+            "id": "cb8c6f3d6d5f7d3d6f288e8477cba826",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function '_sqlite_fallback' has cyclomatic complexity 26 (threshold 10).",
+            "file_path": "app/mcp/repointel_bridge.py",
+            "line_start": 99,
+            "line_end": 246,
+            "symbol_id": "app/mcp/repointel_bridge.py::_sqlite_fallback::99",
+            "confidence": 0.8666666666666667,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.0,
+            "matched_goal": null,
+            "goal_rank_score": 0.33
+          },
+          {
+            "id": "c73daa1705bfadc7d1bf3060c14debc1",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "ruff",
+            "rule_id": "ruff-S110",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "`try`-`except`-`pass` detected, consider logging the exception",
+            "file_path": "app/mcp/tools_registry.py",
+            "line_start": 86,
+            "line_end": 87,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{\"url\": \"https://docs.astral.sh/ruff/rules/try-except-pass\", \"fixable\": false}",
+            "created_at": "2026-12-08 09:32:56",
+            "updated_at": "2026-12-08 09:32:56",
+            "goal_relevance": 0.0,
+            "matched_goal": null,
+            "goal_rank_score": 0.33
+          },
+          {
+            "id": "76b0b288d0aaf1f798343950474f0e34",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "ruff",
+            "rule_id": "ruff-S110",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "`try`-`except`-`pass` detected, consider logging the exception",
+            "file_path": "app/mcp/tools_registry.py",
+            "line_start": 336,
+            "line_end": 337,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{\"url\": \"https://docs.astral.sh/ruff/rules/try-except-pass\", \"fixable\": false}",
+            "created_at": "2026-12-08 09:32:56",
+            "updated_at": "2026-12-08 09:32:56",
+            "goal_relevance": 0.0,
+            "matched_goal": null,
+            "goal_rank_score": 0.33
+          },
+          {
+            "id": "652c5695be38ced25a9a30d35ebf9c36",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "ruff",
+            "rule_id": "ruff-ASYNC240",
+            "finding_type": "bug",
+            "severity": "major",
+            "message": "Async functions should not perform blocking pathlib.Path operations",
+            "file_path": "app/mcp/tools_registry.py",
+            "line_start": 512,
+            "line_end": 512,
+            "symbol_id": null,
+            "confidence": 1.0,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{\"url\": \"https://docs.astral.sh/ruff/rules/blocking-path-method-in-async-function\", \"fixable\": false}",
+            "created_at": "2026-12-08 09:32:56",
+            "updated_at": "2026-12-08 09:32:56",
+            "goal_relevance": 0.0,
+            "matched_goal": null,
+            "goal_rank_score": 0.33
+          },
+          {
+            "id": "3be9f57091dd2ded888ff44f4932198d",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "audit",
+            "rule_id": "audit-no-auth-anywhere",
+            "finding_type": "vulnerability",
+            "severity": "major",
+            "message": "The API has 81 state-changing endpoints and no authentication mechanism at all. Acceptable only while the server is bound to localhost for a single user.",
+            "file_path": "app/routes/actions.py",
+            "line_start": 45,
+            "line_end": 45,
+            "symbol_id": null,
+            "confidence": 0.85,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.0,
+            "matched_goal": null,
+            "goal_rank_score": 0.33
+          }
+        ],
+        "total": 5
+      }
+    },
+    {
+      "step": "record_preference",
+      "ok": true,
+      "seconds": 0.33,
+      "result": {
+        "pref_id": null,
+        "persisted": false,
+        "statement": "prefer mechanisms that stay silent when nothing matters"
+      }
+    },
+    {
+      "step": "atlas",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "atlas_version": "atlas-v1",
+        "case_id": "case_ee744356482c",
+        "repo": "ice",
+        "indexed_commit": null,
+        "built_at": "2026-12-08T09:34:29.995390+00:00",
+        "project": {
+          "level": "project",
+          "node_id": "atlas:case_ee744356482c:project",
+          "label": "RepoIntel: ice",
+          "why": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "case_type": "debug",
+          "status": "open",
+          "active_goal_kinds": {
+            "quality_objective": 1
+          },
+          "sources": [
+            "case:case_ee744356482c",
+            "goals:case_ee744356482c"
+          ],
+          "confidence": 0.9,
+          "built_at": "2026-12-08T09:34:29.992511+00:00"
+        },
+        "subsystems": [],
+        "modules": [],
+        "links": [],
+        "stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        }
+      }
+    }
+  ]
+}

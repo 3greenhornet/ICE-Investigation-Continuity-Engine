@@ -30,9 +30,15 @@ ANGLES: tuple[str, ...] = (
 def _available_angles() -> tuple[str, ...]:
     """CI-1C: the socratic_guide angle exists only when an LLM is
     reachable (it generates open doubts no template contains). Without
-    credentials the five deterministic angles carry the exam alone."""
+    credentials the five deterministic angles carry the exam alone.
+    Merge 2026-12-09: also off until ICE_EXPERIMENTAL enables
+    ``self_exam.socratic_guide`` (case_engine/experimental.py)."""
     try:
+        from case_engine.experimental import enabled
         from case_engine.llm import llm_available
+
+        if not enabled("self_exam.socratic_guide"):
+            return ANGLES
 
         if llm_available():
             return ANGLES + ("socratic_guide",)

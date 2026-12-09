@@ -228,9 +228,14 @@ async def consult_repointel_for_need(
         # contract's other half). Degrades to the matched-files cascade
         # below whenever the ranked endpoint is unreachable (in-process
         # dogfood, offline runs) — never to silence.
+        # Merge 2026-12-09: off until ICE_EXPERIMENTAL enables
+        # ``consult.ranked_findings`` — the RepoIntel side of this contract
+        # is not merged yet, so the call would only cost a timeout.
+        from case_engine.experimental import enabled as _exp_enabled
+
         try:
-            ranked = client.get_ranked_findings(rid) or {}
-            if isinstance(ranked, dict) and not ranked.get("unavailable"):
+            ranked = (client.get_ranked_findings(rid) or {}) if _exp_enabled("consult.ranked_findings") else {}
+            if isinstance(ranked, dict) and ranked and not ranked.get("unavailable"):
                 findings = [f for f in (ranked.get("findings") or [])[:6]
                             if isinstance(f, dict)]
         except Exception as exc:

@@ -9,6 +9,48 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Merge of the CI / CI-PG pass into main, with new behaviour switched off (2026-12-09)
+
+Source: `C:\claude.env\ICE-Investigation-Continuity-Engine_merged_2026-12-09 (2)`, branch
+`ci/merge` (13 commits, 0dbd467..27eaed6, built on main 9c63b46, so the merge is a
+fast-forward). The folder's `main` / `archive/local-2026-12-08` (6 commits from
+5897296) is an older line of the same work; every line it added was checked against
+`ci/merge`: all code is present there (refactored), but 12 benchmark result files had
+not been carried over and are added here (ablation_matrix, adversarial_suite x3,
+dogfood_live x4, param_sweeps x4, all 2026-12-08). The folder had no uncommitted work
+except a deleted `ice/data/models.json`, which stays tracked here. gitleaks: no leaks.
+
+**Switched off until tested here** (`case_engine/experimental.py`, env
+`ICE_EXPERIMENTAL`, empty by default; `all` or a comma list turns features on):
+- the seven autopilot mechanisms new in this merge: proactive_inquiry,
+  verify_integrity, consolidate, consume_feed, generative_observer,
+  problemogenesis, adjudicate (an explicit `focus` still runs one on request);
+- self-exam's LLM `socratic_guide` angle;
+- consult's goal-ranked-findings call to RepoIntel (that endpoint arrives with
+  the RepoIntel side of this work, not merged yet; until then it only costs a
+  timeout);
+- the standing-interest boost to the curiosity drive.
+Already switched off by the pass itself and unchanged: `ICE_GENERATIVE_OBSERVER`,
+`ICE_RUNTIME` (persistent cognitive runtime; nothing in `app/` starts it),
+`ICE_OBSERVER_AUTOPILOT`. Left on, as fixes or read-only additions: the
+commonsense-probe verification fix (`limit=` contract, failures now visible), the
+briefing's one-line standing interests, self-exam angle choice from the shared
+ledger, knowledge recall tracking, the NIM model slot (used only with its key).
+Tests set `ICE_EXPERIMENTAL=all` (tests/conftest.py) so they keep exercising the
+merged code; `tests/unit/test_experimental_gate.py` pins the off-by-default rule.
+
+**Database:** live `ice_cognitive` backed up
+(`.cache/backups/ice_cognitive_20261209_pre_dec09_033-035.sql`), then migrations
+033-035 applied (additive: two knowledge_cards columns, epistemic_opportunities,
+pg_generator_stats, pg_runtime_state). Required, not optional: the knowledge-card
+reader selects the 033 columns. Migration 035 added to the hardcoded lists in
+`scripts/api_smoke.py` and `scripts/run_verify.py` (it was missing).
+
+**Plan document:** `docs/plan/COLLABORATIVE_INTELLIGENCE_PLAN.md` copied into the
+workspace `docs/` (the mirror's source), so the next docs sync does not delete it.
+
+---
+
 ## CI-0 — collaborator-intelligence integration repairs + the mechanism map (2026-12-09)
 
 The response to the collaborator review: three verified integration

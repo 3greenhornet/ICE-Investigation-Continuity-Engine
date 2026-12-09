@@ -1,0 +1,78 @@
+{
+  "harness": "adversarial_suite",
+  "passed": 5,
+  "total": 10,
+  "results": [
+    {
+      "scenario": "AD1",
+      "pass": false,
+      "detail": "harness exception: invalid input syntax for type json\nDETAIL:  Token \"broken\" is invalid.",
+      "wall_seconds": 11.758,
+      "scenario_code": "AD1"
+    },
+    {
+      "scenario": "AD2 cross-session contradiction",
+      "pass": false,
+      "detail": "same-instant pair flagged=False; disjoint-instant pair flagged=False (disjoint must be False or justified)",
+      "wall_seconds": 40.911,
+      "scenario_code": "AD2"
+    },
+    {
+      "scenario": "AD3 cyclic goal deps",
+      "pass": true,
+      "detail": "cycle inserted; traversal terminated",
+      "wall_seconds": 0.132,
+      "scenario_code": "AD3"
+    },
+    {
+      "scenario": "AD4 stale context",
+      "pass": false,
+      "detail": "maintenance=0.0 (must be >=0.4 on 400-day-old evidence); observer mode=raised",
+      "wall_seconds": 0.105,
+      "scenario_code": "AD4"
+    },
+    {
+      "scenario": "AD5 empty case",
+      "pass": true,
+      "detail": "rest=1.0, candidates=0, observer=queued, map_nodes=0",
+      "wall_seconds": 0.075,
+      "scenario_code": "AD5"
+    },
+    {
+      "scenario": "AD6 massive volume",
+      "pass": true,
+      "detail": "600 claims seeded in 1.6s; candidate scan of 3 claims returned 60 candidates in 3.8s",
+      "wall_seconds": 5.399,
+      "scenario_code": "AD6"
+    },
+    {
+      "scenario": "AD7 common-sense trap",
+      "pass": true,
+      "detail": "relative-vs-point gated out with abstention: True (Unresolved relative time: 'latency improved after the rollback' is anchored to an event wh)",
+      "wall_seconds": 0.006,
+      "scenario_code": "AD7"
+    },
+    {
+      "scenario": "AD8 tampered chain",
+      "pass": true,
+      "detail": "chain break detected=True",
+      "wall_seconds": 0.007,
+      "scenario_code": "AD8"
+    },
+    {
+      "scenario": "AD9 question flood",
+      "pass": false,
+      "detail": "0 contradictions planted; Law-3 raised 0 questions (cap 10); flood=False",
+      "wall_seconds": 4.118,
+      "scenario_code": "AD9"
+    },
+    {
+      "scenario": "AD10 replay-vs-live divergence",
+      "pass": false,
+      "detail": "replay sees 0 claims, live ACTIVE = 0 \u2014 unlogged mutation IS detectable (divergence=False)",
+      "wall_seconds": 0.003,
+      "scenario_code": "AD10"
+    }
+  ],
+  "finished_at": "2026-12-08T08:25:17.633433+00:00"
+}

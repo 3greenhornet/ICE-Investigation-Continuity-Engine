@@ -29,6 +29,7 @@ MIGRATIONS = [
     "032_personal_layer",
     "033_knowledge_recall_tracking",
     "034_epistemic_opportunities",
+    "035_problemogenesis",
 ]
 
 

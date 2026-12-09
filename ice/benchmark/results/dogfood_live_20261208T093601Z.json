@@ -1,0 +1,736 @@
+{
+  "harness": "dogfood_live",
+  "ran_at": "2026-12-08T09:36:01.745966+00:00",
+  "steps": [
+    {
+      "step": "create_case",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "case_id": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:35:50.945641Z",
+        "updated_at": "2026-12-08T09:35:50.945641Z"
+      }
+    },
+    {
+      "step": "confirm_case",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "case_id": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+        "decision_deadline": null,
+        "required_confidence": 0.85,
+        "cost_budget_tool_calls": 100,
+        "cost_budget_tokens": 500000,
+        "case_type": "debug",
+        "status": "open",
+        "created_at": "2026-12-08T09:35:50.945641Z",
+        "updated_at": "2026-12-08T09:35:50.945641Z"
+      }
+    },
+    {
+      "step": "create_goal",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "goal_id": "goal_018962838bf0",
+        "case_id": "case_bf0194efbdab",
+        "kind": "quality_objective",
+        "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+        "clarity_level": 3,
+        "clarity": "partially specified project",
+        "status": "active",
+        "origin": "developer_statement",
+        "rationale": null,
+        "version": 1,
+        "supersedes": null,
+        "superseded_by": null,
+        "created_at": "2026-12-08T09:35:50.971993+00:00",
+        "updated_at": "2026-12-08T09:35:50.981566+00:00",
+        "priority": null,
+        "success_criteria": null,
+        "tags": [],
+        "target_date": null,
+        "metadata": {
+          "critique": {
+            "risks": [],
+            "method": "deterministic",
+            "summary": "No constraint conflicts or obvious operational risks detected.",
+            "verdict": "sound",
+            "conflicts": [],
+            "reviewed_at": "2026-12-08T09:35:50.981515+00:00",
+            "improved_alternative": null
+          }
+        },
+        "creator": "user",
+        "info_source": null,
+        "user_accepted_at": null,
+        "critique": {
+          "policy": "advisory",
+          "verdict": "sound",
+          "method": "deterministic",
+          "summary": "No constraint conflicts or obvious operational risks detected.",
+          "risk_goal_id": null,
+          "alternative_goal_id": null
+        }
+      }
+    },
+    {
+      "step": "ingest_evidence",
+      "ok": true,
+      "seconds": 7.85,
+      "result": {
+        "evidence_id": "ev_703d67ecac06",
+        "case_id": "case_bf0194efbdab",
+        "source_id": "src_464a013df571",
+        "evidence_type": "OBSERVATION",
+        "content": "ICE dogfooding evidence (from GAP-ACCOUNTING.md, the repo's own honest audit): the LLM quality path has never completed a credentialed run; calibration offline was 0.66 before semantic grounding; RepoIntel integration was the missing half o",
+        "observed_at": null,
+        "recorded_at": "2026-12-08T09:35:58.843916Z",
+        "valid_from": null,
+        "valid_until": null,
+        "supersedes": null,
+        "superseded_by": null,
+        "source_lineage_id": "src_464a013df571",
+        "duplicate_cluster_id": "dup_4bb94d43",
+        "quality_score": 0.65,
+        "status": "ACTIVE",
+        "extracted_claim_ids": [],
+        "metadata": {
+          "content_sha256": "fc6222850c4bf85366ad7b3351c7a796effb8cfa613705db29bae66fda2cbdc4"
+        },
+        "source_llm": null
+      }
+    },
+    {
+      "step": "set_autonomy_2",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "autonomy_level": 2,
+        "until": "restart"
+      }
+    },
+    {
+      "step": "autopilot_step_1",
+      "ok": true,
+      "seconds": 2.35,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:35:58+00:00",
+        "case": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "mechanism": "check_goal_maturity",
+        "why": "1 goals not checked against the code for 24 h",
+        "score": 2.457,
+        "factors": {
+          "thompson_sample": 0.819,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 3.0
+        },
+        "result": {},
+        "error": "OperationalError: no such table: nodes",
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 2.3,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 1.836
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "commonsense_probe",
+            "score": 1.033
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.768
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.203
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_2",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:36:01+00:00",
+        "case": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "mechanism": "commonsense_probe",
+        "why": "ask practical 'what happens when...' workflow questions against charter & code",
+        "score": 0.813,
+        "factors": {
+          "thompson_sample": 0.813,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "created": 0
+        },
+        "error": null,
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.787
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "consult_repointel",
+            "score": 0.548
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 0.442
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_3",
+      "ok": true,
+      "seconds": 0.03,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:36:01+00:00",
+        "case": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "mechanism": "consult_repointel",
+        "why": "high-VOI code check (voi=0.35)",
+        "score": 0.413,
+        "factors": {
+          "thompson_sample": 0.413,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "status": "skipped_low_voi",
+          "voi": 0.35,
+          "ramped_floor": 0.38954999999999995,
+          "state_changes": 0,
+          "consumed": 0
+        },
+        "error": null,
+        "events": {},
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.0,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.289
+          },
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "form_goals",
+            "score": 0.052
+          }
+        ]
+      }
+    },
+    {
+      "step": "autopilot_step_4",
+      "ok": true,
+      "seconds": 0.03,
+      "result": {
+        "status": "ran",
+        "at": "2026-12-08T09:36:01+00:00",
+        "case": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "mechanism": "form_goals",
+        "why": "RepoIntel re-indexed the code since goals were last reviewed",
+        "score": 0.592,
+        "factors": {
+          "thompson_sample": 0.592,
+          "beta": [
+            1.0,
+            1.0
+          ],
+          "staleness": 1.0
+        },
+        "result": {
+          "created": [
+            "Eliminate major audit/security issue in case_engine/mechanism_lab.py: File has 521 LOC but only 4 functions / 0 classes.",
+            "Eliminate major audit/security issue in tests/integration/test_reasoning_loop.py: File has 752 LOC but only 0 functions ",
+            "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 "
+          ],
+          "signals": 12
+        },
+        "error": null,
+        "events": {
+          "goal_created": 3,
+          "goal_critiqued": 3,
+          "goal_decomposition_proposed": 1
+        },
+        "maturity_gain": 0,
+        "llm_calls": 0,
+        "reward": 0.451,
+        "delayed_credit": [],
+        "seconds": 0.0,
+        "alternatives": [
+          {
+            "case": "RepoIntel: ice",
+            "mechanism": "extract_claims",
+            "score": 0.337
+          }
+        ]
+      }
+    },
+    {
+      "step": "briefing",
+      "ok": true,
+      "seconds": 0.04,
+      "result": {
+        "case_id": "case_bf0194efbdab",
+        "title": "RepoIntel: ice",
+        "status": "open",
+        "found": {
+          "leading_hypothesis": null,
+          "claims_count": 0,
+          "repointel_insights": [],
+          "active_goals": [
+            {
+              "goal_id": "goal_018962838bf0",
+              "kind": "quality_objective",
+              "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+            }
+          ],
+          "agent_notes": []
+        },
+        "unsure": {
+          "active_contradictions": 0,
+          "stale_insights": [],
+          "open_gaps": []
+        },
+        "needs_you": {
+          "proposed_actions": [],
+          "next_recommended_action": null,
+          "help_requests": []
+        },
+        "open_questions": [
+          {
+            "question_id": "q_2500aec74f68",
+            "question": "How would we know \"keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare\" worked \u2014 what observable evidence would confirm it, and what would falsify it?",
+            "why": "The goal has no success_criteria; without a falsifiable success test it cannot be validated or retired honestly.",
+            "recipient": "user",
+            "routing_hint": "ask the developer (intent, preference, authority)",
+            "expected_value": 0.6000000238418579,
+            "effective_ev": 0.6,
+            "urgency": "normal",
+            "status": "proposed",
+            "created_by": "ice",
+            "asked_at": "2026-12-08T09:35:50.986169+00:00"
+          }
+        ],
+        "map": null,
+        "map_stats": null,
+        "known": []
+      }
+    },
+    {
+      "step": "observer",
+      "ok": true,
+      "seconds": 0.02,
+      "result": {
+        "case_id": "case_bf0194efbdab",
+        "repo": "ice",
+        "staleness": {
+          "atlas_commit": null,
+          "current_commit": null,
+          "stale": false,
+          "note": "current"
+        },
+        "observations": [
+          {
+            "rule": "non_structural_atlas",
+            "question": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "severity": 0.4
+          }
+        ],
+        "candidates": [
+          {
+            "id": "observer_non_structural_atlas_5727",
+            "content": "This Atlas was derived from case references only (no RepoIntel structure) \u2014 attach and index the repository for structural truth?",
+            "item_type": "architectural_observation",
+            "source": "project_observer",
+            "urgency": 0.4,
+            "internal_activation": 0.4,
+            "origin": "observer_non_structural_atlas",
+            "activated_by": "atlas_rule"
+          }
+        ],
+        "questions": [],
+        "mode": "queued",
+        "atlas_version": "atlas-v1",
+        "atlas_stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        },
+        "atlas_project": "RepoIntel: ice"
+      }
+    },
+    {
+      "step": "drives",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "coherence": 0.0,
+        "completion": 0.0,
+        "maintenance": 0.0,
+        "curiosity": 0.0,
+        "care": 0.083,
+        "rest": 0.917
+      }
+    },
+    {
+      "step": "drive_dynamics",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "case_id": "case_bf0194efbdab",
+        "dynamics": {
+          "smoothed": {
+            "care": 0.0336,
+            "rest": 0.2451,
+            "coherence": 0.005,
+            "curiosity": 0.01,
+            "completion": 0.0075,
+            "maintenance": 0.0025
+          },
+          "velocity": {
+            "care": 0.0498,
+            "rest": 0.5502,
+            "coherence": 0.0,
+            "curiosity": 0.0,
+            "completion": 0.0,
+            "maintenance": 0.0
+          },
+          "setpoints": {
+            "care": 0.35,
+            "rest": 0.6,
+            "coherence": 0.1,
+            "curiosity": 0.2,
+            "completion": 0.15,
+            "maintenance": 0.05
+          },
+          "history": [
+            {
+              "t": "2026-12-08T09:36:01.369392+00:00",
+              "observed": {
+                "care": "...",
+                "rest": "...",
+                "coherence": "...",
+                "curiosity": "...",
+                "completion": "...",
+                "maintenance": "..."
+              }
+            }
+          ],
+          "reward": -0.1409,
+          "updated_at": "2026-12-08T09:36:01.369392+00:00"
+        }
+      }
+    },
+    {
+      "step": "consult_repointel",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "status": "repointel_unreachable",
+        "verdict": "insufficient_code_evidence",
+        "case_id": "case_bf0194efbdab",
+        "need": {
+          "need_type": "stuck_or_low_maturity_goal",
+          "priority": 1,
+          "goal_id": "goal_018962838bf0",
+          "statement": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare",
+          "maturity": "unchecked",
+          "repo": null,
+          "query": "keep the contradiction gates honest: relative-time claims must resolve or abstain, never silently compare"
+        },
+        "reason": "RepoIntel unreachable mid-consult: OperationalError"
+      }
+    },
+    {
+      "step": "event_feed_page1",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "feed_version": "v1",
+        "repo_id": null,
+        "events": [
+          {
+            "seq": 1,
+            "event_type": "IndexIncremental",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "file_path": null,
+            "symbol": null,
+            "finding_id": null,
+            "severity": null,
+            "details": {
+              "changes": 24,
+              "last_commit": "2176a6abf56feb1c170473b08ddd71e31b4cf212"
+            },
+            "case_id": null,
+            "created_at": "2026-12-08T09:32:43.033340+00:00"
+          }
+        ],
+        "next_cursor": 1,
+        "count": 1,
+        "has_more": false
+      }
+    },
+    {
+      "step": "event_feed_head",
+      "ok": true,
+      "seconds": 0.0,
+      "result": {
+        "repo_id": null,
+        "latest_seq": 1
+      }
+    },
+    {
+      "step": "ranked_findings",
+      "ok": true,
+      "seconds": 0.02,
+      "result": {
+        "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+        "case_id": "case_bf0194efbdab",
+        "goals_available": true,
+        "active_goal_count": 4,
+        "ranked_by": "ice_goals",
+        "findings": [
+          {
+            "id": "647a1afe71e89014b028d4b94a444a5f",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function 'render' has cyclomatic complexity 59 (threshold 10).",
+            "file_path": "ui/screens/case_overview.py",
+            "line_start": 37,
+            "line_end": 228,
+            "symbol_id": "ui/screens/case_overview.py::render::37",
+            "confidence": 1.9666666666666666,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.588,
+            "matched_goal": {
+              "goal_id": "goal_9a0e936999e1",
+              "statement": "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 ",
+              "overlap": 0.588,
+              "kind": "requirement"
+            },
+            "goal_rank_score": 0.88
+          },
+          {
+            "id": "a21632e8db271a418244c7d015716366",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function 'render' has cyclomatic complexity 44 (threshold 10).",
+            "file_path": "ui/screens/discovery_lab.py",
+            "line_start": 26,
+            "line_end": 127,
+            "symbol_id": "ui/screens/discovery_lab.py::render::26",
+            "confidence": 1.4666666666666666,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.588,
+            "matched_goal": {
+              "goal_id": "goal_9a0e936999e1",
+              "statement": "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 ",
+              "overlap": 0.588,
+              "kind": "requirement"
+            },
+            "goal_rank_score": 0.88
+          },
+          {
+            "id": "c510cb33e6a21716bcba3d67139cc271",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function 'render' has cyclomatic complexity 40 (threshold 10).",
+            "file_path": "ui/screens/evidence_graph.py",
+            "line_start": 7,
+            "line_end": 133,
+            "symbol_id": "ui/screens/evidence_graph.py::render::7",
+            "confidence": 1.3333333333333333,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.588,
+            "matched_goal": {
+              "goal_id": "goal_9a0e936999e1",
+              "statement": "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 ",
+              "overlap": 0.588,
+              "kind": "requirement"
+            },
+            "goal_rank_score": 0.88
+          },
+          {
+            "id": "a29029841136adcf5a514594021638f6",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function 'render' has cyclomatic complexity 41 (threshold 10).",
+            "file_path": "ui/screens/goals_board.py",
+            "line_start": 7,
+            "line_end": 144,
+            "symbol_id": "ui/screens/goals_board.py::render::7",
+            "confidence": 1.3666666666666667,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.588,
+            "matched_goal": {
+              "goal_id": "goal_9a0e936999e1",
+              "statement": "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 ",
+              "overlap": 0.588,
+              "kind": "requirement"
+            },
+            "goal_rank_score": 0.88
+          },
+          {
+            "id": "c63b1588458cdfe1da34d9de6458b682",
+            "repo_id": "f08b253d-1526-5b8a-afc7-ed5126268e33",
+            "tool": "repointel",
+            "rule_id": "repointel:smell/high-complexity",
+            "finding_type": "code_smell",
+            "severity": "major",
+            "message": "Function 'render' has cyclomatic complexity 32 (threshold 10).",
+            "file_path": "ui/screens/hypothesis_board.py",
+            "line_start": 7,
+            "line_end": 106,
+            "symbol_id": "ui/screens/hypothesis_board.py::render::7",
+            "confidence": 1.0666666666666667,
+            "status": "open",
+            "commit_hash": null,
+            "metadata": "{}",
+            "created_at": "2026-12-08 09:28:40",
+            "updated_at": "2026-12-08 09:28:40",
+            "goal_relevance": 0.588,
+            "matched_goal": {
+              "goal_id": "goal_9a0e936999e1",
+              "statement": "Eliminate major audit/security issue in ui/screens/decision_debugger.py: Function 'render' has cyclomatic complexity 21 ",
+              "overlap": 0.588,
+              "kind": "requirement"
+            },
+            "goal_rank_score": 0.88
+          }
+        ],
+        "total": 5
+      }
+    },
+    {
+      "step": "record_preference",
+      "ok": true,
+      "seconds": 0.33,
+      "result": {
+        "pref_id": null,
+        "persisted": false,
+        "statement": "prefer mechanisms that stay silent when nothing matters"
+      }
+    },
+    {
+      "step": "atlas",
+      "ok": true,
+      "seconds": 0.01,
+      "result": {
+        "atlas_version": "atlas-v1",
+        "case_id": "case_bf0194efbdab",
+        "repo": "ice",
+        "indexed_commit": null,
+        "built_at": "2026-12-08T09:36:01.744624+00:00",
+        "project": {
+          "level": "project",
+          "node_id": "atlas:case_bf0194efbdab:project",
+          "label": "RepoIntel: ice",
+          "why": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "objective": "Investigate continuity of the ICE engine itself: keep its epistemology, atlas and friend-to-friend contract honest",
+          "case_type": "debug",
+          "status": "open",
+          "active_goal_kinds": {
+            "quality_objective": 1
+          },
+          "sources": [
+            "case:case_bf0194efbdab",
+            "goals:case_bf0194efbdab"
+          ],
+          "confidence": 0.9,
+          "built_at": "2026-12-08T09:36:01.739940+00:00"
+        },
+        "subsystems": [],
+        "modules": [],
+        "links": [],
+        "stats": {
+          "subsystem_count": 0,
+          "module_count": 0,
+          "link_count": 0,
+          "structural": false
+        }
+      }
+    }
+  ]
+}

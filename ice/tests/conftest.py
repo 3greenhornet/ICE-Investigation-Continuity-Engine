@@ -21,6 +21,10 @@ _os.environ.setdefault("ICE_GOAL_CRITIQUE_LLM_ON_CREATE", "off")
 # reached it, took ~30 s and left an llm_ledger row (2026-12-07, merge
 # review of the centralisation pass). Tests that need it opt in.
 _os.environ.setdefault("LOCAL_LLM_FALLBACK", "0")
+# Merge 2026-12-09: production keeps the merged-but-untested behaviour off
+# (case_engine/experimental.py); tests switch it ALL on so the tests written
+# for it keep exercising it. test_experimental_gate.py pins the default.
+_os.environ.setdefault("ICE_EXPERIMENTAL", "all")
 # Unit tests never read the real research library on this machine.
 _os.environ.setdefault("ICE_LIBRARY_DIR", _os.path.join(_os.path.dirname(__file__), "_no_library_in_unit_tests"))
 # ...and never write the real field-bandit state (data/discovery_fields.json).

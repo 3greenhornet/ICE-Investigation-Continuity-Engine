@@ -203,6 +203,14 @@ async def _progress_since(case_id: str, seq: int) -> dict:
 
 
 # --------------------------------------------------------------------------- knowledge sources
+def _experimental_ok(ks_name: str) -> bool:
+    """False for a mechanism gated in case_engine/experimental.py and not switched on."""
+    from case_engine.experimental import FEATURES, enabled
+
+    key = f"autopilot.{ks_name}"
+    return key not in FEATURES or enabled(key)
+
+
 @dataclass
 class KS:
     name: str
@@ -1090,6 +1098,11 @@ def _candidates(
         staleness = 1.0 + min(hours / 24.0, 2.0)
         for ks in KNOWLEDGE_SOURCES:
             if focus and ks.name != focus:
+                continue
+            # Merge 2026-12-09: mechanisms new in that merge stay off until
+            # ICE_EXPERIMENTAL turns them on (case_engine/experimental.py).
+            # An explicit focus (someone asked for exactly this one) runs it.
+            if not focus and not _experimental_ok(ks.name):
                 continue
             if autonomy < ks.min_autonomy or (ks.uses_llm and llm_left <= 0):
                 continue
