@@ -144,31 +144,25 @@ async def arm_a_model_alone(case_dir: str) -> dict:
 
 async def arm_b_plus_repointel(case_dir: str, repo: str | None) -> dict:
     from benchmark.runner import run_engine_on_case
+    from case_engine.repointel_client import RepoIntelClient
 
-    result = await run_engine_on_case(case_dir)
-
-    # the consult step: what code evidence does RepoIntel add to this case?
-    consult = {"consulted": False, "code_evidence_added": 0, "detail": ""}
-    case_id = result.get("case_id", "")
-    if case_id:
-        try:
-            from case_engine.collaboration import consult_repointel_for_need
-
-            consulted = await consult_repointel_for_need(case_id, repo=repo)
-            consult = {
-                "consulted": bool(consulted),
-                "code_evidence_added": (
-                    len(consulted) if isinstance(consulted, list) else 1
-                ) if consulted else 0,
-                "detail": "consult step ran; offline provider is the empty "
-                          "mock, so the added-code-evidence delta is 0 by "
-                          "construction until the live port exists",
-            }
-        except Exception as exc:  # consult failure never fails the arm
-            consult = {
-                "consulted": False, "code_evidence_added": 0,
-                "detail": f"consult raised {type(exc).__name__} (recorded)",
-            }
+    # Run consult BEFORE induction inside run_engine_on_case when a repo is attached.
+    result = await run_engine_on_case(case_dir, repointel_repo=repo)
+    client = RepoIntelClient(repo=repo) if repo else None
+    live = bool(client and client.is_available)
+    consult_raw = result.get("repointel_consult")
+    consult = {
+        "consulted": bool(repo),
+        "live_repointel": live,
+        "code_evidence_added": (
+            len(consult_raw) if isinstance(consult_raw, list) else (1 if consult_raw else 0)
+        ),
+        "detail": (
+            f"pre-induction consult on repo={repo!r} (live={live})"
+            if repo
+            else "no repo attached to case.json — consult skipped"
+        ),
+    }
     result["_consult"] = consult
     return result
 

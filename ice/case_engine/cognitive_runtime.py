@@ -181,10 +181,21 @@ async def compute_cognitive_pressure(
 
             client = _safe_repo_client(repo)
             if client is not None:
-                page = await asyncio.to_thread(client.get_events_since, since=cursor, limit=1) or {}
-                if not page.get("unavailable"):
-                    latest = int(page.get("latest_seq") or page.get("next_cursor") or cursor)
-                    p["feed_backlog"] = _cap((latest - cursor) / 20.0)
+                rid = client.resolve_repo_id(repo) if hasattr(client, "resolve_repo_id") else None
+                if hasattr(client, "get_events_head"):
+                    head_kw = {"repo_id": rid} if rid else {}
+                    head = await asyncio.to_thread(client.get_events_head, **head_kw) or {}
+                    if not head.get("unavailable"):
+                        latest = int(head.get("latest_seq") or head.get("seq") or cursor)
+                        p["feed_backlog"] = _cap((latest - cursor) / 20.0)
+                else:
+                    feed_kw: dict[str, Any] = {"since": cursor, "limit": 1}
+                    if rid:
+                        feed_kw["repo_id"] = rid
+                    page = await asyncio.to_thread(client.get_events_since, **feed_kw) or {}
+                    if not page.get("unavailable"):
+                        latest = int(page.get("latest_seq") or page.get("next_cursor") or cursor)
+                        p["feed_backlog"] = _cap((latest - cursor) / 20.0)
         except Exception:
             pass
 
@@ -288,15 +299,22 @@ async def _act_consume_feed(case_id: str, repo: Optional[str],
     if client is None:
         return {"status": "unavailable", "reason": "no repointel client"}
     since = int(state.get("repointel_feed_cursor") or 0)
+    rid = client.resolve_repo_id(repo) if (repo and hasattr(client, "resolve_repo_id")) else None
+    if repo and hasattr(client, "resolve_repo_id") and not rid:
+        return {"status": "unindexed_repo", "repo": repo}
     try:
-        page = await asyncio.to_thread(client.get_events_since, since=since, limit=25) or {}
+        feed_kw: dict[str, Any] = {"since": since, "limit": 10}
+        if rid:
+            feed_kw["repo_id"] = rid
+        page = await asyncio.to_thread(client.get_events_since, **feed_kw) or {}
     except Exception as exc:
         return {"status": "error", "error": str(exc)[:160]}
     if page.get("unavailable"):
         return {"status": "unavailable", "reason": page.get("reason")}
     events = [e for e in (page.get("events") or []) if isinstance(e, dict)]
+    batch = events[:10]
     admitted = 0
-    for e in events[:10]:
+    for e in batch:
         try:
             row = await record_opportunity(
                 case_id,
@@ -311,10 +329,14 @@ async def _act_consume_feed(case_id: str, repo: Optional[str],
             admitted += 1 if row else 0
         except Exception:
             pass
-    state["repointel_feed_cursor"] = int(
-        page.get("next_cursor") or page.get("latest_seq") or since
-    )
-    return {"events": len(events), "admitted": admitted,
+    processed_seqs = [int(e["seq"]) for e in batch if e.get("seq") is not None]
+    if processed_seqs:
+        state["repointel_feed_cursor"] = max(since, max(processed_seqs))
+    elif len(events) <= 10:
+        state["repointel_feed_cursor"] = int(
+            page.get("next_cursor") or page.get("latest_seq") or since
+        )
+    return {"events": len(batch), "admitted": admitted,
             "cursor": state["repointel_feed_cursor"]}
 
 

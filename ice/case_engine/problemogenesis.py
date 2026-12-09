@@ -280,12 +280,34 @@ async def _g_property_questions(ctx: GenContext) -> list[Candidate]:
 # G4 — counterfactual imagination
 # ---------------------------------------------------------------------------
 
-def _counterfactual_templates(ctx: GenContext) -> list[tuple[str, str, str]]:
+def _is_self_repo(repo: Optional[str]) -> bool:
+    """True when the case targets ICE itself (or has no external repo attached)."""
+    if not repo:
+        return True
+    norm = repo.strip().lower()
+    return "ice" in norm
+
+
+def _counterfactual_templates(ctx: GenContext) -> list[tuple[str, str, float]]:
     """(question, test, significance) — filled from live state facts."""
+    if not _is_self_repo(ctx.repo):
+        repo_name = ctx.repo
+        return [
+            (f"If a key external dependency or database in {repo_name} fails mid-operation, "
+             "which code paths fail loudly vs fail silently?",
+             "Inject a dependency/connection error in a sandbox test and verify explicit error propagation.", 0.45),
+            (f"If core assumptions or inputs in {repo_name} drift from tests, "
+             "which modules lack assertions or integration guards?",
+             "Audit high-centrality modules against existing test assertions and record missing invariants.", 0.4),
+        ]
     facts = ctx.facts
+    prov = facts.get("providers")
+    prov_txt = f" ({prov} in the chain)" if prov else ""
+    n_opp = facts.get("open_noticings")
+    opp_txt = f" ({n_opp} → {2 * max(1, n_opp)})" if isinstance(n_opp, int) else ""
     return [
-        (f"If the primary LLM provider goes down mid-case ({facts.get('providers', '?')} "
-         "in the chain), which mechanisms degrade visibly and which fail silently?",
+        (f"If the primary LLM provider goes down mid-case{prov_txt}, "
+         "which mechanisms degrade visibly and which fail silently?",
          "Disable the primary provider for one autopilot step; every LLM "
          "consumer must record an explicit unavailable state, never a "
          "default-value success.", 0.5),
@@ -293,8 +315,7 @@ def _counterfactual_templates(ctx: GenContext) -> list[tuple[str, str, str]]:
          "mistaken assumption as ours, what in the architecture catches it?",
          "Feed two same-family models one poisoned premise; the referee "
          "must reject grounding that cites only the shared assumption.", 0.45),
-        (f"If open noticings double ({facts.get('open_noticings', '?')} → "
-         f"{2 * max(1, facts.get('open_noticings', 1))}), does attention "
+        (f"If open noticings double{opp_txt}, does attention "
          "still surface the significant ones or drown them?",
          "Seed 2× synthetic noticings with known significance; measure "
          "recall@briefing before/after.", 0.35),
@@ -378,6 +399,8 @@ async def _g_open_exploration(ctx: GenContext) -> list[Candidate]:
     shared type and no recorded interaction are the cheapest unit of
     'what if'. Rotates by tick; significance stays low on purpose —
     exploration must never outrank evidence."""
+    if not _is_self_repo(ctx.repo):
+        return []  # ICE mechanism_map pairs apply to ICE itself, not external repos
     try:
         mechs = ctx.fetch_mechanism_names() or []
     except Exception:

@@ -754,18 +754,24 @@ async def _ks_consume_feed(s: Snapshot, mem: dict) -> dict:
     if client is None:
         return {"status": "unavailable", "case_id": s.case_id}
     since = int(mem.get("repointel_feed_cursor") or 0)
+    rid = client.resolve_repo_id(s.repo) if (s.repo and hasattr(client, "resolve_repo_id")) else None
+    if s.repo and hasattr(client, "resolve_repo_id") and not rid:
+        return {"status": "unindexed_repo", "case_id": s.case_id}
     try:
         # off the event loop: a blocking HTTP call here froze ICE (merge review 2026-12-09)
-        page = await asyncio.to_thread(client.get_events_since, since=since, limit=50) or {}
+        feed_kw: Dict[str, Any] = {"since": since, "limit": 10}
+        if rid:
+            feed_kw["repo_id"] = rid
+        page = await asyncio.to_thread(client.get_events_since, **feed_kw) or {}
     except Exception as exc:
         logger.warning("consume_feed failed: %s", exc)
         return {"status": "error", "error": str(exc)[:160]}
     if page.get("unavailable"):
         return {"status": "unavailable", "reason": page.get("reason")}
     events = [e for e in (page.get("events") or []) if isinstance(e, dict)]
-    new_cursor = page.get("next_cursor") or page.get("latest_seq") or since
+    batch = events[:10]
     admitted = 0
-    for e in events[:10]:
+    for e in batch:
         etype = str(e.get("event_type") or "?")
         seq = e.get("seq")
         try:
@@ -785,6 +791,13 @@ async def _ks_consume_feed(s: Snapshot, mem: dict) -> dict:
                 admitted += 1
         except Exception as exc:
             logger.debug("feed noticing record failed: %s", exc)
+    processed_seqs = [int(e["seq"]) for e in batch if e.get("seq") is not None]
+    if processed_seqs:
+        new_cursor = max(since, max(processed_seqs))
+    elif len(events) <= 10:
+        new_cursor = int(page.get("next_cursor") or page.get("latest_seq") or since)
+    else:
+        new_cursor = since
     mem["repointel_feed_cursor"] = int(new_cursor)
     mem["feed_consumed_at_seq"] = s.event_seq
     return {

@@ -1,5 +1,6 @@
 # Dockerfile — ICE API image (spec Part 4 §19.1).
-# Serves: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2
+# Single worker keeps in-process Autopilot lock and /autonomy dial consistent (avoid duplicate schedulers).
+# Serves: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 
 FROM python:3.12-slim
 
@@ -26,4 +27,4 @@ COPY . .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

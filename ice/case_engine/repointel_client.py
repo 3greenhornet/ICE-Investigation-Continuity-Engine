@@ -1499,6 +1499,14 @@ class RepoIntelClient:
             return data
         return {"events": [], "unavailable": True, "reason": err or "unavailable"}
 
+    def get_events_head(self, repo_id: Optional[str] = None) -> Dict[str, Any]:
+        """Read latest RepoIntel event sequence (GET /api/v1/events/head)."""
+        params: Dict[str, Any] = {"repo_id": repo_id} if repo_id else {}
+        data, err = self._http_get_json("/api/v1/events/head", params=params)
+        if data is not None:
+            return data
+        return {"unavailable": True, "reason": err or "unavailable"}
+
     def get_ranked_findings(self, repo_id: str, case_id: Optional[str] = None,
                             limit: int = 50) -> Dict[str, Any]:
         """RepoIntel's ICE-goal-weighted findings (GET /api/v1/findings/{repo}/ranked)."""

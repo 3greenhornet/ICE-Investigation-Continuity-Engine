@@ -35,6 +35,7 @@ import json
 import os
 import time
 from datetime import datetime
+from typing import Optional
 
 from case_engine.case import create_case
 from case_engine.evidence import (
@@ -163,6 +164,7 @@ async def run_engine_on_case(
     case_dir: str,
     seed_hypotheses_from_resolution: bool = False,
     execute_actions: bool = False,
+    repointel_repo: Optional[str] = None,
 ) -> dict:
     """Full engine run over one benchmark case. Returns per-case metrics.
 
@@ -202,6 +204,16 @@ async def run_engine_on_case(
     evidence_items = await get_active_evidence(case_id)
     for ev in evidence_items:
         await extract_claims(ev.evidence_id)
+
+    # --- 1b. Optional RepoIntel consult BEFORE induction --------------
+    repointel_consult = None
+    if repointel_repo:
+        try:
+            from case_engine.collaboration import consult_repointel_for_need
+
+            repointel_consult = await consult_repointel_for_need(case_id, repo=repointel_repo)
+        except Exception as exc:
+            repointel_consult = {"error": f"{type(exc).__name__}: {exc}"}
 
     # --- 2. Hypotheses: induction (honest) or seeding (legacy) ---------
     if seed_hypotheses_from_resolution:
@@ -432,6 +444,7 @@ async def run_engine_on_case(
         "useful_action_evidence": useful_action_evidence,
         # --- cost ---
         "llm_usage": llm_usage,
+        "repointel_consult": repointel_consult,
         "duration_seconds": round(time.time() - start, 3),
         # --- ground truth (evaluator only) ---
         "hidden_resolution": hidden,

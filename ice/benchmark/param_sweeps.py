@@ -247,10 +247,22 @@ SWEEPS: list[dict[str, Any]] = [
 
 async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
     """Run every sweep on an identical seeded scenario; record + optional apply."""
-    from case_engine.adaptive_params import PARAM_SPECS, set_param
+    from case_engine.adaptive_params import PARAM_SPECS, get_param, set_param
     from db.connection import get_pool, init_db
 
     await init_db()
+    pool = await get_pool()
+    # Save pre-existing adaptive_params rows so dry sweeps (--apply False)
+    # restore exact DB state instead of mutating ice_eval across runs.
+    saved_params: dict[str, Optional[dict[str, Any]]] = {}
+    if pool is not None:
+        async with pool.acquire() as conn:
+            for k in PARAM_SPECS:
+                row = await conn.fetchrow(
+                    "SELECT param_key, value, source, evidence FROM adaptive_params WHERE param_key=$1",
+                    k,
+                )
+                saved_params[k] = dict(row) if row else None
     prev_env = {
         k: os.environ.get(k)
         for k in ("ICE_ADAPTIVE_PARAMS_ENABLED", "ICE_TEMPORAL_RESOLUTION", "ICE_EPISTEMIC_OPPORTUNITIES")
@@ -278,10 +290,12 @@ async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
                 pre = await _case_state(cid)
                 # force the operating point through the production read path
                 forced = None
+                effective = None
                 if spec["param"] in PARAM_SPECS:
                     forced = await set_param(spec["param"], float(value),
                                              source="sweep",
                                              evidence={"sweep": label, "seed": seed})
+                    effective = await get_param(spec["param"])
                 if spec["driver"] is _drive_observer:
                     obs = await spec["driver"](cid, float(value))
                 elif spec["driver"] is _drive_endogenous:
@@ -293,7 +307,9 @@ async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
                 post = await _case_state(cid)
                 point_results.append({
                     "point": label,
+                    "requested_value": value,
                     "value": value,
+                    "effective": effective,
                     "case_id": cid,
                     "forced": bool(forced and forced.get("persisted")) if forced else None,
                     "observation": obs,
@@ -308,6 +324,16 @@ async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
                 "points": point_results,
             })
     finally:
+        if not apply and pool is not None:
+            async with pool.acquire() as conn:
+                for k, orig in saved_params.items():
+                    if orig is None:
+                        await conn.execute("DELETE FROM adaptive_params WHERE param_key=$1", k)
+                    else:
+                        await conn.execute(
+                            "UPDATE adaptive_params SET value=$2, source=$3, evidence=$4 WHERE param_key=$1",
+                            k, orig["value"], orig["source"], orig["evidence"],
+                        )
         for k, v in prev_env.items():
             if v is None:
                 os.environ.pop(k, None)
