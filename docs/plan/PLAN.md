@@ -843,6 +843,11 @@ Order: 1 and 3 first (small, unlock learning from each other); 2, 4, 5 when outs
   live DB backed up and migrated 033–035; `COLLABORATIVE_INTELLIGENCE_PLAN.md` copied into `docs/`.
   Not tested by me beyond the unit suite (user: test later). Next: the RepoIntel side
   (`Repo-Intel_merged_2026-12-09 (2)`, user will provide), then switch features on one at a time.
+- 2026-12-09 (Claude) — Merged the RepoIntel side (`Repo-Intel_merged_2026-12-09 (2)`, fast-forward to
+  `d365472`: f2f feed + goal-ranked findings were already in main as the synthesised version; every line
+  of the original f2f branch checked, nothing missing). Cross-project contract verified; fixed on ICE:
+  ranked call now passes the case id, feed reads moved off the event loop. Feed stays off on both sides
+  (`REPOINTEL_EVENT_LEDGER`, `ICE_EXPERIMENTAL`) until tested.
 
 ## 9. Discussed but not yet placed elsewhere (do not lose)
 
