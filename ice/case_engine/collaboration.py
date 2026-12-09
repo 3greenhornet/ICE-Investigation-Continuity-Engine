@@ -271,9 +271,9 @@ async def consult_repointel_for_need(
             for f in client.get_findings(repo_id=rid, file_path=fp, limit=5) or []:
                 if f not in findings:
                     findings.append(f)
-        if not findings:
+        if not findings and not matched_files:
             findings.extend(client.get_findings(repo_id=rid, severity="critical", limit=5) or [])
-        if not findings:
+        if not findings and not matched_files:
             findings = client.get_findings(repo_id=rid, severity="major", limit=5) or []
 
         maturity_assessment = None
@@ -458,7 +458,7 @@ async def consult_repointel_for_need(
     if snip_lines:
         await create_claim(
             case_id=case_id,
-            statement=f"[RepoIntel code evidence] {' | '.join(snip_lines[:3])}"[:500],
+            statement=f"[RepoIntel code evidence] {' | '.join(snip_lines[:4])}"[:900],
             claim_type="OBSERVATION",
             scope={"source": "repointel_consultation", "repo_id": rid},
             supporting_evidence_ids=[ev.evidence_id],

@@ -1,16 +1,17 @@
-# ICE test suite (20 files, 239 tests)
+# ICE test suite
 
-The complete pytest suite for the Investigation Continuity Engine, authored
-per the implementation spec Part 3 §5 (test-suite spec). Three layers, three
-markers, one runner.
+The pytest suite for the Investigation Continuity Engine, spanning four layers:
 
 ## Layout
 
-| Path                                | Marker         | Requires                                   | Files | Tests |
-|-------------------------------------|----------------|--------------------------------------------|-------|-------|
-| `tests/unit/`                       | `unit`         | Nothing (no DB, no LLM; optional deps stubbed) | 11    | 153   |
-| `tests/integration/`                | `integration`  | A Postgres 16 + pgvector database          | 8     | 81    |
-| `tests/eval/`                       | `eval`         | DB **and** at least one LLM provider key (slow) | 1 | 5 |
+| Path | Marker | Requires | Notes |
+|---|---|---|---|
+| `tests/unit/` | `unit` | Nothing (no DB, no LLM; optional deps stubbed) | Pure logic, gates, contracts (`pytest tests/unit -q`) |
+| `tests/integration/` | `integration` | Postgres + pgvector (`ice_eval` / `ice_test`, migrations `012a`–`035`) | Full DB persistence, replay, atlas, drives, mechanism flow |
+| `tests/stress/` | `stress` | `ICE_STRESS=1` + DB | Concurrency, DB/RepoIntel failures (`ST1`–`ST8`) |
+| `tests/eval/` | `eval` | DB + LLM keys | End-to-end benchmark case smoke tests |
+
+*(Never run integration or benchmark suites against production `ice_cognitive`; use `ice_eval` or `ice_test`.)*
 
 ```
 tests/
