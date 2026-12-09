@@ -1,0 +1,151 @@
+{
+  "started_at": "2026-12-09T07:13:06.376494+00:00",
+  "case_id": "ci-pg-live-20261",
+  "repo": "ICE-Investigation-Continuity-Engine",
+  "phases": {
+    "A_need_analysis": {
+      "latency_s": 13.88,
+      "verdict": "absent_within_scope",
+      "confidence": 0.3,
+      "evidence_rows": 0,
+      "absence_scope": true,
+      "routing": [
+        [
+          "repointel",
+          "forensic",
+          "available"
+        ],
+        [
+          "llm_chain",
+          "reasoning",
+          "available"
+        ]
+      ],
+      "reasoning": {
+        "degraded": false,
+        "agrees_with_deterministic": true,
+        "assessment": "The code search returned zero hits for the cognitive runtime routing logic, so the evidence does not answer the question about where dominant question pressure is adjudicated before generating new questions.",
+        "decisive_next_check": "Search for 'adjudicate' across the codebase to locate the priority implementation in the cognitive runtime."
+      }
+    },
+    "B_problemogenesis": {
+      "latency_s": 0.04,
+      "admitted": 2,
+      "suppressed": 0,
+      "converged": 0,
+      "by_generator": {
+        "G1_model_discrepancy": 0,
+        "G2_learning_progress": 0,
+        "G3_property_questions": 0,
+        "G4_counterfactuals": 2,
+        "G5_external_opportunities": 0,
+        "G6_open_exploration": 0
+      }
+    },
+    "C_observer": {
+      "latency_s": 21.3,
+      "status": "silent",
+      "perspective": "cognitive architecture reviewer: are memory, attention, curiosity and learning actually cooperating here, or merely coexisting?",
+      "observations": 0,
+      "grounded": 0,
+      "speculative": 0,
+      "human_decisions": 0,
+      "admitted_new": null
+    },
+    "D_combined_ticks": {
+      "ticks": [
+        {
+          "latency_s": 0.05,
+          "decision": "observe_architecture",
+          "reason": "dominant pressure: stale_model=0.50",
+          "pressure_composite": 0.36,
+          "pressure_sources": {
+            "question_aging": 3.524422619047619e-05,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.5,
+            "feed_backlog": 0.0,
+            "risk_backlog": 0.4
+          },
+          "actor_result": {
+            "capability_gaps": 55,
+            "capability_admitted": 5,
+            "observations": 1
+          },
+          "llm_cost": null,
+          "interval_seconds": 375.0
+        },
+        {
+          "latency_s": 0.0,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.40",
+          "pressure_composite": 0.2667,
+          "pressure_sources": {
+            "question_aging": 3.5319292328042325e-05,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.0,
+            "risk_backlog": 0.4
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 187.5
+        },
+        {
+          "latency_s": 0.0,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.40",
+          "pressure_composite": 0.2667,
+          "pressure_sources": {
+            "question_aging": 3.532587301587302e-05,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.0,
+            "risk_backlog": 0.4
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 93.8
+        },
+        {
+          "latency_s": 0.0,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.40",
+          "pressure_composite": 0.2667,
+          "pressure_sources": {
+            "question_aging": 3.533034722222222e-05,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.0,
+            "risk_backlog": 0.4
+          },
+          "actor_result": {
+            "challenged": 2,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 60
+        }
+      ]
+    }
+  },
+  "llm_spend_total": {
+    "total_calls": 0,
+    "total_tokens_in": 0,
+    "total_tokens_out": 0,
+    "by_operation": {}
+  },
+  "finished_at": "2026-12-09T07:13:41.858882+00:00"
+}

@@ -43,6 +43,7 @@ import hashlib
 import logging
 import math
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
@@ -51,6 +52,7 @@ from case_engine.opportunity import (
     attach_challenge,
     open_opportunities,
     record_opportunity,
+    reinforce_opportunity,
     resolve_opportunity,
     terminal_digests,
     _digest,
@@ -440,6 +442,75 @@ DETERMINISTIC_GENERATORS = tuple(
 
 
 # ---------------------------------------------------------------------------
+# Convergence: two independent generators, one noticing (2026-12-09)
+# ---------------------------------------------------------------------------
+
+_CONVERGENCE_STOP = {
+    "is", "are", "there", "does", "do", "the", "a", "an", "what", "which",
+    "who", "where", "how", "why", "when", "in", "on", "of", "to", "for",
+    "with", "and", "or", "it", "its", "this", "that", "we", "our", "should",
+    "would", "could", "can", "be", "been", "was", "were", "any", "have",
+    "has", "had", "not", "no", "if", "but", "than", "then", "so",
+}
+CONVERGENCE_JACCARD = float(os.getenv("PG_CONVERGENCE_JACCARD", "0.6"))
+
+
+def _content_tokens(text: str) -> set[str]:
+    """Alphanumeric content tokens, lightly stemmed so paraphrases match:
+    'swallowing'/'swallows'/'swallowed' all reduce to a common stem. The
+    crude suffix rules are deliberate — deterministic, transparent, and
+    good enough for a 0.6 Jaccard gate (a real embedder would be overkill
+    here; this runs on every candidate of every pass)."""
+    out: set[str] = set()
+    for w in re.findall(r"[a-zA-Z0-9_]+", (text or "").lower()):
+        if not w or w in _CONVERGENCE_STOP:
+            continue
+        for suf in ("ing", "ed", "es", "s"):
+            if len(w) > 5 and w.endswith(suf):
+                w = w[: -len(suf)]
+                break
+        out.add(w)
+    return out
+
+
+def _jaccard(a: set[str], b: set[str]) -> float:
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
+def find_convergence(
+    question: str,
+    generator: str,
+    open_rows: list[dict[str, Any]],
+) -> tuple[Optional[dict[str, Any]], str]:
+    """Does an OPEN noticing from a DIFFERENT generator already cover this
+    question? Two match modes, strongest first:
+
+    "digest"  — same normalized question text (the store's own key)
+    "lexical" — content-token Jaccard >= CONVERGENCE_JACCARD
+
+    Same-generator rows are deliberately ignored: re-noticing your own
+    open item is the echo chamber, not convergence, and stays suppressed.
+    Returns (row, mode) or (None, "").
+    """
+    if not open_rows:
+        return None, ""
+    q_digest = _digest(question)
+    q_tokens = _content_tokens(question)
+    for row in open_rows:
+        row_gen = str(row.get("generator") or "")
+        if not row_gen or row_gen == generator:
+            continue
+        if row.get("obs_digest") == q_digest:
+            return row, "digest"
+        row_tokens = _content_tokens(str(row.get("observation") or ""))
+        if _jaccard(q_tokens, row_tokens) >= CONVERGENCE_JACCARD:
+            return row, "lexical"
+    return None, ""
+
+
+# ---------------------------------------------------------------------------
 # The bandit: UCB over generators on adjudication yield
 # ---------------------------------------------------------------------------
 
@@ -607,9 +678,14 @@ async def run_problemogenesis(
 
     # the originality gate's list — resolved questions are cooldown-suppressed
     suppressed_digests = await terminal_digests(case_id, PG_SUPPRESS_DAYS)
+    # the convergence pool: OPEN rows, kept fresh as this pass admits new
+    # ones, so later generators in the SAME pass can converge with earlier
+    # ones instead of re-recording the same noticing.
+    open_pool: list[dict[str, Any]] = await open_opportunities(case_id, limit=100)
 
     admitted = 0
     suppressed = 0
+    converged = 0
     by_generator: dict[str, int] = {}
     for gen_id in ordered:
         if admitted >= max_candidates:
@@ -630,6 +706,24 @@ async def run_problemogenesis(
                 suppressed += 1
                 await _bump_suppressed(gen_id)
                 continue
+            # convergence check: an OPEN row from a DIFFERENT generator
+            # already covering this question. Reinforce, never re-record.
+            conv_row, conv_mode = find_convergence(
+                cand.question, gen_id, open_pool)
+            if conv_row is not None:
+                reinforced = await reinforce_opportunity(
+                    case_id, conv_row["opp_id"],
+                    via=conv_mode, generator=gen_id,
+                    question=cand.question,
+                )
+                if reinforced is not None:
+                    converged += 1
+                    # refresh the pool entry so a third generator sees
+                    # the bumped significance, not the stale row
+                    open_pool = [
+                        reinforced if r["opp_id"] == reinforced["opp_id"]
+                        else r for r in open_pool]
+                continue
             row = await record_opportunity(
                 case_id,
                 cand.question,
@@ -645,6 +739,7 @@ async def run_problemogenesis(
             if row is not None:
                 admitted += 1
                 n += 1
+                open_pool.append(row)
         by_generator[gen_id] = n
 
     # G7 records its own noticings internally; surface its numbers so the
@@ -658,6 +753,7 @@ async def run_problemogenesis(
         "ran": ordered,
         "admitted": admitted,
         "suppressed": suppressed,
+        "converged": converged,
         "by_generator": by_generator,
         "originality_window_days": PG_SUPPRESS_DAYS,
     }

@@ -1,0 +1,162 @@
+{
+  "started_at": "2026-12-09T07:20:35.591237+00:00",
+  "case_id": "ci-pg-live-20261209",
+  "repo": "ICE-Investigation-Continuity-Engine",
+  "phases": {
+    "A_need_analysis": {
+      "latency_s": 24.81,
+      "verdict": "supported",
+      "confidence": 0.54,
+      "evidence_rows": 8,
+      "absence_scope": false,
+      "routing": [
+        [
+          "repointel",
+          "forensic",
+          "available"
+        ],
+        [
+          "llm_chain",
+          "reasoning",
+          "available"
+        ]
+      ],
+      "reasoning": {
+        "degraded": false,
+        "agrees_with_deterministic": false,
+        "assessment": "The evidence does not answer the question. All listed files have 'None' symbols, meaning no specific functions, classes, or code locations related to routing dominant question pressure to adjudication were found. The deterministic verdict of 'supported' is not justified by the provided search result",
+        "decisive_next_check": "Search for symbols like 'route_pressure', 'adjudicate', 'dominant_question', or 'pressure_routing' in ice/case_engine/cognitive_runtime.py and ice/engine/attention.py to locate the actual implementation"
+      }
+    },
+    "B_problemogenesis": {
+      "latency_s": 0.03,
+      "admitted": 2,
+      "suppressed": 0,
+      "converged": 0,
+      "by_generator": {
+        "G1_model_discrepancy": 0,
+        "G2_learning_progress": 0,
+        "G3_property_questions": 0,
+        "G4_counterfactuals": 1,
+        "G5_external_opportunities": 0,
+        "G6_open_exploration": 1
+      }
+    },
+    "C_observer": {
+      "latency_s": 36.01,
+      "status": "observed",
+      "perspective": "cognitive architecture reviewer: are memory, attention, curiosity and learning actually cooperating here, or merely coexisting?",
+      "observations": 5,
+      "grounded": 5,
+      "speculative": 0,
+      "human_decisions": 0,
+      "admitted_new": 5
+    },
+    "D_combined_ticks": {
+      "ticks": [
+        {
+          "latency_s": 0.02,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.60",
+          "pressure_composite": 0.4041,
+          "pressure_sources": {
+            "question_aging": 0.01209221833994709,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.05,
+            "risk_backlog": 0.6
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 187.5
+        },
+        {
+          "latency_s": 0.01,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.60",
+          "pressure_composite": 0.4041,
+          "pressure_sources": {
+            "question_aging": 0.01209224340112434,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.05,
+            "risk_backlog": 0.6
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 93.8
+        },
+        {
+          "latency_s": 0.01,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.60",
+          "pressure_composite": 0.4041,
+          "pressure_sources": {
+            "question_aging": 0.012092264108796297,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.05,
+            "risk_backlog": 0.6
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 60
+        },
+        {
+          "latency_s": 0.01,
+          "decision": "adjudicate",
+          "reason": "dominant pressure: risk_backlog=0.60",
+          "pressure_composite": 0.4041,
+          "pressure_sources": {
+            "question_aging": 0.012092281876653439,
+            "contradiction_backlog": 0.0,
+            "neglected_goals": 0.0,
+            "stale_model": 0.0,
+            "feed_backlog": 0.05,
+            "risk_backlog": 0.6
+          },
+          "actor_result": {
+            "challenged": 3,
+            "bankrupt": 0,
+            "lessons_graduated": 0
+          },
+          "llm_cost": null,
+          "interval_seconds": 60
+        }
+      ]
+    }
+  },
+  "llm_spend_total": {
+    "total_calls": 3,
+    "total_tokens_in": 1405,
+    "total_tokens_out": 2769,
+    "by_operation": {
+      "generative_observer": {
+        "calls": 2,
+        "tokens_in": 942,
+        "tokens_out": 2301
+      },
+      "need_reasoning": {
+        "calls": 1,
+        "tokens_in": 463,
+        "tokens_out": 468
+      }
+    }
+  },
+  "finished_at": "2026-12-09T07:21:36.689939+00:00"
+}

@@ -325,6 +325,16 @@ async def build_atlas(case_id: str, repo: Optional[str] = None) -> dict[str, Any
     indexed_commit = next(
         (n.get("indexed_commit") for n in subsystems if n.get("indexed_commit")), None
     )
+    # capability-completeness map (2026-12-09): the derived view that says
+    # whether declared capabilities are implemented/connected/tested/
+    # observed/verified — every row citing its source. Derived, never a
+    # new store; the audit that feeds noticing lives in capability_map.
+    try:
+        from case_engine.capability_map import build_capability_map
+
+        capability = build_capability_map()
+    except Exception:
+        capability = None
     return {
         "atlas_version": _ATLAS_VERSION,
         "case_id": case_id,
@@ -336,6 +346,11 @@ async def build_atlas(case_id: str, repo: Optional[str] = None) -> dict[str, Any
         "modules": modules,
         "links": links,
         "unlinked_goals": unlinked_goals,
+        "capability_completeness": (
+            capability["summary"] if capability else None),
+        "weakest_capabilities": (
+            [e["mechanism"] for e in capability["weakest"][:5]]
+            if capability else []),
         "stats": {
             "subsystem_count": len(subsystems),
             "module_count": len(modules),

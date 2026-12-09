@@ -107,3 +107,34 @@ async def test_watch_loop_requires_opt_in():
     with pytest.raises(SystemExit) as ei:
         await watch("c-none", iterations=1)
     assert ei.value.code == 2  # disarmed without ICE_RUNTIME=1 — honest refusal
+
+
+async def test_tick_surfaces_llm_cost_delta(case_id, db_pool, monkeypatch):
+    """A thought that used the LLM must report what it spent — the
+    operational-intelligence row made mechanical."""
+    import case_engine.llm as llm_mod
+    from case_engine.cognitive_runtime import tick
+
+    state = {"n": 0}
+
+    async def _fake_usage(case_id=None):
+        state["n"] += 1
+        # snapshot 1 (before): 3 calls; snapshot 2 (after): 5 calls
+        n = 3 if state["n"] == 1 else 5
+        return {"total_calls": n, "total_tokens_in": n * 900,
+                "total_tokens_out": n * 120, "by_operation": {},
+                "by_role": {}}
+
+    monkeypatch.setattr(llm_mod, "get_llm_usage", _fake_usage)
+    rep = await tick(case_id, force=True)
+    assert rep["result"].get("llm_cost") == {
+        "calls": 2, "tokens_in": 1800, "tokens_out": 240}
+
+    # and zero-spend ticks do not claim a cost at all
+    async def _fake_zero(case_id=None):
+        return {"total_calls": 7, "total_tokens_in": 100,
+                "total_tokens_out": 50, "by_operation": {}, "by_role": {}}
+
+    monkeypatch.setattr(llm_mod, "get_llm_usage", _fake_zero)
+    rep2 = await tick(case_id, force=True)
+    assert "llm_cost" not in rep2["result"]

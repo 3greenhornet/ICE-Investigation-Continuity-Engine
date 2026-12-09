@@ -257,11 +257,26 @@ async def _act_observe_architecture(case_id: str, repo: Optional[str],
     rep = await observe_case(case_id, repo, raise_questions=False)
     staleness = rep.get("staleness") or {}
     state["atlas_stale"] = bool(staleness.get("stale"))
-    return {
+    out = {
         "observations": len(rep.get("observations") or []),
         "questions": len(rep.get("questions") or []),
         "atlas_stale": state["atlas_stale"],
     }
+    # capability-completeness perception (2026-12-09): observing the
+    # architecture now also asks "which declared capabilities are real?"
+    # and files the gaps as candidates in the ONE noticing store — the
+    # map is a sense, not a report.
+    try:
+        from case_engine.capability_map import run_capability_audit
+
+        audit = await run_capability_audit(case_id)
+        out["capability_gaps"] = audit["gap_candidates"]
+        out["capability_admitted"] = audit["admitted"]
+        state["capability_summary"] = audit["summary"]
+    except Exception as exc:
+        logger.warning("capability audit failed: %s", exc)
+        out["capability_audit"] = f"error: {type(exc).__name__}"
+    return out
 
 
 async def _act_consume_feed(case_id: str, repo: Optional[str],
@@ -312,6 +327,18 @@ ACTORS = {
 }
 
 
+async def _llm_usage_snapshot(case_id: str) -> Optional[dict[str, Any]]:
+    """Best-effort cumulative LLM usage for the case; None when the
+    ledger is unreadable (the tick then simply reports no cost —
+    absence of accounting is not claimed as a zero-cost thought)."""
+    try:
+        from case_engine.llm import get_llm_usage
+
+        return await get_llm_usage(case_id=case_id)
+    except Exception:
+        return None
+
+
 # ---------------------------------------------------------------------------
 # The tick
 # ---------------------------------------------------------------------------
@@ -352,12 +379,29 @@ async def tick(
     kind, reason = route_pressure(pressure)
     actor = ACTORS.get(kind)
     result: dict[str, Any] = {"status": "no_actor"}
+    usage_before = await _llm_usage_snapshot(case_id)
     try:
         if actor is not None:
             result = await actor(case_id, repo, state)
     except Exception as exc:
         result = {"status": "error", "error": f"{type(exc).__name__}: {exc}"[:200]}
         logger.warning("tick actor %s failed: %s", kind, exc)
+    # what did this thought COST? (2026-12-09, the operational-intelligence
+    # row: "is the LLM spending money on repetitive, low-value reasoning?")
+    # The delta between the snapshots around the actor is the tick's own
+    # spend — visible in the report and in the persisted state.
+    usage_after = await _llm_usage_snapshot(case_id)
+    if usage_before is not None and usage_after is not None:
+        delta_calls = (usage_after.get("total_calls", 0)
+                       - usage_before.get("total_calls", 0))
+        if delta_calls > 0:
+            result["llm_cost"] = {
+                "calls": delta_calls,
+                "tokens_in": (usage_after.get("total_tokens_in", 0)
+                              - usage_before.get("total_tokens_in", 0)),
+                "tokens_out": (usage_after.get("total_tokens_out", 0)
+                               - usage_before.get("total_tokens_out", 0)),
+            }
 
     # activity detection: did anything change?
     activity = bool(

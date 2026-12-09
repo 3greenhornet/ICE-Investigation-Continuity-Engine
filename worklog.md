@@ -442,3 +442,53 @@ own runtime. Plan section: COLLABORATIVE_INTELLIGENCE_PLAN.md §CI-PG.
   the live arm is next); generator bandit arms are cold (first yield
   numbers need weeks of adjudication); coding_agent slot unbound by
   design until one is registered.
+
+## 2026-12-09 (later) — CI-PG pass 2: close the declared gaps, evaluate before building
+
+User's instruction: check the existing work first, do not rebuild from
+scratch, evaluate it; then a second chance to catch under-utilized ideas,
+wiring misses, and shortcuts. Evaluation result, then the four builds.
+
+- EVALUATION of e414e42 (the CI-PG commit): full suites re-run after the
+  sandbox recycle repaired (pgdata recovered — permissions + 11 missing
+  PG16 runtime dirs recreated, empty-at-shutdown only, all data dirs
+  intact; venv rebuilt: asyncpg/streamlit/CPU-torch/sentence-transformers
+  + BGE model, rank_bm25/vulture/radon/tree-sitter for RepoIntel).
+  Both repos fully green on the committed tree — zero real defects in
+  the prior session's work; every "failure" was environmental.
+- Gap matrix vs the consolidated review (PDF, read in full — 6,590
+  lines): observer's 9 perspectives, E0 ablation harness, Atlas
+  hierarchy, epistemic-opportunity lifecycle all confirmed BUILT; the
+  real gaps were (a) the reasoning arm never called, (b) the
+  capability-completeness map, (c) no convergence detection, (d) no
+  per-tick cost surface. All four built this pass:
+- (a) need_analysis.py reasoning arm: llm_chain CALLED when healthy,
+  reasons only over grounded evidence/absence-scope, citations filtered
+  to the grounded file set, disagreement discounts confidence visibly
+  and never overwrites the deterministic verdict. 5 new tests.
+- (b) capability_map.py: derived completeness view over 55 mechanism
+  declarations (implemented/connected/tested/runtime_observed/verified/
+  missing, each citing its source); atlas carries the summary;
+  observe_architecture actor runs the audit — gaps file as candidates
+  (origin capability_map, capped 5/run). 7 new tests.
+- (c) problemogenesis convergence: cross-generator match (digest or
+  stemmed Jaccard >= 0.6) REINFORCES (sig +0.15 cap 0.95, convergence
+  evidence entry) instead of re-recording; same-generator re-noticing
+  stays suppressed (echo guard). 3 new tests + reinforce_opportunity
+  in opportunity.py.
+- (d) cognitive_runtime: llm ledger snapshotted around each actor —
+  llm_cost {calls, tokens_in, tokens_out} in tick result + persisted
+  state. 1 new test.
+- RepoIntel re-index of the ICE working tree (fresh forensic evidence:
+  the old index predated the CI-PG commit); hybrid search served live
+  via the FastAPI endpoint; benchmark/live_combined_run.py runs each
+  capability independently then combined. Live results (ice_cognitive,
+  NVIDIA NIM): need_analysis 24.8s — the reasoning arm DISAGREED with
+  the deterministic "supported" verdict (evidence rows were
+  finding-chunks with None symbols) and named the exact symbols to
+  check — visible discount, both minds on the record; observer 5/5
+  grounded noticings (incl. "no explicit curiosity-driven exploration
+  loop"); 4 combined ticks honest-adjudicate; 3 LLM calls total.
+- Suites: 625 unit + 7 skip / 227 integration + 1 skip / 12 stress /
+  50 serendipity — zero failures. RepoIntel untouched this pass (229 +
+  3 skip, verified green). Local commit only, not pushed.

@@ -236,3 +236,120 @@ async def _all_open(case_id):
     from case_engine.opportunity import open_opportunities
 
     return await open_opportunities(case_id, limit=50, order="oldest")
+
+
+# ------------------------------------------------------- convergence (pass 2)
+async def test_find_convergence_modes():
+    from case_engine.opportunity import _digest
+    from case_engine.problemogenesis import find_convergence
+
+    rows = [
+        {"opp_id": 1, "generator": "G1_model_discrepancy",
+         "obs_digest": _digest("Why does the ingestion retry swallow errors?"),
+         "observation": "Why does the ingestion retry swallow errors?"},
+        {"opp_id": 2, "generator": "G6_open_exploration",
+         "obs_digest": _digest("totally different topic about docs"),
+         "observation": "totally different topic about docs"},
+        {"opp_id": 3, "generator": None,  # pre-CI-PG row: no generator
+         "obs_digest": _digest("Why does the ingestion retry swallow errors?"),
+         "observation": "Why does the ingestion retry swallow errors?"},
+    ]
+    # different generator, same digest -> digest convergence
+    row, mode = find_convergence(
+        "Why does the ingestion retry swallow errors?",
+        "G4_counterfactuals", rows)
+    assert row is not None and mode == "digest"
+    # different generator, paraphrase -> lexical convergence
+    row, mode = find_convergence(
+        "ingestion retry swallowing errors — why?",
+        "G4_counterfactuals", rows)
+    assert row is not None and mode == "lexical"
+    # SAME generator -> never convergence (echo guard)
+    row, mode = find_convergence(
+        "Why does the ingestion retry swallow errors?",
+        "G1_model_discrepancy", rows)
+    assert row is None and mode == ""
+    # generator-less rows never converge (unknown provenance is not
+    # independent confirmation)
+    row, mode = find_convergence(
+        "Why does the ingestion retry swallow errors?",
+        "G4_counterfactuals",
+        [rows[2]])
+    assert row is None
+    # unrelated question -> nothing
+    row, mode = find_convergence(
+        "Should the briefing mention unlinked goals?", "G4_counterfactuals",
+        rows)
+    assert row is None and mode == ""
+
+
+async def test_two_generators_converge_in_one_pass(case_id, db_pool, monkeypatch):
+    """G1 notices a stalled goal; G6 independently notices the same mechanism
+    pair. The second must REINFORCE (significance bump + convergence
+    evidence), never re-record — and the report must say converged."""
+    from case_engine import problemogenesis as pg
+    from case_engine.opportunity import open_opportunities
+
+    async def _g_a(ctx):
+        return [pg.Candidate(
+            question="Mechanism 'guide_engine' produces probes nothing "
+                     "consumes — is the consumer missing?",
+            classification="architectural_concern", significance=0.4,
+            generator="GA")]
+
+    async def _g_b(ctx):
+        # paraphrase: same content words, different phrasing
+        return [pg.Candidate(
+            question="guide_engine produces probes nothing consumes — "
+                     "missing consumer?",
+            classification="architectural_concern", significance=0.35,
+            generator="GB")]
+
+    fake = {"GA": _g_a, "GB": _g_b}
+    monkeypatch.setitem(pg.GENERATORS, "GA", _g_a)
+    monkeypatch.setitem(pg.GENERATORS, "GB", _g_b)
+    monkeypatch.setattr(
+        pg, "DETERMINISTIC_GENERATORS", ("GA", "GB"))
+
+    rep = await pg.run_problemogenesis(case_id)
+    assert rep["admitted"] == 1, "the second must not re-record"
+    assert rep["converged"] == 1, "the second must be counted as convergence"
+
+    rows = await open_opportunities(case_id)
+    mine = [r for r in rows if "guide_engine" in r["observation"]]
+    assert len(mine) == 1
+    row = mine[0]
+    assert row["significance"] > 0.4, "convergence must raise significance"
+    conv_ev = [e for e in (row.get("evidence") or [])
+               if isinstance(e, dict) and e.get("kind") == "convergence"]
+    assert conv_ev and conv_ev[0]["generator"] == "GB"
+    assert conv_ev[0]["via"] in ("digest", "lexical")
+
+
+async def test_third_generator_converges_with_bumped_row(case_id, db_pool, monkeypatch):
+    """A third independent source converging pushes significance toward the
+    0.95 cap — monotone reinforcement, no overflow."""
+    from case_engine import problemogenesis as pg
+    from case_engine.opportunity import open_opportunities
+
+    q = "Why is the calibration module never consulted at runtime?"
+
+    async def _g_a(ctx):
+        return [pg.Candidate(question=q, significance=0.85,
+                             generator="GA")]
+
+    async def _g_b(ctx):
+        return [pg.Candidate(question=q, significance=0.5,
+                             generator="GB")]
+
+    monkeypatch.setitem(pg.GENERATORS, "GA", _g_a)
+    monkeypatch.setitem(pg.GENERATORS, "GB", _g_b)
+    monkeypatch.setattr(pg, "DETERMINISTIC_GENERATORS", ("GA", "GB"))
+
+    rep = await pg.run_problemogenesis(case_id)
+    assert rep["admitted"] == 1 and rep["converged"] == 1
+    rows = await open_opportunities(case_id)
+    row = next(r for r in rows if "calibration module" in r["observation"])
+    # REAL column (float4) — compare with tolerance
+    assert row["significance"] == pytest.approx(0.95, abs=1e-6), \
+        "cap at 0.95, never above"

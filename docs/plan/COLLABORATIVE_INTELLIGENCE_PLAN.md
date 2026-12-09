@@ -402,6 +402,66 @@ ABSENCES (absent-within-scope with coverage numbers, the thing the CI-2
 referee could not do), attach the discriminating test and next questions,
 degrade visibly when collaborators are down. This completes CI-3.
 
+**5. The reasoning arm in the bundle (pass 2, 2026-12-09).** The
+declared CI-PG gap — "the reasoning collaborator is routed+health-checked
+but never CALLED" — is closed. When the llm_chain's health is
+`available`, it is now invoked ONCE per bundle, reasoning ONLY over the
+grounded evidence (or the absence scope) — never the question in a
+vacuum. Its output is a separate `reasoning` block: assessment,
+agreement flag, citations FILTERED to the grounded file set, one
+decisive next check. An explicit reasoned disagreement visibly DISCOUNTS
+the deterministic confidence (×0.6, floored 0.1) but never overwrites
+the deterministic verdict — two minds, both on the record. Failures and
+non-routing degrade honestly ("not consulted; no evidence-free
+reasoning is faked"). Live proof (benchmark/results/live_combined_
+20261209T072136Z.json): the reasoning arm DISAGREED with a "supported"
+verdict — the evidence rows were finding-chunks with `None` symbols,
+not symbol definitions — and its decisive check named the exact symbols
+to search. The discount fired. That is the design working.
+
+**6. The capability-completeness map (pass 2, 2026-12-09).** The
+consolidated review's central Atlas ask — "for every capability:
+intended / implemented / connected / tested / verified /
+runtime-observed / missing" — is now `case_engine/capability_map.py`, a
+DERIVED VIEW over the mechanism map (55 declarations), the test tree,
+and the outcome ledger. Every dimension cites its source; unknown is
+stated, never guessed. `build_atlas()` carries the summary (+
+weakest-5) so every Atlas consumer sees it; the `observe_architecture`
+actor runs `run_capability_audit()`, which files gaps as candidates in
+the ONE noticing store (origin `capability_map`, capped 5/run — the
+anti-spam ladder). "Implemented, connected, tested, but ZERO outcome
+rows — a bench engine, not a living capability" is now a noticing ICE
+produces about ITSELF.
+
+**7. Cross-generator convergence (pass 2, 2026-12-09).** Two
+independent generators noticing the same gap is the cheapest
+significance evidence there is. `find_convergence()` checks every
+candidate against OPEN rows from DIFFERENT generators (exact digest, or
+content-token Jaccard ≥ 0.6 with light stemming); a match REINFORCES
+(significance +0.15, cap 0.95, convergence entry appended to evidence)
+instead of re-recording. Same-generator re-noticing never converges —
+that is the echo chamber, and it stays suppressed. Generator-less
+legacy rows never converge either: unknown provenance is not
+independent confirmation.
+
+**8. Per-tick cost accounting (pass 2, 2026-12-09).** The tick now
+snapshots the LLM ledger around its actor: a thought that spent tokens
+reports `llm_cost {calls, tokens_in, tokens_out}` in the tick result
+and the persisted runtime state. The operational-intelligence row ("is
+the LLM spending money on repetitive, low-value reasoning?") is now a
+mechanical query, not an aspiration.
+
+**Pass-2 live numbers (ice_cognitive, NVIDIA NIM + live RepoIntel
+hybrid search over a FRESH index of the working tree):** need_analysis
+24.8s (8 evidence rows, live reasoning disagreement); problemogenesis
+0.03s (2 admitted); observer 36.0s (5 observations, 5 GROUNDED —
+including "no explicit curiosity-driven exploration loop" and "Atlas
+reports 8 subsystems but 0 modules"); 4 combined ticks all routed
+adjudicate on risk_backlog=0.60 (honest: fresh rows are not yet debt);
+total LLM spend 3 calls / 1,405 in / 2,769 out. Full suite after pass
+2: 625 unit + 7 skip / 227 integration + 1 skip / 12 stress / 50
+serendipity — zero failures.
+
 **What CI-PG deliberately is not:** not sentience, not "passion" (see §4
 item 3 — unchanged), not a second attention system (noticings still
 compete in the ONE workspace), not a second queue (self-initiated and
@@ -482,5 +542,5 @@ legacy code (the TickRunner pattern is ported into case_engine; the
 | CI-3 RepoIntel workflow graph | **done 2026-12-09** (CI-PG): consult reads goal-ranked findings FIRST; consume_feed KS with persisted cursor; `investigate_technical_question()` built (need_analysis.py) — routing trace, file:line evidence, grounded absences, discriminating test |
 | CI-4 two-way teaching | designed; f2f is the seed already live; ledger-default recommendation on record (Repo-Intel CHANGELOG) |
 | CI-5 acceptance test | defined; needs CI-2 (now done) + a target repo (user decision) |
-| CI-PG problemogenesis + runtime | **built 2026-12-09**: seven generators, originality gate, question-debt bankruptcy, generator bandit, the persistent cognitive tick (pressure → route → act → adapt), collaborator registry, credentialed E2E pass on the CI-2 index — 609 unit / 227 integration / 12 stress green. Live multi-week yield measurement is CI-6's open number |
+| CI-PG problemogenesis + runtime | **built 2026-12-09 + pass 2 same day**: seven generators, originality gate, question-debt bankruptcy, generator bandit, the persistent cognitive tick (pressure → route → act → adapt), collaborator registry, credentialed E2E pass on the CI-2 index. Pass 2 closed the declared reasoning-arm gap (live disagreement recorded), added the capability-completeness map (derived, cited, feeds noticing), cross-generator convergence (reinforce, never re-record), and per-tick LLM cost accounting — 625 unit / 227 integration / 12 stress / 50 serendipity green, combined live run recorded. Live multi-week yield measurement is CI-6's open number |
 | CI-6 learning loop | defined; measured only after CI-2 runs (first runs now exist; the bandit's yield table is its first instrument) |

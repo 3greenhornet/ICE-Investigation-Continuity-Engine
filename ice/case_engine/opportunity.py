@@ -186,6 +186,41 @@ async def attach_challenge(
     return _row_to_dict(row) if row else None
 
 
+async def reinforce_opportunity(
+    case_id: str, opp_id: int, *,
+    via: str, generator: str, question: str,
+    bump: float = 0.15,
+) -> Optional[dict[str, Any]]:
+    """CI-PG convergence step (2026-12-09): a SECOND, independent
+    generator noticed the same thing. That is signal, not duplication —
+    two independent sources converging on one gap is the cheapest
+    significance evidence there is. The noticing is NOT re-recorded (the
+    ONE-store rule holds); the existing row is reinforced: significance
+    +``bump`` (capped 0.95) and a convergence entry appended to its
+    evidence naming who converged and how it matched. Same-generator
+    re-noticing never reaches here (the caller checks) — that is the
+    echo chamber, and it stays suppressed.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return None
+    entry = {
+        "kind": "convergence", "via": str(via)[:20],
+        "generator": str(generator)[:80],
+        "question": str(question)[:300],
+    }
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "UPDATE epistemic_opportunities SET "
+            "significance = LEAST(significance + $3, 0.95), "
+            "evidence = COALESCE(evidence, '[]'::jsonb) || $4::jsonb "
+            "WHERE case_id=$1 AND opp_id=$2 AND outcome IN ('open','needs_human') "
+            "RETURNING *",
+            case_id, opp_id, float(bump), _json([entry]),
+        )
+    return _row_to_dict(row) if row else None
+
+
 async def terminal_digests(case_id: str, days: int = 30) -> set[str]:
     """Digests of recently-RESOLVED questions — the originality gate's list.
 
