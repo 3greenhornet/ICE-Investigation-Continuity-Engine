@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.errors import register_exception_handlers
 from app.routes import autopilot as autopilot_routes
 from app.routes import (
-    actions, cases, claims, contradictions, decisions, discovery, evidence, gaps,
+    actions, cases, claims, contradictions, controls, decisions, discovery, evidence, gaps,
     goals, guide, health, hypotheses, investigation, knowledge, questions, reasoning,
     repointel, replay, requests, drives, atlas,
 )
@@ -37,6 +37,11 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     await init_db()
     logger.info("ICE database pool initialized")
+    try:
+        from case_engine.runtime_controls import load_saved_controls
+        await load_saved_controls()
+    except Exception as exc:
+        logger.warning("Failed to load saved runtime controls: %s", exc)
     # Load the local embedding model in the background so the first search or
     # ingest does not pay the model load (found by API fuzzing: >60 s first call).
     import threading
@@ -142,3 +147,4 @@ app.include_router(autopilot_routes.router, prefix=PREFIX, tags=["autopilot"])
 # 2026-12-08: Living Project Model (Project Atlas), Project Observer and
 # the goal-biased PageRank briefing map (ECOSYSTEM_VISION §7 + PLAN §6).
 app.include_router(atlas.router, prefix=PREFIX, tags=["atlas"])
+app.include_router(controls.router, prefix=PREFIX, tags=["controls"])
