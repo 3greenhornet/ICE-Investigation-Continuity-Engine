@@ -203,7 +203,25 @@ async def consult_repointel_for_need(
     else:
         needs = await compute_case_needs(case_id, repo=repo)
         if not needs:
-            return {"status": "no_needs", "case_id": case_id}
+            if not repo:
+                return {"status": "no_needs", "case_id": case_id}
+            from case_engine.case import get_case
+            from case_engine.evidence import get_active_evidence
+
+            cobj = await get_case(case_id)
+            evs = await get_active_evidence(case_id)
+            obj_txt = (getattr(cobj, "objective", "") or "").strip()
+            ev_txt = (evs[0].content[:160] if evs else "").strip()
+            q = f"{obj_txt} {ev_txt}".strip()[:300]
+            if not q:
+                return {"status": "no_needs", "case_id": case_id}
+            needs = [{
+                "need_type": "case_objective",
+                "priority": 3,
+                "statement": obj_txt or ev_txt,
+                "repo": repo,
+                "query": q,
+            }]
         need = needs[0]
 
     client = _safe_repo_client(repo=repo)
@@ -303,6 +321,12 @@ async def consult_repointel_for_need(
             "reason": f"RepoIntel unreachable mid-consult: {type(exc).__name__}",
         }
 
+    snip_lines = [
+        f"{h.get('file_path') or h.get('path')} ({h.get('symbol') or h.get('name') or ''}): "
+        f"{str(h.get('snippet') or h.get('summary') or '')[:200]}"
+        for h in hits[:4]
+        if (h.get("file_path") or h.get("path"))
+    ]
     raw_summary = (
         f"[RepoIntel consultation] need={need['need_type']} | target={need['statement'][:200]}\n"
         f"repo_id={rid}\n"
@@ -431,6 +455,15 @@ async def consult_repointel_for_need(
     )
 
     state_changes: dict[str, Any] = {"claim_id": claim.claim_id, "evidence_id": ev.evidence_id}
+    if snip_lines:
+        await create_claim(
+            case_id=case_id,
+            statement=f"[RepoIntel code evidence] {' | '.join(snip_lines[:3])}"[:500],
+            claim_type="OBSERVATION",
+            scope={"source": "repointel_consultation", "repo_id": rid},
+            supporting_evidence_ids=[ev.evidence_id],
+            confidence=0.8,
+        )
     if interp["verdict"] == "closes_gap" and need.get("gap_id"):
         resolved = await resolve_gap(need["gap_id"], ev.evidence_id)
         state_changes["resolved_gap_id"] = resolved.gap_id
