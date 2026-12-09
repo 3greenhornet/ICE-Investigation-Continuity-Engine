@@ -234,7 +234,15 @@ async def consult_repointel_for_need(
         from case_engine.experimental import enabled as _exp_enabled
 
         try:
-            ranked = (client.get_ranked_findings(rid) or {}) if _exp_enabled("consult.ranked_findings") else {}
+            # Ranked against THIS case's goals (merge review 2026-12-09: the
+            # call passed no case_id, so RepoIntel ranked against its default
+            # case). Already off the event loop: _read_repointel runs in a
+            # worker thread, so ICE stays free to answer RepoIntel's
+            # call-back for the goals.
+            ranked = (
+                (client.get_ranked_findings(rid, case_id=case_id) or {})
+                if _exp_enabled("consult.ranked_findings") else {}
+            )
             if isinstance(ranked, dict) and ranked and not ranked.get("unavailable"):
                 findings = [f for f in (ranked.get("findings") or [])[:6]
                             if isinstance(f, dict)]

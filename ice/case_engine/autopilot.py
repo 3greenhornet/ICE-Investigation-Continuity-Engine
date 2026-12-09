@@ -755,7 +755,8 @@ async def _ks_consume_feed(s: Snapshot, mem: dict) -> dict:
         return {"status": "unavailable", "case_id": s.case_id}
     since = int(mem.get("repointel_feed_cursor") or 0)
     try:
-        page = client.get_events_since(since=since, limit=50) or {}
+        # off the event loop: a blocking HTTP call here froze ICE (merge review 2026-12-09)
+        page = await asyncio.to_thread(client.get_events_since, since=since, limit=50) or {}
     except Exception as exc:
         logger.warning("consume_feed failed: %s", exc)
         return {"status": "error", "error": str(exc)[:160]}

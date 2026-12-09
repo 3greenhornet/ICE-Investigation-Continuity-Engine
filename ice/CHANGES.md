@@ -49,6 +49,21 @@ reader selects the 033 columns. Migration 035 added to the hardcoded lists in
 **Plan document:** `docs/plan/COLLABORATIVE_INTELLIGENCE_PLAN.md` copied into the
 workspace `docs/` (the mirror's source), so the next docs sync does not delete it.
 
+**Review with the RepoIntel side** (RepoIntel `d365472`, fast-forward; that side is the
+f2f event feed + goal-ranked findings, already in RepoIntel main as 4fa2610/e18647c, plus a
+CHANGELOG note). Contract checked: every path and parameter ICE sends
+(`/api/v1/events?since&limit&repo_id`, `/api/v1/findings/{repo}/ranked?case_id&limit`,
+`/api/v1/architecture/{repo}`, `/api/v1/search/{repo}`) exists with the same names and
+response fields. Fixed on the ICE side, still behind `ICE_EXPERIMENTAL`:
+- the consult's ranked-findings call passed no `case_id`, so RepoIntel ranked against its
+  default case's goals instead of this case's;
+- the feed reads in `autopilot._ks_consume_feed` and in `cognitive_runtime` (pressure and
+  `_act_consume_feed`) made a blocking HTTP call inside async code, the event-loop
+  freeze class fixed in 3d3ab73; now `asyncio.to_thread`. (The consult's call already
+  ran in a worker thread.)
+Turning the feed on also needs `REPOINTEL_EVENT_LEDGER=1` on RepoIntel (off by default
+there, deliberately; its CHANGELOG records the default-on recommendation).
+
 ---
 
 ## CI-0 — collaborator-intelligence integration repairs + the mechanism map (2026-12-09)

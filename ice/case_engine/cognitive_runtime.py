@@ -181,7 +181,7 @@ async def compute_cognitive_pressure(
 
             client = _safe_repo_client(repo)
             if client is not None:
-                page = client.get_events_since(since=cursor, limit=1) or {}
+                page = await asyncio.to_thread(client.get_events_since, since=cursor, limit=1) or {}
                 if not page.get("unavailable"):
                     latest = int(page.get("latest_seq") or page.get("next_cursor") or cursor)
                     p["feed_backlog"] = _cap((latest - cursor) / 20.0)
@@ -289,7 +289,7 @@ async def _act_consume_feed(case_id: str, repo: Optional[str],
         return {"status": "unavailable", "reason": "no repointel client"}
     since = int(state.get("repointel_feed_cursor") or 0)
     try:
-        page = client.get_events_since(since=since, limit=25) or {}
+        page = await asyncio.to_thread(client.get_events_since, since=since, limit=25) or {}
     except Exception as exc:
         return {"status": "error", "error": str(exc)[:160]}
     if page.get("unavailable"):
