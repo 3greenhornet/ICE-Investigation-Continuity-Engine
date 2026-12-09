@@ -98,6 +98,7 @@ _ICE_MIGRATIONS_IDEMPOTENT = [
     "db/migrations/032_personal_layer.sql",
     "db/migrations/033_knowledge_recall_tracking.sql",
     "db/migrations/034_epistemic_opportunities.sql",
+    "db/migrations/035_problemogenesis.sql",
 ]
 _schema_ready = False
 

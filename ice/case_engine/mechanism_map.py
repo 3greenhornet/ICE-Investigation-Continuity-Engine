@@ -212,6 +212,34 @@ MECHANISMS: list[Mech] = [
          produces=["epistemic_opportunity"], consumes=[],
          module="case_engine/autopilot.py::_ks_consume_feed",
          note="CI-3/CI-4: the versioned feed consumed with a persisted cursor; every missed event is a noticing."),
+    Mech("problemogenesis", "interview",
+         produces=["epistemic_opportunity"],
+         consumes=["goal", "prediction", "finding", "knowledge_card", "architecture"],
+         module="case_engine/problemogenesis.py (CI-PG)",
+         note="Endogenous question generation: seven generators (discrepancy, "
+              "learning progress, properties, counterfactuals, donors, pairs, "
+              "perspective), originality gate, generator bandit on adjudication yield."),
+    Mech("adjudicate", "learning",
+         produces=["lesson"], consumes=["epistemic_opportunity"],
+         module="case_engine/problemogenesis.py::adjudicate_open (CI-PG)",
+         note="Pays the question debt: challenge with competing explanations, "
+              "bankrupt the ancient untested, graduate lessons to knowledge cards."),
+    Mech("cognitive_runtime", "attention",
+         produces=[], consumes=["epistemic_opportunity", "goal", "contradiction", "drive_pressure"],
+         module="case_engine/cognitive_runtime.py (CI-PG)",
+         note="The persistent tick: pressure from the project's own condition "
+              "routes the kind of cognition; adaptive cadence; owns only "
+              "pg_runtime_state."),
+    Mech("need_analysis", "project_model",
+         produces=["route"], consumes=["finding", "architecture"],
+         module="case_engine/need_analysis.py (CI-3 completed)",
+         note="investigate_technical_question: the evidence bundle with routing "
+              "trace, file:line evidence, grounded absences, discriminating test."),
+    Mech("collaborators", "delivery",
+         produces=["route"], consumes=[],
+         module="case_engine/collaborators.py (CI-PG)",
+         note="The registry of minds (reasoning/forensic/research/implementation) "
+              "and route_need — the collaborator choice as a reasoned, auditable decision."),
     Mech("consolidate", "learning",
          produces=[], consumes=["knowledge_card"],
          module="case_engine/autopilot.py::_ks_consolidate",

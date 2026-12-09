@@ -317,6 +317,98 @@ silently (the commonsense probe bug). Both are now regression scenarios.
   plateaus at single-loop fixes, the architecture says so, and that is
   a result, not a failure to hide.
 
+### CI-PG — the endogenous runtime + problemogenesis (the collaborator-spirit layer)
+
+Added 2026-12-09 after the user's challenge: *"the main problem itself is
+bringing up or creating unresolved things, not continuing ones written
+manually."* CI-2's observer was the first instance (it generated 13
+noticings no template contained); CI-PG makes question-generation a
+standing, systematic capability and gives it a persistent runtime so
+cognition no longer waits for a user message or an autopilot invocation.
+
+**The law: initiative must come from state, not from scripts.** No
+hardcoded "at 9am think about X". Pressure computed from the project's
+own condition decides when to think; the dominant pressure source
+decides what kind of thinking; the noticing store records what was
+generated; adjudication decides what it meant; yield decides which
+generators survive.
+
+**1. Problemogenesis (`case_engine/problemogenesis.py`).** Seven
+generators, one per source class, every output a CANDIDATE (never a
+fact):
+
+| # | Generator | Source of the question | Offline path |
+|---|---|---|---|
+| G1 | model discrepancy | intention docs vs mechanism map: orphan mechanisms, documented-but-unbuilt plan items, goals without modules | `mechanism_map.audit_live()` + Atlas |
+| G2 | learning progress | our own worst-calibrated predictions (Brier) — where our model of the project is most wrong | `predictions.prediction_calibration_report()` |
+| G3 | property questions | RepoIntel findings: missing tests, unreachable paths, invariant-shaped smells | findings/gaps via client (degrades silently) |
+| G4 | counterfactuals | scenario templates filled from live state (provider down, collaborator wrong, attention overload, stale model) | templates + state facts |
+| G5 | external opportunities | donor mechanisms in the lab never used vs knowledge cards — "are we prematurely collapsing X?" | mechanism_lab + knowledge |
+| G6 | open exploration | mechanism pairs with no recorded interaction — what would M1×M2 make possible? | mechanism_map graph |
+| G7 | open perspective | the CI-2 generative observer (LLM arm, unchanged, budget-gated) | existing `observe_generatively` |
+
+**The Generate→Ground→Challenge→Test→Decide→Learn discipline is the
+lifecycle, enforced** (migration 035): `generated` (open row + grounding
+links) → `challenged` (competing explanations attached — deterministic
+templates offline, LLM arm live; no single-explanation collapse) →
+`decided` (confirmed / falsified / needs_human / dismissed) → `learned`
+(lesson graduates to a knowledge card; generator stats updated).
+
+**Three guardrails against hallucinated problems** (the Heuresis/AI-
+Scientist failure modes, by design):
+- *Originality gate*: a resolved question's digest suppresses
+  regeneration for PG_SUPPRESS_DAYS (default 30) — ICE cannot parrot
+  its own settled questions at you every tick.
+- *Question-debt bankruptcy*: an open speculative item older than
+  PG_BANKRUPT_DAYS (default 14) with its discriminating test never run
+  is auto-dismissed WITH a recorded lesson — question volume is debt,
+  not progress.
+- *Generator bandit*: sampling across generators by UCB on adjudication
+  yield (confirmed 1.0, needs_human 0.7, falsified 0.4, dismissed 0.0) —
+  generators that produce worthwhile questions earn runtime; generators
+  that produce noise starve. Volume is never rewarded.
+
+**2. The persistent runtime (`case_engine/cognitive_runtime.py`).**
+A tick process that owns nothing but decides when to think:
+
+- *Pressure model* from the project's own condition — question aging,
+  contradiction backlog, neglected goals, stale model assumptions, feed
+  backlog, risk backlog, plus the six drives as context. Named after
+  the conversation that specified them.
+- *Routing-as-reasoning*: the dominant pressure selects the kind of
+  cognition (adjudication pass / contradiction check / goal maturity /
+  architecture observe / feed consume / problemogenesis pass) — a scored
+  decision with a recorded trace, never a fixed schedule.
+- *Adaptive cadence*: backoff when nothing changed (silence is signal,
+  interval ×1.5 up to 6h), snap forward on activity (÷2, floor 60s).
+- *Honest budgets*: LLM calls only through the existing ledger gate;
+  `ICE_RUNTIME=1` to arm the watch loop; `--once` for a single tick;
+  every tick writes its decision (including "did nothing — stable") to
+  `pg_runtime_state`.
+
+**3. The collaborator interface (`case_engine/collaborators.py`).**
+The registry of minds ICE may call — reasoning (the LLM chain), forensic
+(RepoIntel), research (the research library), implementation (a coding-
+agent slot, honestly UNBOUND until one is registered). Routing scores
+applicability per question with recorded reasons; health-gated; extensible
+by registration, not by code changes. This is the "who should think about
+this" decision the user's analysis called for — as reasoning, not a
+hardcoded task→tool table.
+
+**4. The need→evidence bundle (`case_engine/need_analysis.py`).**
+`investigate_technical_question()` — Watson's core: route the question,
+collect file:line evidence from the forensic collaborator, ground
+ABSENCES (absent-within-scope with coverage numbers, the thing the CI-2
+referee could not do), attach the discriminating test and next questions,
+degrade visibly when collaborators are down. This completes CI-3.
+
+**What CI-PG deliberately is not:** not sentience, not "passion" (see §4
+item 3 — unchanged), not a second attention system (noticings still
+compete in the ONE workspace), not a second queue (self-initiated and
+user-initiated work share the ONE request queue), not unwired Hari
+legacy code (the TickRunner pattern is ported into case_engine; the
+`engine/volition_engine.py` ruling of GAP §F stands).
+
 ---
 
 ## 4. What cannot be done yet, and why (no hedging)
@@ -387,7 +479,8 @@ silently (the commonsense probe bug). Both are now regression scenarios.
 | CI-0 integration + map | **done 2026-12-09** — tests green, findings recorded |
 | CI-1 foundations | **done 2026-12-09** (CI-1A 8c32299: opportunities record, real `consumed`, atlas dead-rule fix; CI-1B/1C 12ded46: interests read-paths, five orphans wired — ZERO orphans first time in project history) |
 | CI-2 generative observer | **done + first credentialed live pass 2026-12-09** (c4a8e8a): 3 passes, 3 different perspectives, 13 noticings, p50 27.2s/pass; referee grounded=0 honestly SPECULATIVE — grounding absences is CI-3's analyze_need job |
-| CI-3 RepoIntel workflow graph | **partial 2026-12-09** (0c263c4): consult reads goal-ranked findings FIRST; consume_feed KS with persisted cursor. The analyze_need evidence bundle (Watson's `investigate_technical_question`) is designed, NOT built — the next build item |
+| CI-3 RepoIntel workflow graph | **done 2026-12-09** (CI-PG): consult reads goal-ranked findings FIRST; consume_feed KS with persisted cursor; `investigate_technical_question()` built (need_analysis.py) — routing trace, file:line evidence, grounded absences, discriminating test |
 | CI-4 two-way teaching | designed; f2f is the seed already live; ledger-default recommendation on record (Repo-Intel CHANGELOG) |
 | CI-5 acceptance test | defined; needs CI-2 (now done) + a target repo (user decision) |
-| CI-6 learning loop | defined; measured only after CI-2 runs (first runs now exist) |
+| CI-PG problemogenesis + runtime | **built 2026-12-09**: seven generators, originality gate, question-debt bankruptcy, generator bandit, the persistent cognitive tick (pressure → route → act → adapt), collaborator registry, credentialed E2E pass on the CI-2 index — 609 unit / 227 integration / 12 stress green. Live multi-week yield measurement is CI-6's open number |
+| CI-6 learning loop | defined; measured only after CI-2 runs (first runs now exist; the bandit's yield table is its first instrument) |

@@ -700,6 +700,41 @@ async def _ks_generative_observer(s: Snapshot, mem: dict) -> dict:
 
 
 
+async def _ks_problemogenesis(s: Snapshot, mem: dict) -> dict:
+    """CI-PG: generate NEW questions from the project's own condition —
+    the thing no template contains. Deterministic generators only (the
+    LLM arm is the generative_observer KS, separately budget-gated);
+    every candidate passes the originality gate and lands in the ONE
+    noticing store with its generator named, so the bandit can learn
+    which sources produce worthwhile questions."""
+    from case_engine.problemogenesis import run_problemogenesis
+
+    rep = await run_problemogenesis(s.case_id, s.repo, llm=False)
+    mem["problemogenesis_at_seq"] = s.event_seq
+    return {
+        "ran": len(rep.get("ran") or []),
+        "admitted": rep.get("admitted", 0),
+        "suppressed": rep.get("suppressed", 0),
+        "by_generator": rep.get("by_generator", {}),
+    }
+
+
+async def _ks_adjudicate(s: Snapshot, mem: dict) -> dict:
+    """CI-PG: pay the question debt — challenge open noticings with
+    competing explanations (no single-explanation collapse) and bankrupt
+    the ancient untested ones with a recorded lesson. Falsified is
+    progress; volume never is."""
+    from case_engine.problemogenesis import adjudicate_open
+
+    rep = await adjudicate_open(s.case_id)
+    mem["adjudicate_at_seq"] = s.event_seq
+    return {
+        "challenged": rep.get("challenged", 0),
+        "bankrupt": rep.get("bankrupt", 0),
+        "lessons_graduated": rep.get("lessons_graduated", 0),
+    }
+
+
 async def _ks_consume_feed(s: Snapshot, mem: dict) -> dict:
     """CI-3/CI-4: consume RepoIntel's versioned event feed with a PERSISTED
     cursor (mem["repointel_feed_cursor"]); every missed event is a noticing
@@ -926,6 +961,15 @@ KNOWLEDGE_SOURCES: list[KS] = [
            and s.repo
            and m.get("generative_at_seq", -1) + 12 <= s.event_seq) else None,
        _ks_generative_observer),
+    KS("problemogenesis", 2, False,
+       lambda s, m: "generate new questions from the project's own condition "
+       "(discrepancies, worst calibration, counterfactuals, unused donors)"
+       if m.get("problemogenesis_at_seq", -1) + 30 <= s.event_seq else None,
+       _ks_problemogenesis),
+    KS("adjudicate", 1, False,
+       lambda s, m: "pay the question debt: challenge and adjudicate open noticings"
+       if m.get("adjudicate_at_seq", -1) + 18 <= s.event_seq else None,
+       _ks_adjudicate),
 ]
 # Stalled-goal discovery already runs on its own inside sync_maturity_from_code (goals.py,
 # auto_discovery_decision), so check_goal_maturity reaches it without a separate KS.

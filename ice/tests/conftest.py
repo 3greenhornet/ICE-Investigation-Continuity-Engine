@@ -96,11 +96,18 @@ def _install_optional_dependency_stubs() -> None:
 
     # --- google.genai (engine/memory.py: from google import genai;
     #     from google.genai import types) -----------------------------------
+    # Careful (fixed 2026-12-09): when google.genai is absent but the REAL
+    # google namespace package is present (protobuf ships one, and
+    # sentence-transformers/streamlit pull protobuf in), replacing
+    # sys.modules["google"] with a bare stub CLOBBERS google.protobuf for
+    # every later import. Only install the full stub when no real google
+    # package exists; otherwise attach a genai stub to the real package.
     if "google.genai" not in sys.modules:
         try:  # pragma: no cover - real install path
             import google.genai  # noqa: F401
         except ImportError:
-            google_stub = types.ModuleType("google")
+            import importlib.util as _ilu
+
             genai_stub = types.ModuleType("google.genai")
             types_stub = types.ModuleType("google.genai.types")
 
@@ -113,10 +120,18 @@ def _install_optional_dependency_stubs() -> None:
 
             genai_stub.Client = _StubClient
             genai_stub.types = types_stub
-            google_stub.genai = genai_stub
-            sys.modules["google"] = google_stub
             sys.modules["google.genai"] = genai_stub
             sys.modules["google.genai.types"] = types_stub
+            if _ilu.find_spec("google") is None:
+                # no real google package anywhere — the full stub is safe
+                google_stub = types.ModuleType("google")
+                google_stub.genai = genai_stub
+                sys.modules["google"] = google_stub
+            else:
+                # real google package (protobuf et al.) — attach, don't clobber
+                import google as _real_google
+
+                _real_google.genai = genai_stub  # type: ignore[attr-defined]
 
 
 _install_optional_dependency_stubs()

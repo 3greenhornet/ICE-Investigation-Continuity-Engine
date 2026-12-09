@@ -376,3 +376,69 @@ word there, not "beating"; the credentialed rerun is what can change it.
 - Key stored OUTSIDE both repos (never in zips): .secrets/ at workspace
   root; runs source it explicitly.
 - Zips rebuilt with normalized modes.
+
+## 2026-12-09 (CI-PG) — problemogenesis, the persistent runtime, and the collaborator registry
+
+The user's challenge: "the main problem itself is bringing up or creating
+unresolved things, not continuing ones written manually" + "are you an
+acknowledging machine or a collaborator?" CI-2's observer was the first
+instance; CI-PG makes question-generation a standing capability with its
+own runtime. Plan section: COLLABORATIVE_INTELLIGENCE_PLAN.md §CI-PG.
+
+- Migration 035: opportunity lifecycle columns (generator, pressure,
+  competing, challenged_at) + pg_generator_stats (the bandit's arms) +
+  pg_runtime_state (the runtime's ONLY owned store).
+- `case_engine/problemogenesis.py`: SEVEN generators — G1 model
+  discrepancy (mechanism-map orphans + stalled goals), G2 learning
+  progress (worst-calibrated predictions, digit-stripped topics), G3
+  property questions (RepoIntel findings), G4 counterfactuals
+  (state-filled, tick-rotated), G5 external opportunities (unused donor
+  mechanisms vs knowledge cards), G6 open exploration (unrelated
+  mechanism pairs), G7 the CI-2 observer as a scheduled arm. Guardrails:
+  originality gate (resolved digests suppress regeneration 30d),
+  question-debt bankruptcy (14d untested → dismissed WITH lesson),
+  UCB bandit on adjudication yield (confirmed 1.0 / needs_human 0.7 /
+  falsified 0.4 / dismissed 0.0 — volume never rewarded).
+- `case_engine/cognitive_runtime.py`: the persistent tick. Pressure from
+  the project's own condition (question aging, contradiction backlog,
+  neglected goals, stale model, feed backlog, risk backlog) → routing
+  picks the KIND of cognition with a recorded reason → actor runs in
+  budget → cadence adapts (×1.5 backoff to 6h / ÷2 forward to 60s;
+  silence is signal). `--once` / `--pressure` / `--watch`
+  (ICE_RUNTIME=1-armed). Holds are recorded decisions too.
+- `case_engine/collaborators.py`: the registry of minds — repointel
+  (forensic), llm_chain (reasoning), research_library, coding_agent
+  (honestly UNBOUND). route_need scores applicability with RECORDED
+  reasons; extensibility by registration, not code changes.
+- `case_engine/need_analysis.py`: investigate_technical_question —
+  Watson's evidence bundle: routing trace, file:line evidence, grounded
+  ABSENCES (absent-within-scope with coverage — the CI-2 referee's
+  missing capability), discriminating test, visible degradation. CI-3
+  completed.
+- opportunity.py: lifecycle extended (attach_challenge, terminal_digests,
+  oldest-first adjudication order, resolve feeds the bandit at the single
+  choke point). autopilot: +2 KS (problemogenesis, adjudicate).
+  mechanism_map: 6 new declarations, ZERO orphans preserved.
+- Environment (recycled again): pgdata recovered (permissions + transient
+  dirs), venv rebuilt --no-deps + streamlit/CPU-torch/sentence-transformers
+  restored (3.2G of dead CUDA libs removed), conftest google-stub fixed
+  (it clobbered the real google namespace package when protobuf present —
+  latent bug, now attaches instead of replacing).
+- Found + fixed during this pass: `is_available` is a property — two new
+  call sites used method style (caught by inspection, tests' fakes had
+  masked it; fakes now property-style).
+- Tests: 609 unit + 7 skip / 227 integration + 1 skip / 12 stress / 50
+  serendipity — zero failures. 25 new CI-PG tests.
+- Credentialed E2E (ice_cognitive, the CI-2 index, NVIDIA key): all 7
+  generators ran; G4 admitted 2 counterfactuals, G6 admitted 1 pair; the
+  G7 observer (live, credentialed) critiqued the G6 candidate itself
+  ("diagnose × observe_architecture implies a meta-cognitive capability")
+  and caught the empty-Atlas-vs-open-noticings discrepancy; the tick
+  routed to observe_architecture on stale_model=0.50 (correct: unknown
+  atlas), ran it, recorded atlas_stale=False. The system questioning its
+  own generated questions is the behavior the user asked for.
+- Honest gaps: the reasoning collaborator is routed+health-checked but
+  not yet CALLED inside the bundle (offline bundle stays deterministic;
+  the live arm is next); generator bandit arms are cold (first yield
+  numbers need weeks of adjudication); coding_agent slot unbound by
+  design until one is registered.

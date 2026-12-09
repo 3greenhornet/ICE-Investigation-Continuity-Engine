@@ -66,7 +66,9 @@ case_engine/case.py
 case_engine/causal.py
 case_engine/claim.py
 case_engine/code_understanding.py
+case_engine/cognitive_runtime.py
 case_engine/collaboration.py
+case_engine/collaborators.py
 case_engine/common_sense.py
 case_engine/consistency.py
 case_engine/consolidation_laws.py
@@ -83,6 +85,7 @@ case_engine/evidence_graph.py
 case_engine/exceptions.py
 case_engine/falsification.py
 case_engine/fingerprint.py
+case_engine/generative_observer.py
 case_engine/goals.py
 case_engine/homeostasis.py
 case_engine/hypothesis.py
@@ -99,14 +102,17 @@ case_engine/mechanism_lab.py
 case_engine/mechanism_map.py
 case_engine/metrics.py
 case_engine/model_registry.py
+case_engine/need_analysis.py
 case_engine/next_best_action.py
 case_engine/nli.py
+case_engine/opportunity.py
 case_engine/orchestrator.py
 case_engine/outcome_ledger.py
 case_engine/pedagogy.py
 case_engine/personal.py
 case_engine/plan.py
 case_engine/predictions.py
+case_engine/problemogenesis.py
 case_engine/project_observer.py
 case_engine/prompts.py
 case_engine/proposed_edges.py
@@ -204,6 +210,7 @@ scripts/apply_ice_migrations.py
 scripts/autopilot_run.py
 scripts/backfill_outcome_ledger.py
 scripts/calibrate_attention.py
+scripts/ci2_live_observer.py
 scripts/diversity_check.py
 scripts/dogfood_live.py
 scripts/dogfood_pr3.py

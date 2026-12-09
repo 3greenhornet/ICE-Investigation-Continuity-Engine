@@ -62,12 +62,16 @@ async def record_opportunity(
     assumptions: Optional[list[str]] = None,
     discriminating_test: Optional[str] = None,
     observed_seq: Optional[int] = None,
+    generator: Optional[str] = None,
+    pressure: Optional[float] = None,
 ) -> Optional[dict[str, Any]]:
     """Record one noticing. Returns None when an OPEN row already covers it.
 
     Dedup is by (case, normalized-text) over rows still open or awaiting a
     human — re-noticing what is already on the table is a no-op, never a
-    second row.
+    second row. ``generator``/``pressure`` (CI-PG) name the problemogenesis
+    source and the pressure snapshot at generation time — context for the
+    bandit, never a ranking input (significance stays the only weight).
     """
     if not observation or not observation.strip():
         return None
@@ -86,12 +90,14 @@ async def record_opportunity(
         row = await conn.fetchrow(
             "INSERT INTO epistemic_opportunities "
             "(case_id, origin, observation, obs_digest, classification, "
-            " significance, evidence, assumptions, discriminating_test, observed_seq) "
-            "VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10) RETURNING *",
+            " significance, evidence, assumptions, discriminating_test, observed_seq, "
+            " generator, pressure) "
+            "VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9,$10,$11,$12) RETURNING *",
             case_id, origin, observation[:2000], digest,
             classification, float(significance),
             _json(evidence), _json(assumptions),
             discriminating_test, observed_seq,
+            generator, float(pressure) if pressure is not None else None,
         )
     return _row_to_dict(row)
 
@@ -109,6 +115,9 @@ async def resolve_opportunity(
 
     Allowed outcomes: confirmed / falsified / needs_human / dismissed.
     (Falsified is progress — CI-6's reward rule — and is recorded as such.)
+    CI-PG: when the row names a generator, the terminal outcome feeds
+    pg_generator_stats here — the single choke point, so every resolver
+    (referee, adjudicator, human) teaches the bandit without knowing it.
     """
     if outcome not in ("confirmed", "falsified", "needs_human", "dismissed"):
         raise ValueError(f"outcome must be terminal or needs_human, got {outcome!r}")
@@ -120,24 +129,101 @@ async def resolve_opportunity(
             "UPDATE epistemic_opportunities SET outcome=$3, outcome_at=now(), "
             "outcome_note=$4, lesson_ref=COALESCE($5, lesson_ref), "
             "discriminating_test=COALESCE($6, discriminating_test) "
-            "WHERE case_id=$1 AND opp_id=$2 RETURNING opp_id",
+            "WHERE case_id=$1 AND opp_id=$2 RETURNING opp_id, generator",
             case_id, opp_id, outcome,
-            (note or None)[:500] if note else None,
+            (note or "")[:500] if note else None,
             lesson_ref, discriminating_test,
         )
-    return row is not None
+    if row is None:
+        return False
+    if row["generator"]:
+        await _bump_generator_stat(row["generator"], outcome)
+    return True
 
 
-async def open_opportunities(case_id: str, limit: int = 50) -> list[dict[str, Any]]:
-    """Open/needs_human noticings, most significant first."""
+async def _bump_generator_stat(generator: str, outcome: str) -> None:
+    """One terminal outcome into the bandit's arm (best-effort, 035)."""
+    pool = await get_pool()
+    if pool is None:
+        return
+    col = {"confirmed": "confirmed", "falsified": "falsified",
+           "dismissed": "dismissed", "needs_human": "needs_human"}.get(outcome)
+    if col is None:
+        return
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                f"INSERT INTO pg_generator_stats (generator, {col}) VALUES ($1, 1) "
+                "ON CONFLICT (generator) DO UPDATE "
+                f"SET {col} = pg_generator_stats.{col} + 1, updated_at = now()",
+                generator,
+            )
+    except Exception:
+        pass  # warm DB without 035 — the bandit starves, the flow continues
+
+
+async def attach_challenge(
+    case_id: str, opp_id: int, competing: list[str]
+) -> Optional[dict[str, Any]]:
+    """CI-PG challenge step: attach competing explanations to an OPEN row.
+
+    No single-explanation collapse — the adjudicator must beat these
+    alternatives, not just the null. Idempotent per row (a second call
+    overwrites the challenge with a fresher one; challenged_at moves).
+    """
+    if not competing:
+        return None
+    pool = await get_pool()
+    if pool is None:
+        return None
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "UPDATE epistemic_opportunities SET competing=$3::jsonb, "
+            "challenged_at=now() WHERE case_id=$1 AND opp_id=$2 "
+            "AND outcome='open' RETURNING *",
+            case_id, opp_id, _json([str(c)[:400] for c in competing[:5]]),
+        )
+    return _row_to_dict(row) if row else None
+
+
+async def terminal_digests(case_id: str, days: int = 30) -> set[str]:
+    """Digests of recently-RESOLVED questions — the originality gate's list.
+
+    A question confirmed/falsified/dismissed within ``days`` may not be
+    regenerated (the answer or the rejection is still fresh). Older
+    resolutions lapse: with genuinely new evidence the question may be
+    asked again — suppression is a cooldown, not a ban.
+    """
+    pool = await get_pool()
+    if pool is None:
+        return set()
+    try:
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT obs_digest FROM epistemic_opportunities "
+                "WHERE case_id=$1 AND outcome IN ('confirmed','falsified','dismissed') "
+                "AND outcome_at > now() - ($2 || ' days')::interval",
+                case_id, str(int(days)),
+            )
+    except Exception:
+        return set()
+    return {r["obs_digest"] for r in rows}
+
+
+async def open_opportunities(
+    case_id: str, limit: int = 50, *, order: str = "significance"
+) -> list[dict[str, Any]]:
+    """Open/needs_human noticings. order='significance' (attention) or
+    'oldest' (the adjudicator — question debt is paid oldest-first)."""
     pool = await get_pool()
     if pool is None:
         return []
+    ordering = "created_at ASC" if order == "oldest" else "significance DESC, created_at ASC"
     async with pool.acquire() as conn:
         rows = await conn.fetch(
             "SELECT * FROM epistemic_opportunities "
-            "WHERE case_id=$1 AND outcome IN ('open','needs_human') "
-            "ORDER BY significance DESC, created_at ASC LIMIT $2",
+            f"WHERE case_id=$1 AND outcome IN ('open','needs_human') "
+            f"ORDER BY {ordering} LIMIT $2",
             case_id, limit,
         )
     return [_row_to_dict(r) for r in rows]
@@ -185,13 +271,15 @@ def _row_to_dict(row: Any) -> dict[str, Any]:
     from typing import Mapping
 
     d: dict[str, Any] = dict(row) if isinstance(row, Mapping) else dict(row)
-    for key in ("evidence", "assumptions"):
+    for key in ("evidence", "assumptions", "competing"):
         raw = d.get(key)
         if isinstance(raw, str):
             try:
                 d[key] = json.loads(raw)
             except Exception:
                 d[key] = None
-    if isinstance(d.get("created_at"), object) and hasattr(d["created_at"], "isoformat"):
-        d["created_at"] = d["created_at"].isoformat()
+    for key in ("created_at", "challenged_at", "outcome_at"):
+        val = d.get(key)
+        if isinstance(val, object) and hasattr(val, "isoformat"):
+            d[key] = val.isoformat()
     return d
