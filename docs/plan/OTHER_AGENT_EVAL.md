@@ -333,3 +333,25 @@ which was restored into `docs/PLAN.md`.
 **Found on the way (older bug):** test runs wrote into the real `data/outcome_ledger.jsonl`, so
 222 backfilled rows belong to test cases (`case_id` NULL, original id in `metadata.orphan_case_id`).
 Tests now use a temporary ledger. Removing those 222 rows is left to the user's yes.
+
+## 10. Deletion audit across every merged batch (2026-12-09)
+
+Earlier checks proved everything the other agents ADDED is in our code. This one checks the
+reverse: lines their commits REMOVED that exist nowhere in the code afterwards (moved lines do
+not count). Batches: proactive-inquiry merge (4f81c4c, 146 lines truly gone), centralisation
+merge (20c17e0, 19), other agents' Dec 8 commits on main (6dc9903..9c63b46, 45), CI pass
+(9c63b46..27eaed6, 41), RepoIntel f2f (16718c0..d365472, 2). Every code removal was read.
+
+**Result: no degraded replacements found.** Each removal was one of: a better version of the
+same logic (moved off the event loop, semantic instead of word overlap, hash-chained events,
+calibrated instead of placeholder weight, two judge calls merged into one with the same rubric);
+a call that never worked replaced by one that does (goal critique called a non-existent
+`find_findings`; commonsense verify passed `top_k=`); "honest shortcut" notes removed because the
+shortcut was closed; a generated `egg-info` file. `.gitignore` now tracks only
+`ice/data/models.json` (a public model list; no private data). Judgement calls to measure, not
+regressions: induction ranks LLM hypotheses above templates regardless of score (5897296);
+RepoIntel's event feed is opt-in; ICE writes from RepoIntel wait up to 20 s.
+
+Limits: this is a text-level audit plus reading; it shows nothing was dropped or swapped for a
+weaker version, not that the new versions behave better. That is what the step-by-step checks in
+PLAN §4 ("Agreed 2026-12-09") are for. Unit suite 594 passed; integration not rerun since the CI merge.

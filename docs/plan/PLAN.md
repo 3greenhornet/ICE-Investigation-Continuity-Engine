@@ -395,6 +395,28 @@ it), not only develop them and wait until they are "done".
    Rest of Phase 0 still open.
 3. Then Phase 1 baselines (Dhriti friction log, E0, E1).
 
+**Agreed 2026-12-09 (user): stop adding features; check what exists, one by one.** Reason: ICE's
+core grew 29.6k → 40.1k lines in two days (Dec 7–9, 57 commits by several agents) while the only
+head-to-head measurement (E0, 5 cases, Dec 8, RepoIntel mocked) shows full ICE adds **+0.00** over
+the model alone. Every merge this week also found shipped bugs (see `docs/OTHER_AGENT_EVAL.md` §9–10).
+Order (each step: run, record a result file, decide keep / fix / cut before the next):
+1. **Restart on current code** (`Stop-IntelIce.bat`, `Start-IntelIce.bat`); full unit + integration
+   suites on `ice_test` (integration not run since the CI merge); `scripts/integration_smoke.py`.
+2. **Baseline with everything new OFF** (`ICE_EXPERIMENTAL` empty, `REPOINTEL_EVENT_LEDGER=0`):
+   E0 head-to-head **with live RepoIntel** (not the mock), contradiction recall (last 2/5),
+   one autopilot run inside the live API (never done, §3 issue 13).
+3. **Switch on one feature at a time** (`ICE_EXPERIMENTAL=<name>`, list in
+   `ICE-improved/ice/case_engine/experimental.py`), rerun the same measurement, keep only what
+   moves it. Suggested order: `autopilot.consolidate` → `drives.interest_boost` →
+   `self_exam.socratic_guide` → `consult.ranked_findings` + `autopilot.consume_feed` (needs
+   `REPOINTEL_EVENT_LEDGER=1`) → `autopilot.verify_integrity` → `autopilot.adjudicate` →
+   `autopilot.proactive_inquiry` → `autopilot.problemogenesis` → generative observer
+   (`ICE_GENERATIVE_OBSERVER=1`) → runtime (`ICE_RUNTIME=1`) last.
+4. **Measure one judgement call:** induction now ranks every LLM hypothesis above every template
+   one regardless of score (5897296); check it on the E0 cases both ways.
+5. **The friend test (CI-5) on Dhriti** — the acceptance test for the whole programme.
+Only then build anything new.
+
 **Proposed v2 (2026-12-03), waiting for the user's yes: "Prove and perfect what exists, on a real
 target."** Replaces the two earlier proposals: Dhriti-only (kept below as the Phase 1/3 detail) and
 the ICE-only "7 links" from chat, which left out RepoIntel, §5.0, E0 and intentions 2/3/4/8. The rule:
