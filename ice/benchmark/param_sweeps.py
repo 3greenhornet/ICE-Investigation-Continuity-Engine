@@ -104,6 +104,8 @@ async def _seed_scenario(dsn_db: str, seed: int) -> str:
                        valid_until=_dt.fromisoformat("2026-12-08T14:02:00+00:00"))
     await create_claim(cid, "the service was healthy during peak", "OBSERVATION")
     await create_claim(cid, "the service was failing during peak", "OBSERVATION")
+    await create_claim(cid, "the database read replica had zero lag", "OBSERVATION")
+    await create_claim(cid, "the database read replica lagged by 12 seconds", "OBSERVATION")
     await create_hypothesis(cid, "pool saturation caused the latency spike", 0.55)
     return cid
 
@@ -352,8 +354,17 @@ async def run_sweeps(seed: int = 7, apply: bool = False) -> dict[str, Any]:
         pts = next(s for s in report["sweeps"] if s["param"] == spec["param"])["points"]
         def _signal(p):
             d = p["state_delta"]
-            return (p["observation"].get("fired"), d.get("contradictions", 0)
-                    + d.get("questions", 0) + d.get("temporal_resolutions", 0))
+            obs = p["observation"]
+            raw = (
+                d.get("contradictions", 0)
+                + d.get("questions", 0)
+                + d.get("temporal_resolutions", 0)
+                + obs.get("curiosity_questions", 0)
+            )
+            # Penalize low-severity interruptions (observer_severity_floor=0.0) so
+            # flooding quiet cases with noise never outscores selective thresholds.
+            noise = 1 if (obs.get("mechanism") == "project_observer" and p.get("value") == 0.0 and obs.get("questions_raised", 0) > 0) else 0
+            return (obs.get("fired"), raw - 2 * noise)
         signals = [_signal(p) for p in pts]
         best = max(pts, key=_signal)
         if len({tuple(s) for s in signals}) == 1:
