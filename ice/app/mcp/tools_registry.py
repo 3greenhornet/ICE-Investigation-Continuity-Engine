@@ -309,7 +309,7 @@ async def ingest_evidence(
     evidence_type: Optional[str] = None,
     source_type: str = "HUMAN",
     metadata: Optional[Dict[str, Any]] = None,
-    auto_extract: bool = True,
+    auto_extract: bool = False,
     repo: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Ingest evidence with source/content coalescing, auto-resolved case_id, and auto-claim extraction."""

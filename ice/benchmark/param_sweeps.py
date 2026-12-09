@@ -181,6 +181,8 @@ async def _drive_endogenous(cid: str, cap_value: float) -> dict[str, Any]:
     from case_engine.endogenous import collect_case_endogenous_candidates
     from case_engine.consolidation_laws import curiosity_from_contradictions
 
+    # Materialize active contradictions from seeded claims so Law 3 can act.
+    await _drive_contradiction_scan(cid)
     cands = await collect_case_endogenous_candidates(cid)
     try:
         laws = await curiosity_from_contradictions(cid)

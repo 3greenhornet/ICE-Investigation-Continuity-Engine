@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  unit-and-guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        working-directory: ice
+        run: |
+          pip install --upgrade pip
+          pip install -e ".[dev]" || pip install -e . pytest pytest-asyncio
+      - name: Syntax check & benchmark leakage guard
+        working-directory: ice
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+        run: |
+          python -m compileall -q case_engine app engine benchmark
+          python -m pytest tests/unit/test_benchmark_prompt_leakage.py tests/unit/test_experimental_gate.py -q
+      - name: Run unit tests (no DB, no LLM)
+        working-directory: ice
+        env:
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+          HF_HUB_OFFLINE: "1"
+        run: |
+          python -m pytest tests/unit -q -k "not sentence_transformer"
