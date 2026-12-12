@@ -9,6 +9,28 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## A lineage counts once across claims (2026-12-12)
+
+Found while building the investigation-continuity skill and dogfooding it
+on a real ICE bug: restating one observation as a second claim raised a
+hypothesis from 0.76 to 0.92 with no new fact. `recompute_hypothesis_confidence`
+capped lineage per claim and summed across claims; direct evidence edges
+were not capped at all; `check_hypothesis_falsified` summed raw weights
+with no lineage rule.
+
+- New pure `hypothesis.lineage_capped_score(paths, lineage_of)`: a lineage
+  (independent witness, from `_independent_lineage_groups`, so
+  `ENABLE_SOURCE_INDEPENDENCE` and duplicate clusters still apply) is capped
+  at 1.0 on each path and counts once across paths, at its strongest path.
+  Identical to the old formula whenever each lineage reaches the hypothesis
+  through one path; never larger; removing a path never raises support.
+- `recompute_hypothesis_confidence` and `falsification.check_hypothesis_falsified`
+  both use it. Polarity inversion for CONTRADICTS claims is unchanged.
+- Tests: `tests/unit/test_lineage_witness.py` (7, incl. 500 randomized
+  equivalence cases against the old formula). Unit 603 passed; integration
+  226 passed, 1 order-dependent failure (`test_llm_usage_report_offline`,
+  passes alone; known llm_ledger pollution, unrelated).
+
 ## Merge of the CI / CI-PG pass into main, with new behaviour switched off (2026-12-09)
 
 Source: `C:\claude.env\ICE-Investigation-Continuity-Engine_merged_2026-12-09 (2)`, branch

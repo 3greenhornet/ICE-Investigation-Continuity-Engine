@@ -435,6 +435,49 @@ async def _independent_lineage_groups(
     return list(groups.values())
 
 
+def lineage_capped_score(
+    paths: list[tuple[float, list[tuple[str, float]]]],
+    lineage_of: dict[str, str],
+) -> float:
+    """Sum of independent witnesses, each counted once (pure, no DB).
+
+    ``paths``: one entry per way evidence reaches a hypothesis in one
+    direction, ``(multiplier, [(evidence_id, weight), ...])`` — a linked
+    claim is (claim.confidence, its evidence with _evidence_weight); the
+    direct evidence edges are (1.0, [(id, edge.weight x _evidence_weight)]).
+
+    Rule (2026-12-12): a lineage is ONE witness. On each path its items
+    sum and cap at 1.0 (as before); across paths the lineage counts once,
+    at its strongest path. Restating one observation as a second claim
+    therefore adds nothing; distinct lineages still add up. Identical to
+    the previous per-claim formula whenever each lineage reaches the
+    hypothesis through a single path.
+    """
+    best: dict[str, float] = {}
+    for multiplier, items in paths:
+        per_lineage: dict[str, float] = {}
+        for ev_id, w in items:
+            lin = lineage_of.get(ev_id, ev_id)
+            per_lineage[lin] = per_lineage.get(lin, 0.0) + max(0.0, float(w))
+        for lin, total in per_lineage.items():
+            value = float(multiplier) * min(1.0, total)
+            if value > best.get(lin, 0.0):
+                best[lin] = value
+    return sum(best.values())
+
+
+async def _lineage_map(evidence_ids: list[str]) -> dict[str, str]:
+    """evidence_id -> witness key, from _independent_lineage_groups (which
+    honours ENABLE_SOURCE_INDEPENDENCE and duplicate clusters)."""
+    ids = sorted(set(evidence_ids))
+    mapping: dict[str, str] = {}
+    for group in await _independent_lineage_groups(ids):
+        key = "lin:" + min(group)
+        for ev_id in group:
+            mapping[ev_id] = key
+    return mapping
+
+
 # Placeholder external-LLM weight (doc Part 2 §12 shortcut #1); the
 # calibrated replacement lives in case_engine/calibration.py, which keeps
 # its own copy in sync (both named for the same value).
@@ -509,6 +552,8 @@ async def recompute_hypothesis_confidence(
         For every evidence -> hypothesis edge (direct edges, new in P2):
             support_score += edge.weight × _evidence_weight(evidence) for
             SUPPORTS; contra_score += same for CONTRADICTS.
+        Each lineage (independent witness) counts ONCE per direction, at
+        its strongest path (lineage_capped_score, 2026-12-12).
         raw = support_score - contra_score
         new_confidence = 1 / (1 + exp(-raw))  # sigmoid, bounded [0, 1]
 
@@ -568,66 +613,59 @@ async def recompute_hypothesis_confidence(
             hypothesis_id,
         )
 
-    support_score = 0.0
-    contra_score = 0.0
     supporting_evidence_ids: set[str] = set()
     contradicting_evidence_ids: set[str] = set()
+    # (multiplier, [(evidence_id, evidence_weight)]) per path and direction;
+    # scored by lineage_capped_score so a lineage counts once across claims
+    # (2026-12-12: the per-claim cap let one observation, restated as a
+    # second claim, raise confidence with no new fact).
+    support_paths: list[tuple[float, list[tuple[str, float]]]] = []
+    contra_paths: list[tuple[float, list[tuple[str, float]]]] = []
+    weights: dict[str, float] = {}
+
+    async def _w(ev_id: str) -> float:
+        if ev_id not in weights:
+            weights[ev_id] = await _evidence_weight(ev_id)
+        return weights[ev_id]
 
     for claim_row in claim_rows:
         rel = claim_row["relation"]
         supp_ev_ids = list(claim_row["supporting_evidence_ids"] or [])
         contra_ev_ids = list(claim_row["contradicting_evidence_ids"] or [])
-
-        if rel == "SUPPORTS":
-            for ev_id in supp_ev_ids:
-                supporting_evidence_ids.add(ev_id)
-            for ev_id in contra_ev_ids:
-                contradicting_evidence_ids.add(ev_id)
-            support_groups = await _independent_lineage_groups(supp_ev_ids)
-            for group in support_groups:
-                group_strength = 0.0
-                for ev_id in group:
-                    group_strength += await _evidence_weight(ev_id)
-                support_score += claim_row["confidence"] * min(1.0, group_strength)
-            contra_groups = await _independent_lineage_groups(contra_ev_ids)
-            for group in contra_groups:
-                group_strength = 0.0
-                for ev_id in group:
-                    group_strength += await _evidence_weight(ev_id)
-                contra_score += claim_row["confidence"] * min(1.0, group_strength)
-        elif rel == "CONTRADICTS":
+        if rel == "CONTRADICTS":
             # A claim that CONTRADICTS this hypothesis inverts the polarity
             # of its supporting and contradicting evidence (P2 / Correction 6).
-            for ev_id in supp_ev_ids:
-                contradicting_evidence_ids.add(ev_id)
-            for ev_id in contra_ev_ids:
-                supporting_evidence_ids.add(ev_id)
-            contra_groups = await _independent_lineage_groups(supp_ev_ids)
-            for group in contra_groups:
-                group_strength = 0.0
-                for ev_id in group:
-                    group_strength += await _evidence_weight(ev_id)
-                contra_score += claim_row["confidence"] * min(1.0, group_strength)
-            support_groups = await _independent_lineage_groups(contra_ev_ids)
-            for group in support_groups:
-                group_strength = 0.0
-                for ev_id in group:
-                    group_strength += await _evidence_weight(ev_id)
-                support_score += claim_row["confidence"] * min(1.0, group_strength)
+            supp_ev_ids, contra_ev_ids = contra_ev_ids, supp_ev_ids
+        elif rel != "SUPPORTS":
+            continue
+        conf = float(claim_row["confidence"])
+        supporting_evidence_ids.update(supp_ev_ids)
+        contradicting_evidence_ids.update(contra_ev_ids)
+        support_paths.append((conf, [(e, await _w(e)) for e in supp_ev_ids]))
+        contra_paths.append((conf, [(e, await _w(e)) for e in contra_ev_ids]))
 
     # NEW (P2 / I2): direct evidence -> hypothesis edges merge into the
-    # same scores, weighted by edge weight × evidence quality.
+    # same scores, weighted by edge weight × evidence quality (now also
+    # lineage-capped, as one path).
+    direct_support: list[tuple[str, float]] = []
+    direct_contra: list[tuple[str, float]] = []
     for row in direct_ev_rows:
         ev_id = row["evidence_id"]
-        rel = row["relation"]
         w = float(row["weight"] if row["weight"] is not None else 1.0)
-        ev_w = await _evidence_weight(ev_id)
-        if rel == "SUPPORTS":
+        if row["relation"] == "SUPPORTS":
             supporting_evidence_ids.add(ev_id)
-            support_score += w * ev_w
-        elif rel == "CONTRADICTS":
+            direct_support.append((ev_id, w * await _w(ev_id)))
+        elif row["relation"] == "CONTRADICTS":
             contradicting_evidence_ids.add(ev_id)
-            contra_score += w * ev_w
+            direct_contra.append((ev_id, w * await _w(ev_id)))
+    support_paths.append((1.0, direct_support))
+    contra_paths.append((1.0, direct_contra))
+
+    lineage_of = await _lineage_map(
+        list(supporting_evidence_ids | contradicting_evidence_ids)
+    )
+    support_score = lineage_capped_score(support_paths, lineage_of)
+    contra_score = lineage_capped_score(contra_paths, lineage_of)
 
     raw = support_score - contra_score
     new_confidence = 1.0 / (1.0 + math.exp(-raw))

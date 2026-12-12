@@ -26,6 +26,8 @@ from case_engine.hypothesis import (
     set_hypothesis_status,
     get_hypothesis,
     _evidence_weight,  # internal, allowed within module group (Part 3 §12)
+    _lineage_map,
+    lineage_capped_score,
 )
 from case_engine.llm import _call_llm_json
 from case_engine.action import create_action, ENABLE_FALSIFICATION_LOOP
@@ -306,8 +308,8 @@ async def check_hypothesis_falsified(
     Postconditions:
         Returns (falsified, reason).
         falsified=True iff contra_score > support_score + margin, where both
-        scores are sums of _evidence_weight over the supporting /
-        contradicting evidence sets.
+        scores sum _evidence_weight over the supporting / contradicting
+        evidence sets with each lineage capped at 1.0 (one witness).
         On falsified=True, hypothesis status is set to FALSIFIED (via
         set_hypothesis_status, which emits hypothesis_status_changed) and the
         reason string is returned; otherwise (False, None).
@@ -316,12 +318,14 @@ async def check_hypothesis_falsified(
     supporting = await get_supporting_evidence(hypothesis_id)
     contradicting = await get_contradicting_evidence(hypothesis_id)
 
-    support_score = 0.0
-    for e in supporting:
-        support_score += await _evidence_weight(e.evidence_id)
-    contra_score = 0.0
-    for e in contradicting:
-        contra_score += await _evidence_weight(e.evidence_id)
+    # 2026-12-12: same witness rule as recompute_hypothesis_confidence —
+    # each evidence item once, each lineage capped at 1.0 — so ten copies
+    # of one source can no longer falsify (or protect) a hypothesis.
+    sup_items = {e.evidence_id: await _evidence_weight(e.evidence_id) for e in supporting}
+    con_items = {e.evidence_id: await _evidence_weight(e.evidence_id) for e in contradicting}
+    lineage_of = await _lineage_map(list(sup_items) + list(con_items))
+    support_score = lineage_capped_score([(1.0, list(sup_items.items()))], lineage_of)
+    contra_score = lineage_capped_score([(1.0, list(con_items.items()))], lineage_of)
 
     if contra_score > support_score + margin:
         reason = (
