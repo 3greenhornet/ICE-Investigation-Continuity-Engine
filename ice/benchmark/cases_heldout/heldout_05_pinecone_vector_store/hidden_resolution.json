@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) staging.env sets `VECTOR_STORE=pinecone` from a legacy terraform template, and (2) `VectorIndexer.__init__` in backend/app/core/knowledge/vector_indexer.py explicitly raises `NotImplementedError` when `self.settings.vector_store == 'pinecone'`.",
+  "primary_hypothesis": "VECTOR_STORE=pinecone in staging.env hitting the explicit NotImplementedError guard in VectorIndexer.__init__.",
+  "secondary_hypotheses": [
+    "Missing faiss-cpu package in Docker image (refuted by pip_list.txt showing faiss-cpu==1.8.0)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Release manager thought the Docker image was missing faiss-cpu.",
+      "claim_b": "pip_list.txt shows faiss-cpu==1.8.0 is installed.",
+      "resolution": "faiss-cpu is installed; staging.env configured VECTOR_STORE=pinecone which is unimplemented."
+    }
+  ],
+  "decision": "Update staging.env and terraform template to VECTOR_STORE=faiss."
+}

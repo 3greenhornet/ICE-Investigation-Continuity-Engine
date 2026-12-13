@@ -1,0 +1,26 @@
+{
+  "case_id": "heldout_07_conform_missing_token",
+  "title": "Conformance checker reports divergence on valid-looking session",
+  "objective": "Explain why `dhriti conform` flags `missing_prerequisite_token` on a session that appears to have completed normally.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_events.csv",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_conform_out.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_collector_note.txt",
+      "order": 4
+    }
+  ]
+}

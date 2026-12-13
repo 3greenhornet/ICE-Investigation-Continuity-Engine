@@ -1,0 +1,26 @@
+{
+  "case_id": "heldout_05_pinecone_vector_store",
+  "title": "Staging deployment crashes on boot with NotImplementedError",
+  "objective": "Identify why the newly deployed staging environment crashes immediately on startup before serving any traffic.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_crash.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_pip_list.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_env_diff.txt",
+      "order": 4
+    }
+  ]
+}

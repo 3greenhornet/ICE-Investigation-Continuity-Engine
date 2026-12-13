@@ -1,0 +1,26 @@
+{
+  "case_id": "heldout_08_sqlite_ledger_tamper",
+  "title": "dhriti verify fails after manual database cleanup",
+  "objective": "Investigate why `dhriti verify` reports a broken hash chain after a routine disk-space cleanup.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_verify.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_sqlite_pragma.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_ops_history.txt",
+      "order": 4
+    }
+  ]
+}

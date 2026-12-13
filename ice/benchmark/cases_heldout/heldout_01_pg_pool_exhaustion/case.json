@@ -1,0 +1,26 @@
+{
+  "case_id": "heldout_01_pg_pool_exhaustion",
+  "title": "API 503s and stalled ingestion workers during concurrent repo indexing",
+  "objective": "Determine why API requests return 503 Service Unavailable and background indexing jobs stall for over 60 seconds during peak concurrent repository ingestion.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_api_logs.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_metrics.csv",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_slack_thread.txt",
+      "order": 4
+    }
+  ]
+}

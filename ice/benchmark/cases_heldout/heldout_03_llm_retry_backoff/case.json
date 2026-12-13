@@ -1,0 +1,26 @@
+{
+  "case_id": "heldout_03_llm_retry_backoff",
+  "title": "Reasoning pipeline stalls with thundering-herd 429s",
+  "objective": "Explain why the reasoning pipeline experiences cascading 429 Too Many Requests failures and stalls for several minutes during batch analysis.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_llm_logs.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_dns_check.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_concurrency.csv",
+      "order": 4
+    }
+  ]
+}

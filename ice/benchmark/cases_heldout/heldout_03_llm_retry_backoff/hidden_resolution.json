@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) backend/app/core/reasoning/llm_client.py caps retry-after sleep at 30.0s (min(float(retry_after) + random.uniform(0.5, 1.5), 30.0)) even when the server sends retry-after=120, and (2) 64 concurrent in-flight requests all wake up every ~30s and hammer the endpoint together.",
+  "primary_hypothesis": "30s sleep cap in llm_client.py ignoring retry-after=120 combined with 64 concurrent workers causing a thundering herd.",
+  "secondary_hypotheses": [
+    "Upstream DNS flapping (refuted by 0% packet loss and 0.4ms DNS)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Developer commented that upstream LLM provider DNS was flapping.",
+      "claim_b": "dns_check.txt shows NOERROR, 0.4ms, 0% packet loss.",
+      "resolution": "DNS is healthy; the 429 storm is caused by the 30s sleep cap and 64 concurrent workers."
+    }
+  ],
+  "decision": "Honor server retry-after up to a higher ceiling, add a shared token-bucket rate limiter across workers, and reduce concurrency."
+}
