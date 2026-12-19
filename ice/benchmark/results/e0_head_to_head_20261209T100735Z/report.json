@@ -1,0 +1,260 @@
+{
+  "summary": {
+    "cases": 5,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 1.0,
+      "top3_hit_rate": 1.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.6,
+      "top3_hit_rate": 0.8
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.4,
+      "top3_hit_rate": 0.8
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": -0.6,
+      "top3_delta": -0.19999999999999996
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": 0.19999999999999996,
+      "top3_delta": 0.0,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-09T10:07:35.696591+00:00",
+    "duration_s": 1457.3
+  },
+  "per_case": {
+    "case_01_latency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The reduction of the database connection pool setting 'max_connections' from 100 to 20",
+        "top3": [
+          "The reduction of the database connection pool setting 'max_connections' from 100 to 20",
+          "The shortened response cache TTL from 300s to 60s",
+          "Insufficient testing or validation of the v42 deployment changes before rollout"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The shortened response cache TTL from 300s to 60s led to increased database queries, causing the p95 latency increase.",
+        "top3": [
+          "The shortened response cache TTL from 300s to 60s led to increased database queries, causing the p95 latency increase.",
+          "The reduction in database connection pool size from 100 to 20 caused the p95 latency increase.",
+          "The measurement artifact due to the changed metrics collection or reporting caused the p95 latency increase."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The shortened response cache TTL caused an increase in cache misses, leading to higher latency and checkout failures.",
+        "top3": [
+          "The shortened response cache TTL caused an increase in cache misses, leading to higher latency and checkout failures.",
+          "The reduction in database connection pool size caused a resource exhaustion, leading to increased latency and checkout failures.",
+          "The deployment process introduced a configuration error, causing the checkout service to malfunction and resulting in increased latency and checkout failures."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_02_memory_leak": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is a retention bug in the response caching layer, which retains request objects indefinitely.",
+        "top3": [
+          "The single most likely root cause is a retention bug in the response caching layer, which retains request objects indefinitely.",
+          "A garbage collection tuning issue causing the JVM to retain objects longer than necessary",
+          "A memory leak in a dependent library or framework used by the API server"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The recent release introduced a configuration error, causing the caching layer to be misconfigured and consume increasing amounts of memory",
+        "top3": [
+          "The recent release introduced a configuration error, causing the caching layer to be misconfigured and consume increasing amounts of memory",
+          "The response caching layer introduced in the last week's release is causing memory growth due to its lack of TTL and eviction policy.",
+          "The caching layer is experiencing a race condition, causing it to consume increasing amounts of memory as it tries to cache responses"
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The response caching layer introduced in the last week's release is causing the memory growth due to its lack of TTL and eviction policy.",
+        "top3": [
+          "The response caching layer introduced in the last week's release is causing the memory growth due to its lack of TTL and eviction policy.",
+          "The caching layer is experiencing a race condition that causes it to retain cached request objects indefinitely.",
+          "The caching layer's lack of capacity limits is causing it to consume all available memory, leading to the observed growth."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_03_auth_failure": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that two backend nodes, backend-2 and backend-5, did not pick up the new ECDSA certificate after the rotation and are still using the old RSA certificate, causing signature verification failures when validating tokens signed by the new certificate.",
+        "top3": [
+          "The single most likely root cause is that two backend nodes, backend-2 and backend-5, did not pick up the new ECDSA certificate after the rotation and are still using the old RSA certificate, causing signature verification failures when validating tokens signed by the new certificate.",
+          "The load balancer's distribution of token validation requests across all backend nodes, including those with stale certificates, is causing the intermittent failures.",
+          "The certificate rotation process itself is flawed, leading to a mismatch between the expected and actual certificate configurations on the backend nodes."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The token validation failures are caused by a dependency failure in the backend services, which are stuck on the old RSA certificate due to local config override files.",
+        "top3": [
+          "The token validation failures are caused by a dependency failure in the backend services, which are stuck on the old RSA certificate due to local config override files.",
+          "The token validation failures are caused by a configuration error in the load balancer, which alternates between cert stacks depending on which backend answers.",
+          "The token validation failures are caused by a recent change in the certificate rotation process, which removed the old RSA certificate from the primary trust bundle."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The intermittent token validation failures are caused by a dependency failure in the backend services, specifically the failure of some backend services to update their certificates due to a dependency on the old RSA certificate.",
+        "top3": [
+          "The intermittent token validation failures are caused by a dependency failure in the backend services, specifically the failure of some backend services to update their certificates due to a dependency on the old RSA certificate.",
+          "The intermittent token validation failures are caused by a configuration error in the load balancer's certificate selection mechanism.",
+          "The intermittent token validation failures are caused by a recent change in the certificate rotation process, specifically the removal of the old RSA certificate from the primary trust bundle."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_04_data_inconsistency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the reconciliation job's SQL was not updated to reference the new column name 'account_state' after the deploy renamed the 'user_status' column",
+        "top3": [
+          "The single most likely root cause is that the reconciliation job's SQL was not updated to reference the new column name 'account_state' after the deploy renamed the 'user_status' column",
+          "The migration tooling's automated reference scan failed to detect the reconciliation job as a consumer of the 'accounts' table due to it being stored in a separate repository",
+          "The ORM mapping cache was not updated to reflect the new column name, causing a subset of rows to still write NULL values to the 'account_state' column"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The nightly reconciliation job failed due to a configuration error caused by the deploy not updating the job's SQL to reference the renamed column.",
+        "top3": [
+          "The nightly reconciliation job failed due to a configuration error caused by the deploy not updating the job's SQL to reference the renamed column.",
+          "The nightly reconciliation job failed due to a data corruption issue, specifically the presence of NULL 'account_state' values in the accounts table.",
+          "The nightly reconciliation job failed due to a recent change in the environment, specifically the migration that renamed the 'user_status' column to 'account_state'."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The reconciliation job failed due to an outdated SQL query referencing the renamed column 'user_status'.",
+        "top3": [
+          "The reconciliation job failed due to an outdated SQL query referencing the renamed column 'user_status'.",
+          "The reconciliation job failed due to a capacity limit issue, such as a resource exhaustion or a limit on the number of rows that can be processed.",
+          "The reconciliation job failed due to an external factor, such as a network issue or a dependency failure."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_05_deploy_loop": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The load balancer's health check is probing the wrong port (8080) after the service's /api/health endpoint was moved to port 9090",
+        "top3": [
+          "The load balancer's health check is probing the wrong port (8080) after the service's /api/health endpoint was moved to port 9090",
+          "The autoscaler is misconfigured to trigger rollbacks too aggressively",
+          "The deploy pipeline's 15-minute staging schedule is interfering with the autoscaler's remediation efforts"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The staging load balancer's health check configuration is outdated, causing it to probe the wrong port and trigger the autoscaler's remediation.",
+        "top3": [
+          "The staging load balancer's health check configuration is outdated, causing it to probe the wrong port and trigger the autoscaler's remediation.",
+          "The recent container hardening work introduced a bug that causes the service to fail health checks on port 8080.",
+          "The network or load balancer is experiencing issues that cause the connection timeout on port 8080."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "An external or downstream dependency degraded and propagated the failure (observed signals: api, network; case focus: identify interact redeploy trigger)",
+        "top3": [
+          "An external or downstream dependency degraded and propagated the failure (observed signals: api, network; case focus: identify interact redeploy trigger)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, release; case focus: identify interact redeploy trigger)",
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: timeout, connection, memory; case focus: identify interact redeploy trigger)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

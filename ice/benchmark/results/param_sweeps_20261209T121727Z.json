@@ -1,0 +1,605 @@
+{
+  "harness": "param_sweeps",
+  "started_at": "2026-12-09T12:15:37.584423+00:00",
+  "seed": 7,
+  "sweeps": [
+    {
+      "param": "observer_severity_floor",
+      "question": "does the observer under-trigger at the floor and flood at the ceiling?",
+      "wall_seconds": 89.547,
+      "points": [
+        {
+          "point": "floor",
+          "requested_value": 0.0,
+          "value": 0.0,
+          "effective": {
+            "param_key": "observer_severity_floor",
+            "value": 0.0,
+            "source": "sweep",
+            "base": 0.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "floor"
+            }
+          },
+          "case_id": "case_9e3316e07e8f",
+          "forced": true,
+          "observation": {
+            "mechanism": "project_observer",
+            "fired": true,
+            "mode": "raised",
+            "observations": 1,
+            "questions_raised": 1,
+            "candidates": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 1,
+            "gaps": 0,
+            "events": 2,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 1,
+            "gaps": 0,
+            "events": 12,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "optimal",
+          "requested_value": 0.5,
+          "value": 0.5,
+          "effective": {
+            "param_key": "observer_severity_floor",
+            "value": 0.5,
+            "source": "sweep",
+            "base": 0.5,
+            "evidence": {
+              "seed": 7,
+              "sweep": "optimal"
+            }
+          },
+          "case_id": "case_67f30dbc0013",
+          "forced": true,
+          "observation": {
+            "mechanism": "project_observer",
+            "fired": true,
+            "mode": "queued",
+            "observations": 1,
+            "questions_raised": 0,
+            "candidates": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "ceiling",
+          "requested_value": 1.0,
+          "value": 1.0,
+          "effective": {
+            "param_key": "observer_severity_floor",
+            "value": 1.0,
+            "source": "sweep",
+            "base": 1.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "ceiling"
+            }
+          },
+          "case_id": "case_c905df262578",
+          "forced": true,
+          "observation": {
+            "mechanism": "project_observer",
+            "fired": true,
+            "mode": "queued",
+            "observations": 1,
+            "questions_raised": 0,
+            "candidates": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        }
+      ]
+    },
+    {
+      "param": "curiosity_max_per_run",
+      "question": "does Law-3 curiosity under-trigger at 1 and flood at 50?",
+      "wall_seconds": 3.261,
+      "points": [
+        {
+          "point": "floor",
+          "requested_value": 1.0,
+          "value": 1.0,
+          "effective": {
+            "param_key": "curiosity_max_per_run",
+            "value": 1.0,
+            "source": "sweep",
+            "base": 1.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "floor"
+            }
+          },
+          "case_id": "case_cb8e0a8859a4",
+          "forced": true,
+          "observation": {
+            "mechanism": "endogenous+curiosity_law3",
+            "fired": true,
+            "candidates": 1,
+            "kinds": [
+              "unexplained_observation"
+            ],
+            "curiosity_questions": 0,
+            "law_detail": null
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "optimal",
+          "requested_value": 10.0,
+          "value": 10.0,
+          "effective": {
+            "param_key": "curiosity_max_per_run",
+            "value": 10.0,
+            "source": "sweep",
+            "base": 10.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "optimal"
+            }
+          },
+          "case_id": "case_29b32dc1b815",
+          "forced": true,
+          "observation": {
+            "mechanism": "endogenous+curiosity_law3",
+            "fired": true,
+            "candidates": 1,
+            "kinds": [
+              "unexplained_observation"
+            ],
+            "curiosity_questions": 0,
+            "law_detail": null
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "ceiling",
+          "requested_value": 50.0,
+          "value": 50.0,
+          "effective": {
+            "param_key": "curiosity_max_per_run",
+            "value": 50.0,
+            "source": "sweep",
+            "base": 50.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "ceiling"
+            }
+          },
+          "case_id": "case_2cb71f56d54b",
+          "forced": true,
+          "observation": {
+            "mechanism": "endogenous+curiosity_law3",
+            "fired": true,
+            "candidates": 1,
+            "kinds": [
+              "unexplained_observation"
+            ],
+            "curiosity_questions": 0,
+            "law_detail": null
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        }
+      ]
+    },
+    {
+      "param": "nli_contradiction_min",
+      "question": "does the NLI prefilter pass everything at 0 and block everything at 1?",
+      "wall_seconds": 13.808,
+      "points": [
+        {
+          "point": "floor",
+          "requested_value": 0.0,
+          "value": 0.0,
+          "effective": {
+            "param_key": "nli_contradiction_min",
+            "value": 0.0,
+            "source": "sweep",
+            "base": 0.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "floor"
+            }
+          },
+          "case_id": "case_4183d81fa1e1",
+          "forced": true,
+          "observation": {
+            "mechanism": "contradiction_scan+temporal_resolution",
+            "fired": true,
+            "pairs_checked": 4,
+            "contradictions": 2,
+            "temporal_resolutions": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 1,
+            "questions": 0,
+            "gaps": 0,
+            "events": 2,
+            "temporal_resolutions": 1
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 1,
+            "questions": 0,
+            "gaps": 0,
+            "events": 12,
+            "temporal_resolutions": 1
+          }
+        },
+        {
+          "point": "optimal",
+          "requested_value": 0.1,
+          "value": 0.1,
+          "effective": {
+            "param_key": "nli_contradiction_min",
+            "value": 0.1,
+            "source": "sweep",
+            "base": 0.1,
+            "evidence": {
+              "seed": 7,
+              "sweep": "optimal"
+            }
+          },
+          "case_id": "case_97db2897e438",
+          "forced": true,
+          "observation": {
+            "mechanism": "contradiction_scan+temporal_resolution",
+            "fired": true,
+            "pairs_checked": 4,
+            "contradictions": 2,
+            "temporal_resolutions": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 1,
+            "questions": 0,
+            "gaps": 0,
+            "events": 2,
+            "temporal_resolutions": 1
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 1,
+            "questions": 0,
+            "gaps": 0,
+            "events": 12,
+            "temporal_resolutions": 1
+          }
+        },
+        {
+          "point": "ceiling",
+          "requested_value": 1.0,
+          "value": 1.0,
+          "effective": {
+            "param_key": "nli_contradiction_min",
+            "value": 1.0,
+            "source": "sweep",
+            "base": 1.0,
+            "evidence": {
+              "seed": 7,
+              "sweep": "ceiling"
+            }
+          },
+          "case_id": "case_29fc531f457c",
+          "forced": true,
+          "observation": {
+            "mechanism": "contradiction_scan+temporal_resolution",
+            "fired": true,
+            "pairs_checked": 4,
+            "contradictions": 0,
+            "temporal_resolutions": 1
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 1,
+            "temporal_resolutions": 1
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 11,
+            "temporal_resolutions": 1
+          }
+        }
+      ]
+    },
+    {
+      "param": "_dynamic_ramp",
+      "question": "what multiplier does the complexity ramp actually apply?",
+      "wall_seconds": 3.4,
+      "points": [
+        {
+          "point": "floor",
+          "requested_value": 0.0,
+          "value": 0.0,
+          "effective": null,
+          "case_id": "case_01c08852d295",
+          "forced": null,
+          "observation": {
+            "mechanism": "dynamic_ramp",
+            "fired": true,
+            "complexity": 0.354,
+            "components": {
+              "evidence_volume": 0.354,
+              "event_volume": 0.42,
+              "open_gaps": 0.0,
+              "uncertainty": 0.45,
+              "unexplained": 0.2,
+              "youth": 1.0
+            },
+            "voi_floor": {
+              "base": 0.35,
+              "ramped": 0.40109999999999996,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            },
+            "observer_floor": {
+              "base": 1.0,
+              "ramped": 1.0,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            }
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "optimal",
+          "requested_value": null,
+          "value": null,
+          "effective": null,
+          "case_id": "case_cfe12cc946ea",
+          "forced": null,
+          "observation": {
+            "mechanism": "dynamic_ramp",
+            "fired": true,
+            "complexity": 0.354,
+            "components": {
+              "evidence_volume": 0.354,
+              "event_volume": 0.42,
+              "open_gaps": 0.0,
+              "uncertainty": 0.45,
+              "unexplained": 0.2,
+              "youth": 1.0
+            },
+            "voi_floor": {
+              "base": 0.35,
+              "ramped": 0.40109999999999996,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            },
+            "observer_floor": {
+              "base": 1.0,
+              "ramped": 1.0,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            }
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        },
+        {
+          "point": "ceiling",
+          "requested_value": 1.0,
+          "value": 1.0,
+          "effective": null,
+          "case_id": "case_69cc7b7bd5b9",
+          "forced": null,
+          "observation": {
+            "mechanism": "dynamic_ramp",
+            "fired": true,
+            "complexity": 0.354,
+            "components": {
+              "evidence_volume": 0.354,
+              "event_volume": 0.42,
+              "open_gaps": 0.0,
+              "uncertainty": 0.45,
+              "unexplained": 0.2,
+              "youth": 1.0
+            },
+            "voi_floor": {
+              "base": 0.35,
+              "ramped": 0.40109999999999996,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            },
+            "observer_floor": {
+              "base": 1.0,
+              "ramped": 1.0,
+              "multiplier": 1.146,
+              "rule": "neutral_band"
+            }
+          },
+          "state_delta": {
+            "claims": 0,
+            "hypotheses": 0,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 0,
+            "temporal_resolutions": 0
+          },
+          "state_after": {
+            "claims": 5,
+            "hypotheses": 1,
+            "contradictions": 0,
+            "questions": 0,
+            "gaps": 0,
+            "events": 10,
+            "temporal_resolutions": 0
+          }
+        }
+      ]
+    }
+  ],
+  "recommendations": {
+    "observer_severity_floor": {
+      "measured_optimal": 0.0,
+      "at_point": "floor",
+      "signal": [
+        true,
+        1
+      ]
+    },
+    "curiosity_max_per_run": {
+      "measured_optimal": null,
+      "verdict": "flat signal across all points \u2014 no measured preference; keep the design default",
+      "signal": [
+        true,
+        0
+      ]
+    },
+    "nli_contradiction_min": {
+      "measured_optimal": 0.0,
+      "at_point": "floor",
+      "signal": [
+        true,
+        2
+      ]
+    }
+  },
+  "finished_at": "2026-12-09T12:17:27.648476+00:00"
+}

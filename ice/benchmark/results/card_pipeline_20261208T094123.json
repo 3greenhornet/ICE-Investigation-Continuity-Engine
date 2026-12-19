@@ -1,0 +1,84 @@
+{
+ "layer": 2,
+ "at": "2026-12-08T09:41:23.885457+00:00",
+ "summary": {
+  "extracted": {
+   "cases": 1,
+   "claims_mean": 42.0,
+   "fact_recall": 1.0,
+   "root_cause_in_claims": 1,
+   "planted_contradiction_found": 1,
+   "planted_found_semantic": 0,
+   "false_positives_semantic": 1,
+   "real_unplanted_semantic": 1,
+   "induction_top1_semantic": 1,
+   "induction_top3_semantic": 1,
+   "contradictions_detected_mean": 2.0,
+   "pairs_checked_mean": 71.0,
+   "induction_top1": 1,
+   "induction_top3": 1,
+   "llm_calls_mean": {
+    "extraction_llm_calls": 4.0,
+    "contradiction_llm_calls": 11.0,
+    "induction_llm_calls": 17.0
+   },
+   "detector_models": [
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent_all": true
+  }
+ },
+ "seconds": 1068,
+ "rows": [
+  {
+   "case": "case_05_deploy_loop",
+   "arm": "extracted",
+   "claims": 42,
+   "extraction_llm_calls": 4,
+   "fact_a_present": true,
+   "fact_b_present": true,
+   "root_cause_present": true,
+   "pairs_checked": 71,
+   "contradictions_detected": 2,
+   "planted_found": true,
+   "contradiction_llm_calls": 11,
+   "detected_examples": [
+    {
+     "claim_a": "In each cycle, the service deploys successfully.",
+     "claim_b": "In each cycle, the pipeline re-deploys 15 minutes after the auto-rollback."
+    },
+    {
+     "claim_a": "A curl request to /api/health on port 9090 from inside the network returned 200 OK within 5ms.",
+     "claim_b": "An auto-rollback was triggered at 2026-10-07T09:36:41Z due to a failed health check on /api/health."
+    }
+   ],
+   "induction_llm_calls": 17,
+   "planted_found_semantic": null,
+   "false_positives_semantic": 1,
+   "real_unplanted_semantic": 1,
+   "induction_path": "llm",
+   "hypotheses": 6,
+   "primary_rank": 1,
+   "primary_rank_semantic": 1,
+   "detector_models": [
+    "groq/qwen/qwen3.8-27b",
+    "nvidia_nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia_nim/nvidia/nemotron-3.5-super-vl-120b-a12b"
+   ],
+   "judge_models": [
+    "cohere_chat/command-a-03-2025"
+   ],
+   "judge_independent": true,
+   "top3": [
+    "The recent service port migration configuration error causes the health check endpoint to point to an incorrect or closed port, resulting in consistent probe timeouts.",
+    "The auto-rollback mechanism is malfunctioning and triggering incorrectly due to a stale state or a bug in the rollback logic, even though the health checks are actually passing or the service is healthy.",
+    "The health check is failing because the service requires a warm-up period to initialize its connection pool or cache, and the 3-minute window before the first health check is insufficient, causing the first check to fail and trigger the rollback."
+   ]
+  }
+ ]
+}

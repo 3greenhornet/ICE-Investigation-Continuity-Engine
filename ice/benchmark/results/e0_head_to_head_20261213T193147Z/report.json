@@ -1,0 +1,494 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.6,
+      "top3_hit_rate": 0.6
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.1,
+      "top3_hit_rate": 0.2
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.3,
+      "top3_hit_rate": 0.3
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": -0.3,
+      "top3_delta": -0.3
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.19999999999999998,
+      "top3_delta": -0.09999999999999998,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-13T19:31:47.519446+00:00",
+    "duration_s": 2134.5
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The PostgreSQL connection pool was exhausted due to long-running transactions held by indexing workers",
+        "top3": [
+          "The PostgreSQL connection pool was exhausted due to long-running transactions held by indexing workers",
+          "The Redis cache was evicting session keys, causing auth middleware to retry and leading to a cascade of errors",
+          "The API's database connection pool configuration was not properly scaled to handle the increased load during peak hours"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The connection pool limit is causing the API requests to return 503 Service Unavailable and background indexing jobs to stall.",
+        "top3": [
+          "The connection pool limit is causing the API requests to return 503 Service Unavailable and background indexing jobs to stall.",
+          "The measurement of the cache hit ratio and Redis evictions is incorrect, leading to a misunderstanding of the cause of the 503 Service Unavailable errors and stalled background indexing jobs."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The connection pool's capacity limit is causing the 503 Service Unavailable errors and stalled indexing jobs.",
+        "top3": [
+          "The connection pool's capacity limit is causing the 503 Service Unavailable errors and stalled indexing jobs."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the GitHub repository's branch rename from 'main-v2' to 'main' yesterday caused the ingestion failure because the cloning process was still attempting to access the old branch name.",
+        "top3": [
+          "The single most likely root cause is that the GitHub repository's branch rename from 'main-v2' to 'main' yesterday caused the ingestion failure because the cloning process was still attempting to access the old branch name.",
+          "The large size of the repository's packfiles (14 GB) may have caused a timeout or performance issue during the cloning process",
+          "A network or connectivity issue may have caused the repeated timeouts (TimeoutExpired 600s) during the cloning attempts, despite the GitHub API rate limits not being exceeded"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The ingestion failure is caused by a performance issue in the Phase1Pipeline of the knowledge_service.py, leading to a timeout error.",
+        "top3": [
+          "The ingestion failure is caused by a performance issue in the Phase1Pipeline of the knowledge_service.py, leading to a timeout error.",
+          "The ingestion failure is due to the recent rename of the main-v2 branch to main, causing a configuration error in the github_client.",
+          "The ingestion failure is caused by a capacity limit imposed by the platform, leading to a resource exhaustion error."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The ingestion of the target monorepo fails due to the recent branch rename from main-v2 to main causing a configuration error in the github_client.",
+        "top3": [
+          "The ingestion of the target monorepo fails due to the recent branch rename from main-v2 to main causing a configuration error in the github_client.",
+          "The ingestion of the target monorepo fails due to a capacity limit in the system performing the ingestion, causing a resource exhaustion error."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The upstream LLM provider's rate limiting due to excessive requests",
+        "top3": [
+          "The upstream LLM provider's rate limiting due to excessive requests",
+          "The developer's reported DNS flapping of the upstream LLM provider causing intermittent connectivity issues",
+          "A misconfiguration in the retry mechanism of the llm_client leading to a flood of repeated requests"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The llm_client's repeated receipt of 429 Too Many Requests warnings causes the reasoning pipeline to experience cascading failures.",
+        "top3": [
+          "The llm_client's repeated receipt of 429 Too Many Requests warnings causes the reasoning pipeline to experience cascading failures.",
+          "The retry-after time for the 429 warnings is too long, causing the reasoning pipeline to stall for several minutes.",
+          "The measurement of in_flight_requests, 429_responses, and sleep_capped_at_30s is flawed, causing the observed cascading 429 Too Many Requests failures."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The llm_client's retry mechanism is faulty, causing it to retry requests too aggressively and exceed the rate limit of the upstream LLM provider.",
+        "top3": [
+          "The llm_client's retry mechanism is faulty, causing it to retry requests too aggressively and exceed the rate limit of the upstream LLM provider.",
+          "The DNS flapping of the upstream LLM provider caused intermittent connectivity issues, leading to the cascade of 429 responses.",
+          "The batch analysis of 400 files exceeded the capacity of the llm_client, causing it to stall and experience a cascade of 429 responses."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is the slow batch inference process for the 12004 chunks, which took 18 minutes to complete.",
+        "top3": [
+          "The single most likely root cause is the slow batch inference process for the 12004 chunks, which took 18 minutes to complete.",
+          "The slow NFS disk reads when loading .npy files could be the root cause, despite the low latency readings.",
+          "The addition of 4 new markdown files to repo_42, which were not reflected in the .npy cache file, might have caused the vector indexer to take longer to become ready."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The chunker producing 12004 chunks for repo_42 causes the embedding engine to run batch inference for an excessive number of chunks, leading to slow restoration of the vector index.",
+        "top3": [
+          "The chunker producing 12004 chunks for repo_42 causes the embedding engine to run batch inference for an excessive number of chunks, leading to slow restoration of the vector index.",
+          "The outdated .npy cache file causes the vector indexer to reload embeddings, leading to slow restoration of the vector index.",
+          "The measurement of read_mb_s and nfs_latency_ms at timestamps 17:00:00 and 17:00:01 is not representative of the actual disk read performance during vector index restoration, leading to incorrect assumptions about the cause of the slowdown."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The vector index restoration took 18 minutes due to slow NFS disk reads when loading the .npy file.",
+        "top3": [
+          "The vector index restoration took 18 minutes due to slow NFS disk reads when loading the .npy file.",
+          "The vector index restoration took 18 minutes due to the chunker producing an unexpectedly large number of chunks."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the VECTOR_STORE environment variable is set to 'pinecone' in the staging environment, which is not implemented in this release.",
+        "top3": [
+          "The single most likely root cause is that the VECTOR_STORE environment variable is set to 'pinecone' in the staging environment, which is not implemented in this release.",
+          "The Docker image is missing the 'faiss-cpu' library, causing the VectorIndexer to fail.",
+          "The VECTOR_STORE environment variable is not being properly set or read in the staging environment, resulting in the default 'pinecone' value being used."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The staging environment crashes due to a configuration error caused by the vector store setting being copied from a legacy terraform template.",
+        "top3": [
+          "The staging environment crashes due to a configuration error caused by the vector store setting being copied from a legacy terraform template.",
+          "The staging environment crashes due to a dependency failure caused by the absence of the Pinecone backend implementation.",
+          "The staging environment crashes due to a recent change in the Docker image that removed the faiss-cpu installation."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging environment crashes due to a configuration error caused by using pinecone as the vector store, which is not implemented in this release.",
+        "top3": [
+          "The staging environment crashes due to a configuration error caused by using pinecone as the vector store, which is not implemented in this release.",
+          "The staging environment crashes due to a dependency failure caused by the absence of the faiss-cpu library, which is required by the VectorIndexer.",
+          "The staging environment crashes due to a recent change in the vector store setting, which was copied from a legacy terraform template and is incompatible with the current release."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The nightly cron job failed because the DHRITI_YOUTUBE_CLIENT_ID environment variable was not exported in the cron environment, causing OAuthError.",
+        "top3": [
+          "The nightly cron job failed because the DHRITI_YOUTUBE_CLIENT_ID environment variable was not exported in the cron environment, causing OAuthError.",
+          "The Google OAuth client ID was revoked or expired.",
+          "The cron job lacked permission to read the refresh token file."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "deterministic",
+        "leading": "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, authentication, token; case focus: authenticate determine browser complet)",
+        "top3": [
+          "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, authentication, token; case focus: authenticate determine browser complet)",
+          "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config; case focus: authenticate determine browser complet)"
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The crontab environment lacks the exported DHRITI_YOUTUBE_CLIENT_ID, causing the ingestion to fail authentication.",
+        "top3": [
+          "The crontab environment lacks the exported DHRITI_YOUTUBE_CLIENT_ID, causing the ingestion to fail authentication.",
+          "The crontab uses /bin/sh which does not support the export syntax used, so the variable is not set during job execution.",
+          "The refresh token had expired by the time the nightly job ran, causing authentication failure."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Asynchronous log collection out-of-order flushing inverted the sequence of tool execution events, causing a false missing prerequisite token error.",
+        "top3": [
+          "Asynchronous log collection out-of-order flushing inverted the sequence of tool execution events, causing a false missing prerequisite token error.",
+          "A bug in the Petri net transition table incorrectly evaluated the required prerequisites for the tool result event.",
+          "The session execution engine prematurely processed the tool result before the preceding tool call event was registered."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "A race condition between worker-2 and worker-1 flushes caused the tool_result event to be logged before the tool_call, leading dhriti conform to flag a missing prerequisite token.",
+        "top3": [
+          "A race condition between worker-2 and worker-1 flushes caused the tool_result event to be logged before the tool_call, leading dhriti conform to flag a missing prerequisite token.",
+          "Clock drift in the environment caused the timestamps to misalign, making dhriti interpret tool_result as preceding tool_call and flag a missing prerequisite token.",
+          "A misconfiguration in the Petri net transition table caused dhriti to process tool_result before tool_call, triggering the missing prerequisite token error."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A capacity limit on the worker-2 event buffer caused silent drop and out-of-order re-insertion of events, distorting the relative order of `tool_call` and `tool_result`.",
+        "top3": [
+          "A capacity limit on the worker-2 event buffer caused silent drop and out-of-order re-insertion of events, distorting the relative order of `tool_call` and `tool_result`.",
+          "The async log collector's worker threads experienced a race condition that inverted the write order of sequence 2 and sequence 3, making a correctly sequenced execution appear out-of-order to `dhriti conform`.",
+          "High system load caused worker-2 buffer to stall due to CPU resource exhaustion, delaying its flush relative to worker-1 and producing a false artifact of missing prerequisites."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Manual deletion of ledger rows 4115-4119 by the junior admin broke the hash chain at ledger_id=4120.",
+        "top3": [
+          "Manual deletion of ledger rows 4115-4119 by the junior admin broke the hash chain at ledger_id=4120.",
+          "Disk sector corruption of the SQLite file caused the ledger to become inconsistent.",
+          "A trigger error during the purge operation inadvertently deleted ledger rows, breaking the hash chain."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The admin\u2019s removal of the integrity\u2011enforcing triggers let the row deletions bypass hash updates, breaking the chain at 4120.",
+        "top3": [
+          "The admin\u2019s removal of the integrity\u2011enforcing triggers let the row deletions bypass hash updates, breaking the chain at 4120.",
+          "The junior admin manually executed DELETE statements against sealed contracts, violating the intended immutability contract and causing the hash chain to break.",
+          "A recent code deployment unintentionally omitted the trigger definitions that enforce the hash chain, so the purge succeeded without updating hashes."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Dropping the verification triggers let the admin delete rows without updating the ledger hash, breaking the chain at 4120.",
+        "top3": [
+          "Dropping the verification triggers let the admin delete rows without updating the ledger hash, breaking the chain at 4120.",
+          "A concurrent background job wrote to dhriti.ledger at the same time the admin deleted rows, causing a partial write that left the previous_hash for ledger_id 4120 as zeros.",
+          "A bad disk sector corrupted the bytes that store the previous hash for ledger_id 4120 after the cleanup."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The migration aborted because the backup runner failed due to insufficient disk space on /var/lib/dhriti/backups (Errno 28).",
+        "top3": [
+          "The migration aborted because the backup runner failed due to insufficient disk space on /var/lib/dhriti/backups (Errno 28).",
+          "A syntax error in migration step 7 could have caused the abort despite the dry\u2011run passing on a test DB.",
+          "Incorrect file permissions on the backup directory prevented the backup runner from writing, leading to failure."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The database schema upgrade aborts because the automated backup routine fails due to complete exhaustion of disk space on the backup partition.",
+        "top3": [
+          "The database schema upgrade aborts because the automated backup routine fails due to complete exhaustion of disk space on the backup partition.",
+          "The developer's suspicion of a syntax error is correct in logic but inverted in timing, where the dry-run validator bypassed actual storage checks that the live runner enforces.",
+          "A slow accumulation of log files and previous migration artifacts in /var/lib/dhriti/backups over time gradually consumed all available capacity, culminating in failure precisely at the v2.4 upgrade startup."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The backup path is misconfigured to point to the full /var/lib/dhriti/backups mount instead of the intended larger storage location, so dhriti aborts when it cannot create a backup.",
+        "top3": [
+          "The backup path is misconfigured to point to the full /var/lib/dhriti/backups mount instead of the intended larger storage location, so dhriti aborts when it cannot create a backup.",
+          "The backup runner aborts because /dev/sda1 is completely full, leaving no room to write the required backup and thus halting migration.",
+          "The underlying filesystem on /dev/sda1 is corrupted, causing inaccurate space reporting and write failures that surface as a backup\u2011runner OSError."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Concurrent write transactions from park_writer and ttl_purger on content_store.db caused SQLite to hit a locked state under bursty load.",
+        "top3": [
+          "Concurrent write transactions from park_writer and ttl_purger on content_store.db caused SQLite to hit a locked state under bursty load.",
+          "The SQLite timeout/retry settings were too low, so brief lock contention triggered errors.",
+          "A Windows file\u2011system lock (e.g., antivirus or backup software) interfered with SQLite\u2019s file locking, causing the lock error."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The `ttl_purger` holds its write transaction open for too long (cumulative delay), causing `park_writer` to timeout or fail when it attempts to acquire a lock during bursty activity.",
+        "top3": [
+          "The `ttl_purger` holds its write transaction open for too long (cumulative delay), causing `park_writer` to timeout or fail when it attempts to acquire a lock during bursty activity.",
+          "The `park_writer` and `ttl_purger` are not using proper connection pooling or are opening multiple connections, leading to self-deadlock or lock contention within the same application.",
+          "The use of DELETE journal mode on Windows creates a file-level lock that prevents concurrent write transactions from `park_writer` and `ttl_purger` from proceeding simultaneously."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Windows 11\u2019s file system caching delays the commit of SQLite writes, causing lock errors when concurrent writes occur.",
+        "top3": [
+          "Windows 11\u2019s file system caching delays the commit of SQLite writes, causing lock errors when concurrent writes occur.",
+          "The bursty prompt parking activity creates more concurrent write attempts than SQLite can handle, exceeding its capacity and causing lock errors.",
+          "The DELETE journal mode configured for content_store.db on Windows 11 causes SQLite to hold exclusive locks longer, leading to intermittent lock errors during bursty writes."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

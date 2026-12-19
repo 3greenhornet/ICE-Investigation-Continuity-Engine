@@ -1,0 +1,260 @@
+{
+  "summary": {
+    "cases": 5,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 1.0,
+      "top3_hit_rate": 1.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.8,
+      "top3_hit_rate": 1.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 1.0,
+      "top3_hit_rate": 1.0
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.0,
+      "top3_delta": 0.0
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.19999999999999996,
+      "top3_delta": 0.0,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-08T16:08:30.271687+00:00",
+    "duration_s": 1703.9
+  },
+  "per_case": {
+    "case_01_latency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The reduction of the database connection pool maximum from 100 to 20 in deployment v42 caused connection pool exhaustion, leading to request queuing and latency spikes.",
+        "top3": [
+          "The reduction of the database connection pool maximum from 100 to 20 in deployment v42 caused connection pool exhaustion, leading to request queuing and latency spikes.",
+          "The shortening of the response cache TTL from 300s to 60s increased database load, contributing to latency.",
+          "A combination of the reduced connection pool and the shorter cache TTL created a compounding effect that saturated the database connections."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The v42 deployment misconfigured cache client settings, sharply reducing cache hit rate and forcing many lookups to hit the database, which overloaded it and increased latency.",
+        "top3": [
+          "The v42 deployment misconfigured cache client settings, sharply reducing cache hit rate and forcing many lookups to hit the database, which overloaded it and increased latency.",
+          "v42 introduced a race condition in request handling that caused threads to block on a shared lock, leading to request queueing and latency growth over minutes.",
+          "v42 unintentionally lowered the maximum size of the DB connection pool via a configuration error, so the existing traffic saturated the pool immediately after deploy."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Deployment v42 reduced the application-side database connection pool max_connections from 100 to 20, causing immediate connection starvation and request queueing.",
+        "top3": [
+          "Deployment v42 reduced the application-side database connection pool max_connections from 100 to 20, causing immediate connection starvation and request queueing.",
+          "The connection pool exhaustion was a measurement artifact caused by APM tracing overhead introduced in v42 configuration.",
+          "A race condition in connection acquisition logic was triggered by the concurrent spike in requests resulting from shorter cache TTLs."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_02_memory_leak": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "A memory leak caused by the newly introduced response caching layer lacking a TTL and eviction policy, leading to indefinite retention of serialized request objects.",
+        "top3": [
+          "A memory leak caused by the newly introduced response caching layer lacking a TTL and eviction policy, leading to indefinite retention of serialized request objects.",
+          "Garbage collection failure caused by abnormal allocation churn or misconfigured heap sizes.",
+          "A baseline memory footprint increase introduced by last week's release across all request handlers."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "Corrupted cache key serialization causes each request to be treated as unique, leading to unbounded growth.",
+        "top3": [
+          "Corrupted cache key serialization causes each request to be treated as unique, leading to unbounded growth.",
+          "A race condition in the caching layer causes duplicate entries for the same request, driving memory growth.",
+          "The response caching layer retains request objects indefinitely, causing linear memory growth."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The response cache never evicts entries, causing linear memory growth as each request is stored indefinitely.",
+        "top3": [
+          "The response cache never evicts entries, causing linear memory growth as each request is stored indefinitely.",
+          "Each ResponseCacheEntry stores a large serialized request object, causing high per-entry memory overhead and linear growth.",
+          "The system was designed for unlimited cache growth, but the container memory limit is too low, causing OOMs before the cache stabilizes."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_03_auth_failure": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Backend nodes backend-2 and backend-5 failed to pick up the new ECDSA certificate due to local config override files pinning the old RSA certificate path, causing signature verification failures when tokens signed by the new certificate are validated by these stale nodes.",
+        "top3": [
+          "Backend nodes backend-2 and backend-5 failed to pick up the new ECDSA certificate due to local config override files pinning the old RSA certificate path, causing signature verification failures when tokens signed by the new certificate are validated by these stale nodes.",
+          "The load balancer improperly routed authentication requests to nodes with mismatched certificate stacks after the rotation.",
+          "Tokens were issued using the new certificate before the global trust bundle propagation completed across all services."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The stale RSA certificate on backend\u20112 and backend\u20115 is still referenced in their local override files, causing token validation failures when they receive ECDSA\u2011signed tokens.",
+        "top3": [
+          "The stale RSA certificate on backend\u20112 and backend\u20115 is still referenced in their local override files, causing token validation failures when they receive ECDSA\u2011signed tokens.",
+          "The old backend stack cannot validate ECDSA signatures, so any token signed by the new stack fails when processed by backend\u20112 or backend\u20115.",
+          "Corruption of the trust bundle on backend\u20112 and backend\u20115 during the rotation caused signature verification to fail for ECDSA\u2011signed tokens."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The intermittent validation failures are caused by local configuration override files on backend-2 and backend-5 pinning the old RSA certificate path and preventing the shared config rotation from taking effect.",
+        "top3": [
+          "The intermittent validation failures are caused by local configuration override files on backend-2 and backend-5 pinning the old RSA certificate path and preventing the shared config rotation from taking effect.",
+          "The failures are driven by a resource exhaustion condition on the legacy backend nodes (backend-2 and backend-5) triggered by the CPU overhead of processing ECDSA fallback signature validations.",
+          "The intermittent failures stem from a dependency failure where an external public key infrastructure (PKI) revocation endpoint is unreachable from backend-2 and backend-5, causing fallback trust validation errors."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_04_data_inconsistency": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Migration 004 renamed the column `user_status` to `account_state` without updating the reconciliation job's SQL, which was stored in a separate repository not covered by the automated reference scan.",
+        "top3": [
+          "Migration 004 renamed the column `user_status` to `account_state` without updating the reconciliation job's SQL, which was stored in a separate repository not covered by the automated reference scan.",
+          "An outdated ORM mapping cache continued to write NULL values for the old column name after the deploy, causing downstream reconciliation issues.",
+          "The 10:00 documentation was stale and failed to capture the upcoming schema migration and its impact on downstream SQL consumers."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The nightly reconciliation job failed because it referenced a column that was renamed in a recent deployment.",
+        "top3": [
+          "The nightly reconciliation job failed because it referenced a column that was renamed in a recent deployment.",
+          "Stale documentation led to incorrect assumptions about the reconciliation job's behavior.",
+          "A race condition between the deploy and the reconciliation job caused the failure."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The nightly reconciliation job failed because release r88 renamed user_status to account_state without updating the job's SQL query.",
+        "top3": [
+          "The nightly reconciliation job failed because release r88 renamed user_status to account_state without updating the job's SQL query.",
+          "The reconciliation job failed due to an environmental scheduling anomaly where the job executed against an isolated staging schema snapshot instead of production.",
+          "The reconciliation job failure and NULL rows stem from a resource exhaustion event on the database server during migration 004 that aborted background constraints."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "case_05_deploy_loop": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The load balancer health check is still configured to probe the old port 8080 instead of the new port 9090, resulting in false negative timeout failures that trigger continuous auto-rollbacks.",
+        "top3": [
+          "The load balancer health check is still configured to probe the old port 8080 instead of the new port 9090, resulting in false negative timeout failures that trigger continuous auto-rollbacks.",
+          "The deployment pipeline's continuous deployment schedule is automatically re-applying the new release every 15 minutes after each auto-rollback occurs.",
+          "The autoscaler's health check monitoring rules are incorrectly tied to the staging deployment release cycle, causing a recursive remediation loop."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The deployment pipeline still uses the old port configuration (8080) after the port migration, causing the LB health checks to fail and the rollback loop.",
+        "top3": [
+          "The deployment pipeline still uses the old port configuration (8080) after the port migration, causing the LB health checks to fail and the rollback loop.",
+          "The load balancer\u2019s health check is misconfigured to probe port 8080, causing false failures and triggering the auto\u2011rollback loop.",
+          "Transient network latency spikes between the load balancer and the service cause health check timeouts, leading the autoscaler to trigger rollbacks."
+        ],
+        "consult": {
+          "consulted": true,
+          "code_evidence_added": 1,
+          "detail": "consult step ran; offline provider is the empty mock, so the added-code-evidence delta is 0 by construction until the live port exists"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging load balancer's health check configuration is outdated, probing the old port 8080 instead of the new port 9090.",
+        "top3": [
+          "The staging load balancer's health check configuration is outdated, probing the old port 8080 instead of the new port 9090.",
+          "The health check failure is a measurement artifact caused by a bug in the load balancer's probe implementation, incorrectly reporting timeouts.",
+          "A race condition exists between the service startup and the load balancer's health check, causing the health check to fail before the service is fully initialized on port 9090."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    }
+  }
+}

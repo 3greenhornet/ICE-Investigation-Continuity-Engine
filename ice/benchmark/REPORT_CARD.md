@@ -216,3 +216,23 @@ bought recall with precision and cost. Reading the false positives, there are th
   semantic grounding change — on STRUCTURED scenarios; the 5 real-prose
   cases' offline ECE stays 0.86 because their offline leading hypothesis is
   always wrong (a degenerate floor, reported as such, not hidden).
+
+
+## Held-Out 10-Case Evaluation (`cases_heldout`, frozen at `fceb7dc`)
+- **Calibration (Arm A `model_alone`, 3x runs):** `0.50` leading / `0.50` top-3 across all 3 runs (`e0_head_to_head_20261213T185407Z`, `185518Z`, `185600Z`).
+- **Full E0 Baseline (Live RepoIntel `:8000`, all 7 deferred `ICE_EXPERIMENTAL` flags OFF, `e0_head_to_head_20261213T193147Z`):**
+  - `arm_a_model_alone`: `0.60` leading / `0.60` top-3
+  - `arm_b_plus_repointel`: `0.10` leading / `0.20` top-3
+  - `arm_c_full_ice`: `0.30` leading / `0.30` top-3
+  - *Diagnosis:* ICE fell for misleading clues on 3 cases (`01`, `09`, `10`), and unranked RepoIntel findings diluted `arm_b`.
+- **Step 5.1 — `consult.ranked_findings=ON` (`e0_head_to_head_20261214T035645Z`):**
+  - `arm_b_plus_repointel` doubled to **`0.20` leading / `0.40` top-3** (vs `0.10 / 0.20` baseline).
+  - **Verdict:** **Keep ON.**
+  - *Operational note:* `gemini/gemini-2.5-flash` hit `429` quota near the end and waited because `groq`/`openrouter`/`mistral` fallback keys were not loaded in the standalone benchmark shell (`ICE_ENV_FILES` must point to `repointel-ai-2/.env`).
+- **Step 5.2 — `autopilot.proactive_inquiry=ON` (`e0_head_to_head_20261214T042933Z`, 20m45s):**
+  - `arm_c_full_ice` scored **`0.30` leading / `0.40` top-3** (vs `0.30 / 0.30` baseline; `+0.10` top-3, `0` leading regressions).
+  - **Verdict:** **Keep ON** (and note: `e0_head_to_head` is a one-shot root-cause test, so multi-turn question quality should also be tracked separately).
+- **Step 5.3 — `autopilot.problemogenesis=ON` (`e0_head_to_head_20261214T044925Z`, 19m1s):**
+  - `arm_c_full_ice` scored `0.20` leading / `0.30` top-3 (down `-0.10` from `0.30 / 0.40`).
+  - **Diagnosis:** One-shot root-cause accuracy is the wrong test for endogenous question generation, and extra generated questions mid-cycle can dilute focus.
+  - **Verdict:** Keep **OFF** for one-shot root-cause runs; evaluate separately on initiative / question-quality benchmarks.

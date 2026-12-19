@@ -1,0 +1,368 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.2,
+      "top3_hit_rate": 0.3
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.2,
+      "top3_delta": 0.3
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.2,
+      "top3_delta": -0.3,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-14T04:49:25.205670+00:00",
+    "duration_s": 1057.0
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The connection pool configuration caps maximum clients at 20, which is insufficient for the 18 concurrent workers plus overhead, leading to TooManyConnectionsError.",
+        "top3": [
+          "The connection pool configuration caps maximum clients at 20, which is insufficient for the 18 concurrent workers plus overhead, leading to TooManyConnectionsError.",
+          "The PostgreSQL connection pool is exhausted because each worker holds a long\u2011lived transaction, causing TooManyConnectionsError and 503 responses.",
+          "Transient network latency spikes between the API layer and PostgreSQL cause connection attempts to exceed the 60\u202fs timeout, resulting in request timeouts and 503 responses."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The client is attempting to clone the non-existent branch main-v2 which was recently renamed to main, causing the clone process to hang and eventually time out.",
+        "top3": [
+          "The client is attempting to clone the non-existent branch main-v2 which was recently renamed to main, causing the clone process to hang and eventually time out.",
+          "An external intermediary proxy or firewall drops long-lived TCP connections after 10 minutes of heavy data transfer, simulating a client-side timeout.",
+          "The 14 GB packfile size combined with default network timeout limits (600 seconds) prevents large data transfers from completing within a single attempt, leading to cumulative retry exhaustion."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The retry mechanism in the llm_client is not respecting the retry-after header, leading to immediate retries and exacerbating rate limiting.",
+        "top3": [
+          "The retry mechanism in the llm_client is not respecting the retry-after header, leading to immediate retries and exacerbating rate limiting.",
+          "A recent change in the LLM provider's rate limiting policy has lowered the allowed request threshold, causing previously valid batch analysis to exceed limits.",
+          "The LLM provider's rate limiting mechanism is triggering 429 errors due to a sudden spike in requests from the batch analysis."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, slow; case focus: container determine instead restart)",
+        "top3": [
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, slow; case focus: container determine instead restart)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load; case focus: container determine instead restart)",
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: container determine instead restart)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging startup failure is caused by an explicit configuration error where the VECTOR_STORE environment variable points to an unimplemented Pinecone backend copied from legacy templates.",
+        "top3": [
+          "The staging startup failure is caused by an explicit configuration error where the VECTOR_STORE environment variable points to an unimplemented Pinecone backend copied from legacy templates.",
+          "The staging container crashes due to a dependency mismatch where the application attempts to initialize a vector store backend that lacks the necessary underlying client library package in the python environment.",
+          "The staging environment startup crash is driven by an environment discrepancy where the deployment pipeline injects a legacy terraform configuration template containing outdated vector store settings into staging."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, token, permission; case focus: authenticate determine browser complet)",
+        "top3": [
+          "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, token, permission; case focus: authenticate determine browser complet)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A race condition in the async log collector caused the worker-2 buffer to flush before worker-1, resulting in a non-monotonic sequence number assignment that violated the temporal ordering required by the Petri net validation.",
+        "top3": [
+          "A race condition in the async log collector caused the worker-2 buffer to flush before worker-1, resulting in a non-monotonic sequence number assignment that violated the temporal ordering required by the Petri net validation.",
+          "The log collector suffers from a capacity limit in the worker-1 buffer, causing events to be dropped or delayed, which results in the `tool_call` event (seq 3) being flushed after the `tool_result` (seq 2) due to backpressure.",
+          "The Petri net transition table contains a configuration error that incorrectly defines the prerequisite for `tool_result` as `tool_pending` instead of `tool_call`, causing a false positive when the intermediate state is not explicitly logged."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Dropping the triggers that compute the hash for new ledger entries caused the hash for 4120 to default to zero.",
+        "top3": [
+          "Dropping the triggers that compute the hash for new ledger entries caused the hash for 4120 to default to zero.",
+          "Deleting rows 4115-4119 removed the hash entries that 4120 depended on, breaking the chain.",
+          "The trigger error during purge caused SQLite to roll back the transaction partially, leaving ledger_id=4120 with an uninitialized hash."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The filesystem /dev/sda1 reached its capacity limit, preventing temporary files required for migration from being created.",
+        "top3": [
+          "The filesystem /dev/sda1 reached its capacity limit, preventing temporary files required for migration from being created.",
+          "An external factor, such as a concurrent process consuming disk space, caused the migration to fail.",
+          "The backup runner failure due to disk space exhaustion triggered a rollback, preventing the schema upgrade."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Concurrent write transactions from park_writer and ttl_purger threads cause database locks due to SQLite's default locking behavior.",
+        "top3": [
+          "Concurrent write transactions from park_writer and ttl_purger threads cause database locks due to SQLite's default locking behavior.",
+          "The DELETE journal_mode setting on Windows 11 exacerbates lock contention due to file system behavior.",
+          "An external process intermittently locks content_store.db, causing conflicts with dhriti.content_store."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    }
+  }
+}

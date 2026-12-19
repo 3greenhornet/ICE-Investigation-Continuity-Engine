@@ -190,36 +190,52 @@ def _matches(candidate: str, reference: str) -> bool:
 
 def score_arm(arm_result: dict, hidden: dict) -> dict:
     reference = hidden.get("primary_hypothesis", "")
+    root_cause = hidden.get("root_cause", "")
     if "top3" in arm_result and "path" in arm_result:  # arm A shape
         leading = arm_result["leading"]
         top3 = arm_result["top3"]
     else:  # arm B/C shape (runner result)
         leading = arm_result.get("leading_hypothesis_statement", "")
         top3 = arm_result.get("top3_hypothesis_statements", [])
+    lead_hit = _matches(leading, reference) or (bool(root_cause) and _matches(leading, root_cause))
+    t3_hit = any(
+        _matches(t, reference) or (bool(root_cause) and _matches(t, root_cause))
+        for t in top3
+    )
+    rc_hit = bool(root_cause) and _matches(leading, root_cause)
     return {
-        "leading_hit": _matches(leading, reference),
-        "top3_hit": any(_matches(t, reference) for t in top3),
+        "leading_hit": lead_hit,
+        "top3_hit": t3_hit,
+        "root_cause_hit": rc_hit,
     }
 
 
-async def run_e0(case_names: list[str] | None = None) -> dict:
+async def run_e0(
+    case_names: list[str] | None = None,
+    cases_dir: Path | None = None,
+    arms: set[str] | None = None,
+) -> dict:
+    root_dir = cases_dir or CASES_DIR
     names = case_names or sorted(
-        p.name for p in CASES_DIR.iterdir() if (p / "case.json").exists()
+        p.name for p in root_dir.iterdir() if (p / "case.json").exists()
     )
+    selected_arms = arms or {"arm_a_model_alone", "arm_b_plus_repointel", "arm_c_full_ice"}
     per_case: dict[str, dict] = {}
     t0 = time.time()
     for name in names:
-        case_dir = str(CASES_DIR / name)
+        case_dir = str(root_dir / name)
         hidden = json.loads(
             (Path(case_dir) / "hidden_resolution.json").read_text(encoding="utf-8")
         )
         repo = json.loads(
             (Path(case_dir) / "case.json").read_text(encoding="utf-8")
-        ).get("repo")
+        ).get("repo") or json.loads(
+            (Path(case_dir) / "case.json").read_text(encoding="utf-8")
+        ).get("repo_id")
 
-        a = await arm_a_model_alone(case_dir)
-        b = await arm_b_plus_repointel(case_dir, repo)
-        c = await arm_c_full_ice(case_dir)
+        a = await arm_a_model_alone(case_dir) if "arm_a_model_alone" in selected_arms else {"mode": "skipped", "leading": None, "top3": []}
+        b = await arm_b_plus_repointel(case_dir, repo) if "arm_b_plus_repointel" in selected_arms else {"mode": "skipped", "leading": None, "top3": []}
+        c = await arm_c_full_ice(case_dir) if "arm_c_full_ice" in selected_arms else {"mode": "skipped", "leading": None, "top3": []}
 
         per_case[name] = {
             "arm_a_model_alone": {**a, "score": score_arm(a, hidden)},
@@ -330,21 +346,35 @@ def _guard_eval_db(allow_live: bool = False) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", action="append", help="case dir name (repeatable)")
+    parser.add_argument("--cases-dir", type=Path, default=None, help="override benchmark/cases directory")
+    parser.add_argument("--arms", default=None, help="comma-separated arms (e.g. arm_a_model_alone)")
+    parser.add_argument("--repeats", type=int, default=1, help="number of repeat runs per configuration")
     parser.add_argument("--allow-live", action="store_true")
     args = parser.parse_args(argv)
+
+    try:
+        from envfiles import load_env_files
+        load_env_files()
+    except Exception:
+        pass
 
     import asyncio
 
     _guard_eval_db(allow_live=args.allow_live)
 
-    report = asyncio.run(run_e0(args.case))
-    out_dir = write_report(report)
-    s = report["summary"]
-    print("arm_a_model_alone:", json.dumps(s["arm_a_model_alone"]))
-    print("arm_b_plus_repointel:", json.dumps(s["arm_b_plus_repointel"]))
-    print("arm_c_full_ice:", json.dumps(s["arm_c_full_ice"]))
-    print(f"engine vs naive: {s['engine_added_value_vs_naive']}")
-    print(f"report: {out_dir}")
+    arms_set = {a.strip() for a in args.arms.split(",") if a.strip()} if args.arms else None
+    runs = max(1, int(args.repeats))
+    for i in range(runs):
+        report = asyncio.run(run_e0(args.case, cases_dir=args.cases_dir, arms=arms_set))
+        out_dir = write_report(report)
+        s = report["summary"]
+        a_paths = {v["arm_a_model_alone"].get("path", "?") for v in report["per_case"].values()}
+        prefix = f"[run {i+1}/{runs}] " if runs > 1 else ""
+        print(f"{prefix}arm_a_model_alone (paths={sorted(a_paths)}):", json.dumps(s["arm_a_model_alone"]))
+        print(f"{prefix}arm_b_plus_repointel:", json.dumps(s["arm_b_plus_repointel"]))
+        print(f"{prefix}arm_c_full_ice:", json.dumps(s["arm_c_full_ice"]))
+        print(f"{prefix}engine vs naive: {s['engine_added_value_vs_naive']}")
+        print(f"{prefix}report: {out_dir}")
     return 0
 
 

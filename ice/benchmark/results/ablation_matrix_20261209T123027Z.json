@@ -1,0 +1,213 @@
+{
+  "harness": "ablation_matrix",
+  "seed": 11,
+  "mechanisms": [
+    "temporal_resolution",
+    "contradiction_scan",
+    "observer",
+    "endogenous",
+    "homeostasis"
+  ],
+  "arms": [
+    {
+      "case_id": "case_d294f5a7f9d2",
+      "active": [],
+      "wall_seconds": 0.026,
+      "notes": {},
+      "state_delta": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 0,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      },
+      "state_after": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 11,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      }
+    },
+    {
+      "case_id": "case_fce4bfc02634",
+      "active": [
+        "temporal_resolution"
+      ],
+      "wall_seconds": 0.368,
+      "notes": {
+        "temporal_resolutions": 1
+      },
+      "state_delta": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 1,
+        "temporal_resolutions": 1,
+        "dynamics_rows": 0
+      },
+      "state_after": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 12,
+        "temporal_resolutions": 1,
+        "dynamics_rows": 0
+      }
+    },
+    {
+      "case_id": "case_de8183ae0c43",
+      "active": [
+        "contradiction_scan"
+      ],
+      "wall_seconds": 18.748,
+      "notes": {
+        "contradiction_pairs_checked": 4,
+        "contradictions_found": 2
+      },
+      "state_delta": {
+        "contradictions": 1,
+        "questions": 0,
+        "events": 1,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      },
+      "state_after": {
+        "contradictions": 1,
+        "questions": 0,
+        "events": 12,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      }
+    },
+    {
+      "case_id": "case_7bd525f57a28",
+      "active": [
+        "observer"
+      ],
+      "wall_seconds": 1.148,
+      "notes": {
+        "observer_mode": "raised",
+        "observer_questions": 1,
+        "observer_observations": 1
+      },
+      "state_delta": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 2,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      },
+      "state_after": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 13,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      }
+    },
+    {
+      "case_id": "case_8a4adfb244e8",
+      "active": [
+        "endogenous"
+      ],
+      "wall_seconds": 0.429,
+      "notes": {
+        "endogenous_candidates": 1,
+        "endogenous_kinds": [
+          "unexplained_observation"
+        ]
+      },
+      "state_delta": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 0,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      },
+      "state_after": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 11,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 0
+      }
+    },
+    {
+      "case_id": "case_5cb6ebe71e83",
+      "active": [
+        "homeostasis"
+      ],
+      "wall_seconds": 0.316,
+      "notes": {
+        "pressures": {
+          "coherence": 0.0,
+          "completion": 0.0,
+          "maintenance": 0.0,
+          "curiosity": 0.078,
+          "care": 0.0,
+          "rest": 0.922
+        }
+      },
+      "state_delta": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 0,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 1
+      },
+      "state_after": {
+        "contradictions": 0,
+        "questions": 0,
+        "events": 11,
+        "temporal_resolutions": 0,
+        "dynamics_rows": 1
+      }
+    },
+    {
+      "case_id": "case_2098ca439bdd",
+      "active": [
+        "temporal_resolution",
+        "contradiction_scan",
+        "observer",
+        "endogenous",
+        "homeostasis"
+      ],
+      "wall_seconds": 5.355,
+      "notes": {
+        "temporal_resolutions": 1,
+        "contradiction_pairs_checked": 4,
+        "contradictions_found": 2,
+        "observer_mode": "raised",
+        "observer_questions": 1,
+        "observer_observations": 1,
+        "endogenous_candidates": 1,
+        "endogenous_kinds": [
+          "unexplained_observation"
+        ],
+        "pressures": {
+          "coherence": 0.45,
+          "completion": 0.0,
+          "maintenance": 0.0,
+          "curiosity": 0.078,
+          "care": 0.0,
+          "rest": 0.0
+        }
+      },
+      "state_delta": {
+        "contradictions": 1,
+        "questions": 0,
+        "events": 4,
+        "temporal_resolutions": 1,
+        "dynamics_rows": 1
+      },
+      "state_after": {
+        "contradictions": 1,
+        "questions": 0,
+        "events": 15,
+        "temporal_resolutions": 1,
+        "dynamics_rows": 1
+      }
+    }
+  ],
+  "interactions": [],
+  "finished_at": "2026-12-09T12:30:27.171058+00:00"
+}

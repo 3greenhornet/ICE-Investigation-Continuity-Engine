@@ -1,0 +1,370 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.5,
+      "top3_hit_rate": 0.5
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": -0.5,
+      "top3_delta": -0.5
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": 0.0,
+      "top3_delta": 0.0,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-13T18:54:07.709144+00:00",
+    "duration_s": 86.6
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The PostgreSQL connection pool was exhausted due to workers holding connections for too long.",
+        "top3": [
+          "The PostgreSQL connection pool was exhausted due to workers holding connections for too long.",
+          "The Redis cache was evicting session keys, causing auth middleware to retry and leading to a cascade of errors.",
+          "The API's database connection pooling configuration was not properly scaled to handle the increased load during peak hours."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the GitHub repository's branch rename from 'main-v2' to 'main' yesterday caused the cloning process to fail because it was still attempting to clone the non-existent 'main-v2' branch.",
+        "top3": [
+          "The single most likely root cause is that the GitHub repository's branch rename from 'main-v2' to 'main' yesterday caused the cloning process to fail because it was still attempting to clone the non-existent 'main-v2' branch.",
+          "The large size of the repository's packfiles (14 GB) exceeded the platform's ingestion capacity, leading to repeated timeouts and eventual failure.",
+          "The GitHub API rate limits were not the initial cause, but the repeated retry attempts depleted the rate limit, causing subsequent requests to fail."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The upstream LLM provider's rate limiting is the most likely root cause",
+        "top3": [
+          "The upstream LLM provider's rate limiting is the most likely root cause",
+          "The developer's comment about the LLM provider's DNS flapping may indicate a DNS resolution issue",
+          "The consistent pattern of in-flight requests and 429 responses may suggest a misconfigured or overwhelmed load balancer"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is the large batch inference processing time for 12004 chunks",
+        "top3": [
+          "The single most likely root cause is the large batch inference processing time for 12004 chunks",
+          "Slow NFS disk reads when loading .npy files",
+          "Inefficient chunker production or processing of 12004 chunks for repo_42"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the VECTOR_STORE environment variable is set to 'pinecone' in the staging environment, which is not implemented in this release.",
+        "top3": [
+          "The single most likely root cause is that the VECTOR_STORE environment variable is set to 'pinecone' in the staging environment, which is not implemented in this release.",
+          "The Docker image is missing the required 'faiss-cpu' library",
+          "The health checks are failing due to an incompatible version of 'faiss-cpu' or 'numpy' libraries"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The DHRITI_YOUTUBE_CLIENT_ID environment variable is not set in the crontab environment where the dhriti mirror job runs",
+        "top3": [
+          "The DHRITI_YOUTUBE_CLIENT_ID environment variable is not set in the crontab environment where the dhriti mirror job runs",
+          "The OAuth app's client secret was indeed revoked by Google",
+          "The refresh token stored in /home/user/.dhriti/youtube_refresh_token is invalid or expired"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is the async log collector inverting the sequence of events, specifically swapping the order of seq 2 and seq 3, which caused the tool_result to be reported before the prerequisite tool_call.",
+        "top3": [
+          "The single most likely root cause is the async log collector inverting the sequence of events, specifically swapping the order of seq 2 and seq 3, which caused the tool_result to be reported before the prerequisite tool_call.",
+          "A bug in the Petri net transition table is causing the missing_prerequisite_token error.",
+          "The dhriti conform tool itself has a flaw in handling session events, leading to the first_divergence error."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Junior admin's deletion of rows 4115-4119 and dropping of triggers",
+        "top3": [
+          "Junior admin's deletion of rows 4115-4119 and dropping of triggers",
+          "Disk sector corruption as initially suspected by the ops engineer",
+          "Trigger error causing unintended modifications to the SQLite database"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "The single most likely root cause is that the disk where the backups are stored is full, as indicated by the 'No space left on device' error.",
+        "top3": [
+          "The single most likely root cause is that the disk where the backups are stored is full, as indicated by the 'No space left on device' error.",
+          "A syntax error in migration SQL step 7, as initially suspected by the developer, could have caused the abortion of the schema migration.",
+          "An issue with the backup_runner process itself, unrelated to disk space or SQL syntax, might be the root cause of the migration failure."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "path": "llm",
+        "leading": "Concurrent write transactions by park_writer and ttl_purger threads",
+        "top3": [
+          "Concurrent write transactions by park_writer and ttl_purger threads",
+          "Insufficient database locking mechanism in sqlite3",
+          "Inadequate Windows 11 system resource allocation for dhriti daemon operations"
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

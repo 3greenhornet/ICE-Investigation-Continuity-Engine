@@ -37,6 +37,13 @@ logger = logging.getLogger(__name__)
 # -----------------------------------------------------------------------------
 # Monologue‑specific fallback chain (identical structure to dialogue)
 # -----------------------------------------------------------------------------
+# Load .env / ICE_ENV_FILES before reading provider API keys at import time.
+try:
+    from envfiles import load_env_files as _load_env_files
+    _load_env_files()
+except Exception:
+    pass
+
 # --- Fallback chain with preferred ordering and key validation ---
 _FALLBACK_CANDIDATES = [
     ("groq/openai/gpt-oss-120b", os.getenv("GROQ_API_KEY")),

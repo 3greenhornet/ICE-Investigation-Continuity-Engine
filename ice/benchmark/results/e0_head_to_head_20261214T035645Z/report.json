@@ -1,0 +1,420 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.2,
+      "top3_hit_rate": 0.4
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.0,
+      "top3_delta": 0.0
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": 0.2,
+      "top3_delta": 0.4,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-14T03:56:45.595812+00:00",
+    "duration_s": 30155.6
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "A bug in the ingestion worker leaves transactions open on error paths, leaking DB connections over time until the pool is exhausted.",
+        "top3": [
+          "A bug in the ingestion worker leaves transactions open on error paths, leaking DB connections over time until the pool is exhausted.",
+          "The PostgreSQL connection pool is mis\u2011configured with a max size too low for the peak worker count, triggering TooManyConnections errors.",
+          "Long\u2011running ingestion transactions hold DB connections, exhausting the PostgreSQL connection pool and causing 503s."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The 14\u202fGB repository exceeds the default 600\u2011second git timeout, causing successive clone attempts to abort after exactly 10 minutes each.",
+        "top3": [
+          "The 14\u202fGB repository exceeds the default 600\u2011second git timeout, causing successive clone attempts to abort after exactly 10 minutes each.",
+          "Intermittent network instability (packet loss or throttling) caused the large data transfer to stall, triggering the 600\u2011second timeout on each attempt.",
+          "The raw subprocess wrapper in github_client.py does not clean up timed\u2011out git processes, leading to zombie processes that exhaust system resources and cause the final failure after 30\u202fminutes."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The client's retry logic is misconfigured to ignore the server's 'retry-after' header, causing a fixed 30-second sleep that is shorter than the provider's 120-second rate limit window, leading to immediate re-throttling.",
+        "top3": [
+          "The client's retry logic is misconfigured to ignore the server's 'retry-after' header, causing a fixed 30-second sleep that is shorter than the provider's 120-second rate limit window, leading to immediate re-throttling.",
+          "A recent deployment introduced a race condition in the query pipeline where multiple threads attempt to acquire the rate limiter simultaneously, causing them to bypass the limit and flood the API.",
+          "The client's connection pool is exhausted, causing requests to queue internally and then be sent in a burst when connections are released, leading to a spike in concurrent requests that triggers rate limiting."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The vector index restoration process is inherently CPU-bound due to a lack of parallelization in the chunking or embedding validation step, and the 12004 chunks exceed the single-threaded processing capacity.",
+        "top3": [
+          "The vector index restoration process is inherently CPU-bound due to a lack of parallelization in the chunking or embedding validation step, and the 12004 chunks exceed the single-threaded processing capacity.",
+          "The vector index restoration process failed to utilize the cached embeddings file because the cache was invalidated by the recent commit, forcing a full re-embedding of all chunks.",
+          "The .npy file was corrupted or partially written due to the recent commit process, causing the loader to fail validation and trigger a full re-embedding."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The crash occurs because the VECTOR_STORE variable is set to pinecone, a backend that is not implemented in the current release.",
+        "top3": [
+          "The crash occurs because the VECTOR_STORE variable is set to pinecone, a backend that is not implemented in the current release.",
+          "A recent commit introduced an explicit NotImplementedError for the pinecone backend, so any deployment that selects pinecone now aborts on startup.",
+          "An async race condition between FastAPI startup and VectorIndexer initialization causes the NotImplementedError to be raised before the backend selection logic completes."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='209c838c-6b85-5d3c-a8ad-64a454fc1aa5' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The OAuth client ID environment variable is set in the interactive shell but the `dhriti` CLI tool caches its configuration or environment state in a way that persists across sessions, causing the nightly job to use a cached invalid state.",
+        "top3": [
+          "The OAuth client ID environment variable is set in the interactive shell but the `dhriti` CLI tool caches its configuration or environment state in a way that persists across sessions, causing the nightly job to use a cached invalid state.",
+          "The nightly cron job fails because the `DHRITI_YOUTUBE_CLIENT_ID` environment variable is not exported in the crontab environment, causing the OAuth client initialization to fail before token validation.",
+          "The interactive authentication succeeded and wrote a valid refresh token, but the nightly job is using a stale or corrupted token file path due to a different HOME resolution or file permission issue in the cron context."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "Corruption of the sequence numbers during buffer flush caused the replay engine to think the tool_result arrived before the tool_call, leading to a false missing prerequisite detection.",
+        "top3": [
+          "Corruption of the sequence numbers during buffer flush caused the replay engine to think the tool_result arrived before the tool_call, leading to a false missing prerequisite detection.",
+          "The replay_trace implementation treats sequence numbers as the sole ordering signal, so when the async collector inverts buffers the engine misorders events and incorrectly reports a missing prerequisite.",
+          "The Petri net transition table incorrectly marks tool_result as requiring a tool_pending token, so any tool_result triggers a missing_prerequisite_token regardless of prior events."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "Direct manual deletion of rows by the junior admin bypassed the tamper-evident linkage logic, causing the mismatch at ledger_id=4120.",
+        "top3": [
+          "Direct manual deletion of rows by the junior admin bypassed the tamper-evident linkage logic, causing the mismatch at ledger_id=4120.",
+          "Imminent disk capacity exhaustion caused the operating system to fail a full page write during the cleanup, leaving the previous hash field truncated to zeros.",
+          "Hardware-level disk sector corruption selectively zeroed out the previous hash field of ledger_id=4120, tricking SQLite's page integrity check while failing cryptographic validation."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The backup_runner component fails due to the full backup partition, and its failure aborts the startup before migrations run.",
+        "top3": [
+          "The backup_runner component fails due to the full backup partition, and its failure aborts the startup before migrations run.",
+          "A configuration error mounts the backups directory on the same 20\u202fGB partition as the database, causing space competition and preventing upgrades.",
+          "The upgrade aborts because the /var/lib/dhriti/backups filesystem is completely full, preventing required temporary writes."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "llm",
+        "leading": "The DELETE journal mode on Windows prevents atomic rollback and causes lock contention when concurrent write transactions overlap, unlike the default WAL mode which allows concurrent reads and single writer without blocking.",
+        "top3": [
+          "The DELETE journal mode on Windows prevents atomic rollback and causes lock contention when concurrent write transactions overlap, unlike the default WAL mode which allows concurrent reads and single writer without blocking.",
+          "The concurrent write transactions from park_writer and ttl_purger create a race condition where both attempt to acquire the exclusive write lock simultaneously, causing one to fail due to the default busy_timeout being too short.",
+          "Windows antivirus or file indexing services are intermittently locking the content_store.db file, preventing SQLite from acquiring the necessary write locks, while the main ledger.db is excluded from such scanning."
+        ],
+        "consult": {
+          "consulted": true,
+          "live_repointel": true,
+          "code_evidence_added": 1,
+          "detail": "pre-induction consult on repo='16bcd562-76d0-56d5-88f5-0c3a348842d4' (live=True)"
+        },
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    }
+  }
+}

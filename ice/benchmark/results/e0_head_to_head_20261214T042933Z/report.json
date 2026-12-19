@@ -1,0 +1,370 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.3,
+      "top3_hit_rate": 0.4
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.3,
+      "top3_delta": 0.4
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.3,
+      "top3_delta": -0.4,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-14T04:29:33.280209+00:00",
+    "duration_s": 1128.9
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A recent code change made workers open a single transaction for both AST parsing and embedding writes, lengthening transaction time and causing connection exhaustion during batch onboarding.",
+        "top3": [
+          "A recent code change made workers open a single transaction for both AST parsing and embedding writes, lengthening transaction time and causing connection exhaustion during batch onboarding.",
+          "The surge of active workers holds PostgreSQL connections for over a minute, exhausting the connection pool and causing 503 responses.",
+          "PostgreSQL\u2019s max_connections setting is too low for the peak ingestion load, so new requests are rejected before the API can respond."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The clone failed because the client was still targeting the renamed branch `main\u2011v2`, which no longer exists.",
+        "top3": [
+          "The clone failed because the client was still targeting the renamed branch `main\u2011v2`, which no longer exists.",
+          "Intermittent network instability between the client and GitHub caused repeated connection drops, leading to the observed timeouts.",
+          "Corruption in the remote packfiles caused the clone process to stall and eventually time out."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The reasoning pipeline's client enforces a maximum exponential backoff sleep cap of 30 seconds while simultaneously flooding the provider with 64 concurrent requests, causing continuous rate-limit exhaustion despite a 120-second server retry-after instruction.",
+        "top3": [
+          "The reasoning pipeline's client enforces a maximum exponential backoff sleep cap of 30 seconds while simultaneously flooding the provider with 64 concurrent requests, causing continuous rate-limit exhaustion despite a 120-second server retry-after instruction.",
+          "The pipeline execution engine contains a race condition where multiple worker threads simultaneously detect a batch timeout and re-queue identical payloads, resulting in a locked-in concurrency of exactly 64 requests that continuously regenerate 429s.",
+          "A recent configuration deployment reduced the account-level token-bucket capacity at the LLM provider, causing any batch workload exceeding 64 concurrent requests to immediately exhaust the minute quota and enter a multi-minute stall loop."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The cached .npy file was from a prior commit and did not contain embeddings for the four new markdown files, forcing a full re\u2011embedding of all chunks.",
+        "top3": [
+          "The cached .npy file was from a prior commit and did not contain embeddings for the four new markdown files, forcing a full re\u2011embedding of all chunks.",
+          "The four newly added markdown files increased the chunk count, adding extra embedding work that the system was not tuned for, leading to a proportional time increase.",
+          "The batch inference engine processes all 12\u202f004 chunks in a single large batch, saturating CPU/GPU resources and causing severe slowdown."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, release, rollout, version; case focus: immediately identify environ startup)",
+        "top3": [
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: deploy, deployment, release, rollout, version; case focus: immediately identify environ startup)",
+          "A misconfigured value (limit, threshold, flag) produces the observed behavior (observed signals: config, configuration; case focus: immediately identify environ startup)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: traffic; case focus: immediately identify environ startup)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The dhriti mirror job relies on an environment variable not set in the crontab, such as PATH or HOME.",
+        "top3": [
+          "The dhriti mirror job relies on an environment variable not set in the crontab, such as PATH or HOME.",
+          "A race condition exists between the authentication callback and the crontab job execution.",
+          "The refresh token stored in /home/user/.dhriti/youtube_refresh_token is corrupted or expired."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "An async worker buffer flush race condition inverted the logged sequence of tool_call and tool_result, causing a false missing_prerequisite_token flag despite correct execution order.",
+        "top3": [
+          "An async worker buffer flush race condition inverted the logged sequence of tool_call and tool_result, causing a false missing_prerequisite_token flag despite correct execution order.",
+          "A memory corruption event in the log collector's sorting buffer swapped the sequence tags of seq=2 and seq=3 during ingestion.",
+          "Storage subsystem I/O throttling delayed the write operation for the worker-1 buffer, causing its events to be committed downstream after worker-2's buffer."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Dropping the database triggers during the cleanup removed the automated enforcement of hash-chain integrity, causing subsequent entries to default to zero hashes.",
+        "top3": [
+          "Dropping the database triggers during the cleanup removed the automated enforcement of hash-chain integrity, causing subsequent entries to default to zero hashes.",
+          "Manual deletion of rows 4115-4119 by the admin bypassed the application's hash-chain linkage update, leaving ledger_id=4120 pointing to a now-missing predecessor.",
+          "A race condition between the junior admin's manual deletion script and an active background verification daemon caused a partial write state at ledger_id=4120."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A dependency failure in the backup runner caused the startup to abort.",
+        "top3": [
+          "A dependency failure in the backup runner caused the startup to abort.",
+          "The backup partition's filesystem is corrupted, preventing writes.",
+          "The database schema upgrade failed due to insufficient disk space on the backup partition."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Concurrent write transactions from park_writer and ttl_purger collide under DELETE journal mode, causing an immediate SQLite lock error.",
+        "top3": [
+          "Concurrent write transactions from park_writer and ttl_purger collide under DELETE journal mode, causing an immediate SQLite lock error.",
+          "The house rule R\u2011007 forces journal_mode=DELETE, which is unsuitable for high\u2011concurrency workloads and directly leads to lock contention on content_store.db.",
+          "A previous incomplete transaction left a stale -journal file for content_store.db, so subsequent writes encounter a lingering lock state and fail."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true
+        }
+      }
+    }
+  }
+}
