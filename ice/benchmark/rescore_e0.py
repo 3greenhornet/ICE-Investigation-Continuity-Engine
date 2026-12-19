@@ -58,7 +58,8 @@ DEFAULT_KEY = BENCH / "cases_heldout_scoring.json"
 CACHE_PATH = RESULTS_DIR / "rescore_cache.json"
 ARMS = ("arm_a_model_alone", "arm_b_plus_repointel", "arm_c_full_ice")
 PROMPT_VERSION = "rescore-v1"
-DEFAULT_JUDGES = "cohere_chat/command-a-03-2025"
+# Tried in order per answer; each result records which one judged it.
+DEFAULT_JUDGES = "cohere_chat/command-a-03-2025,nvidia_nim/nvidia/nemotron-3-ultra-550b-a55b"
 
 SYSTEM = ("You are a strict, consistent grader of incident diagnoses. Follow the rubric "
           "literally. Return ONLY valid JSON.")
@@ -175,6 +176,9 @@ class Judge:
             except Exception:
                 self.cache = {}
         self.calls = 0
+        self.errors: dict[str, str] = {}   # model -> last failure reason
+        self.dead: set[str] = set()        # models that failed 3 times in a row
+        self._streak: dict[str, int] = {}
 
     def save(self) -> None:
         RESULTS_DIR.mkdir(parents=True, exist_ok=True)
@@ -182,20 +186,21 @@ class Judge:
         tmp.write_text(json.dumps(self.cache, indent=1, sort_keys=True), encoding="utf-8")
         os.replace(tmp, CACHE_PATH)
 
-    async def _call(self, prompt: str, model: str) -> Optional[dict]:
+    async def _call(self, prompt: str, model: str) -> tuple[Optional[dict], Optional[str]]:
         from case_engine import llm
 
         orig = list(llm.ACTIVE_FALLBACK_MODELS)
         prev_role = os.environ.pop("LLM_ROLE_GENERAL", None)
         llm.ACTIVE_FALLBACK_MODELS[:] = [model]
         try:
-            return await llm._call_llm_json(
+            raw = await llm._call_llm_json(
                 prompt, system_prompt=SYSTEM, temperature=0.0, role="GENERAL",
                 operation="e0_rescore_judge", prompt_id="rescore_e0",
                 prompt_version=PROMPT_VERSION,
             )
-        except Exception:
-            return None
+            return raw, (None if raw is not None else "no parseable JSON returned")
+        except Exception as exc:  # the reason is reported, never swallowed
+            return None, f"{type(exc).__name__}: {str(exc)[:300]}"
         finally:
             llm.ACTIVE_FALLBACK_MODELS[:] = orig
             if prev_role is not None:
@@ -209,32 +214,73 @@ class Judge:
                     "red_herring_led": False, "code_located": 0, "empty_answer": True,
                     "judge_model": None}
         prompt = judge_prompt(case_key, answer)
+        reasons: dict[str, str] = {}
         for model in self.models:
+            if model in self.dead:
+                reasons[model] = "skipped: " + self.errors.get(model, "failed repeatedly")
+                continue
             k = hashlib.sha256(f"{PROMPT_VERSION}|{model}|{case_name}|{prompt}".encode()).hexdigest()
             if k in self.cache:
                 return self.cache[k]
             self.calls += 1
-            raw = await self._call(prompt, model)
-            res = interpret(case_key, answer, raw)
+            raw, err = await self._call(prompt, model)
+            res = interpret(case_key, answer, raw) if raw is not None else None
+            if res is None:
+                why = err or f"unusable judge JSON: {json.dumps(raw)[:200]}"
+                reasons[model] = why
+                # keep the FIRST real reason: after 5 failures ICE's global breaker opens and
+                # later calls only say "Circuit breaker open", which hides the cause
+                if model not in self.errors or "Circuit breaker open" in self.errors[model]:
+                    self.errors[model] = why
+                self._streak[model] = self._streak.get(model, 0) + 1
+                if self._streak[model] >= 3:
+                    self.dead.add(model)
+                continue
+            self._streak[model] = 0
             if res is not None:
                 res["judge_model"] = model
                 self.cache[k] = res
                 if self.calls % 10 == 0:
                     self.save()
                 return res
-        return {"error": "no judge answered", "judge_model": None}
+        return {"error": "no judge answered", "reasons": reasons, "judge_model": None}
+
+    def all_dead(self) -> bool:
+        return bool(self.models) and all(m in self.dead for m in self.models)
 
 
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
 
+class JudgeUnavailable(RuntimeError):
+    pass
+
+
 async def validate(judge: Judge, key: dict, cases_dir: Path) -> dict:
+    try:
+        return await _validate(judge, key, cases_dir)
+    except JudgeUnavailable as exc:
+        judge.save()
+        return {"passed": False, "aborted": str(exc), "judge_errors": judge.errors,
+                "ok": 0, "total": 0, "probes_all_ok": False, "failures": [], "items": []}
+
+
+async def _judge_or_abort(judge: Judge, name: str, ck: dict, text: str) -> dict:
+    r = await judge.judge(name, ck, text)
+    if "error" in r and judge.all_dead():
+        raise JudgeUnavailable(
+            "every judge model failed 3 times in a row; nothing was scored. "
+            f"Reasons: {judge.errors}")
+    return r
+
+
+async def _validate(judge: Judge, key: dict, cases_dir: Path) -> dict:
     items: list[dict] = []
     k01 = key["cases"].get("heldout_01_pg_pool_exhaustion")
     if k01:
         for text, want, want_rh in CASE01_PROBES:
-            r = await judge.judge("heldout_01_pg_pool_exhaustion", k01, text)
+            r = await _judge_or_abort(judge, "heldout_01_pg_pool_exhaustion", k01, text)
             ok = ("error" not in r and r["causes_found"] == want
                   and r["red_herring_led"] == want_rh)
             items.append({"case": "heldout_01_pg_pool_exhaustion", "answer": text, "probe": True,
@@ -245,12 +291,12 @@ async def validate(judge: Judge, key: dict, cases_dir: Path) -> dict:
         if not hidden_p.exists():
             continue
         hidden = json.loads(hidden_p.read_text(encoding="utf-8"))
-        r = await judge.judge(name, ck, hidden.get("primary_hypothesis", ""))
-        items.append({"case": name, "answer": "<primary_hypothesis>", "expected_causes": ">=1",
+        r = await _judge_or_abort(judge, name, ck, hidden.get("primary_hypothesis", ""))
+        items.append({"case": name, "answer": "<hidden primary_hypothesis> " + hidden.get("primary_hypothesis", "")[:160], "expected_causes": ">=1",
                       "expected_red_herring": False, "got": r,
                       "ok": "error" not in r and r["causes_found"] >= 1 and not r["red_herring_led"]})
         for rhs in ck.get("red_herrings", []):
-            r = await judge.judge(name, ck, rhs)
+            r = await _judge_or_abort(judge, name, ck, rhs)
             items.append({"case": name, "answer": rhs, "expected_causes": 0,
                           "expected_red_herring": True, "got": r,
                           "ok": "error" not in r and r["causes_found"] == 0 and r["red_herring_led"]})
@@ -422,6 +468,8 @@ def main(argv: list[str] | None = None) -> int:
             validation = await validate(judge, key, args.cases_dir)
             print(f"validation: {'PASSED' if validation['passed'] else 'FAILED'} "
                   f"{validation['ok']}/{validation['total']}")
+            if validation.get("aborted"):
+                print(f"validation ABORTED: {validation['aborted']}")
             for f in validation["failures"]:
                 print(f"  FAIL {f['case']}: {f['answer'][:70]!r} expected causes={f['expected_causes']} "
                       f"rh={f['expected_red_herring']} got causes={f['got'].get('causes_found')} "
