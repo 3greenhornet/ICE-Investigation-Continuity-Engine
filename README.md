@@ -49,6 +49,136 @@ ICE works on its own and with its sibling project
 └───────────────────────────────────────────────────────────────┘
 ```
 
+Why four planes: each plane only calls the plane below it. Routes, the CLI, the UI and the MCP server
+never write tables, so every change passes through `case_engine`, and `case_engine` always writes an
+event. The audit trail comes from this structure, not from developers remembering to log.
+
+### Key terms
+
+| Term | Meaning in ICE |
+|---|---|
+| **Case** | One investigation, with a type: `debug` (find a cause), `research` (answer a question) or `explore` (map an area). |
+| **Evidence** | A piece of observed material (log excerpt, document, tool output, human note) with its source and lineage. The only way information enters a case. |
+| **Claim** | One atomic statement extracted from evidence, with a **scope** (which host, service or group) and a **valid time**. |
+| **Hypothesis** | A candidate explanation, supported or contradicted by claims. Versioned: changes create new versions. |
+| **Contradiction** | A recorded conflict between two claims, stored once per pair. |
+| **Information gap** | Something the case explicitly doesn't know yet. |
+| **Action** | A proposed step (search, RepoIntel lookup, inspect, …) with an executor and a recorded outcome. |
+| **Event** | One row in `case_events` describing one change, numbered 1, 2, 3 … per case. |
+| **Autonomy Dial** | `AUTONOMY_LEVEL` 0–10: how much ICE may approve and run on its own. 0 = nothing. |
+
+## How it works: the core mechanisms
+
+### 1. Every change is a numbered event (`case_engine/__init__.py::_emit_event`)
+
+Each mutation writes exactly one row to `case_events(event_id, case_id, event_type, event_seq,
+wall_clock_time, payload)`, where `event_seq` is a gap-free counter **per case**. This makes the
+case auditable ("what did we know on Tuesday, and in what order?") and replayable (`replay.py`).
+
+```
+_emit_event(case_id, event_type, payload, conn=None)
+  1. event_type must be in the EVENT_TYPES allow-list
+  2. SELECT pg_advisory_xact_lock(hashtextextended(case_id, 0))   ← per-case lock
+  3. SELECT COALESCE(MAX(event_seq), 0) + 1 FROM case_events WHERE case_id = $1
+  4. INSERT INTO case_events (...)
+  (with conn: all inside the caller's transaction; the lock is released at commit/rollback)
+```
+
+**Why the lock exists.** Under Postgres's default isolation (READ COMMITTED), two writers on the same
+case could both read `MAX = 41` and both try to insert 42; the second failed on the unique
+`(case_id, event_seq)` constraint. This happened live when an abandoned goal sync and its retry ran at
+once. The transaction-scoped advisory lock makes the read-then-insert one step per case, while
+different cases never wait for each other.
+`tests/integration/test_event_seq_concurrency.py` fires 25 concurrent writes on one case and checks
+they get exactly 1..25.
+
+**Why not a `SERIAL` column?** A sequence is one counter for the whole table: numbers wouldn't be per
+case, and rolled-back transactions leave gaps. `SELECT … FOR UPDATE` on the case row would also work,
+but it blocks unrelated updates to that row; `SERIALIZABLE` + retry would work but makes every writer
+handle retries.
+
+### 2. Evidence → claims → contradictions: a cost funnel
+
+```
+ text ─► ingest_evidence ─► extract_claims ─► find_contradicting_claims ─► detect_contradiction
+         embed, dedupe,       LLM per text;     word overlap + negation      idempotency → scope gate →
+         weight, event        CSV rows: no LLM  roots, NLI rerank, top 20    time gate → local NLI →
+                                                                             LLM judge → insert + event
+```
+
+Each stage is cheaper than the next and discards what it safely can, so the expensive LLM judge only
+sees real suspects.
+
+- **Ingestion (`evidence.py`).** Text is embedded locally (`BAAI/bge-base-en-v1.5`, 768-d). If an
+  existing item in the case has cosine similarity **> 0.95** (pgvector `<=>`), the new item joins its
+  **duplicate cluster**; without embeddings it falls back to exact matching on normalised text. When
+  hypothesis confidence is computed (`hypothesis.py`), each cluster counts as **one** source, so five
+  copies of one alert are not five confirmations (`ENABLE_SOURCE_INDEPENDENCE`).
+- **Quality and weights.** Each evidence type has a quality floor (MEASUREMENT 0.95, TOOL_RESULT 0.90,
+  … HUMAN_ASSERTION 0.50, MODEL_INFERENCE 0.0), capped by the source type (a document *reporting* a
+  measurement is not the measurement). ICE's own model inferences weigh **0.0**, so the system can
+  never confirm its own guesses. An external LLM's analysis weighs at most **0.4**: a placeholder that
+  `calibration.py` may only *lower*, by Bayesian shrinkage, once at least 20 resolved outcomes exist
+  for that LLM (`ICE_LLM_WEIGHT_CALIBRATION`, `ICE_LLM_WEIGHT_MIN_SAMPLES`, `ICE_LLM_WEIGHT_MAX`).
+  Confidence = sigmoid(support − contradiction). It is a score, **not** a calibrated probability.
+- **Claims (`claim.py`).** The LLM splits evidence into atomic claims with scope and valid time
+  (deterministic fallback without an LLM). Tables are not sent to the LLM: each CSV row becomes one
+  MEASUREMENT claim, with the row's categorical columns as scope.
+- **Candidates (`claim.find_contradicting_claims`).** Instead of comparing all pairs (50 claims = 1,225
+  pairs), claims are scored by word overlap (Jaccard ≥ 0.15), where a negated word also adds its root
+  ("unhealthy" → "healthy"). The top 20 are kept; the top 12 can be reranked with the local NLI model.
+- **Judge (`contradiction.detect_contradiction`)**, cheapest check first:
+  1. an existing contradiction on (A,B) or (B,A) is returned as is (no LLM call, no event);
+  2. **scope gate**: different hosts or groups can't contradict;
+  3. **time gate**: disjoint time ranges can't contradict ("healthy at 09:00", "unhealthy at 10:00");
+  4. **local NLI pre-filter** (`cross-encoder/nli-deberta-v3-small`): P(contradiction) below
+     `ICE_NLI_CONTRADICTION_MIN` (0.10) stops here with zero LLM calls;
+  5. the **LLM judge** (deterministic antonym fallback when no provider answers); accepted at
+     confidence ≥ 0.7;
+  6. `INSERT … ON CONFLICT (case_id, claim_pair_key) DO NOTHING`. `claim_pair_key` is the same for
+     (A,B) and (B,A), so racing workers produce one row and one event.
+
+### 3. The autopilot: a learning scheduler (`case_engine/autopilot.py`)
+
+Every mechanism above used to wait for someone to call it; real cases had evidence but zero claims.
+The autopilot is a **blackboard system**: the case state is the blackboard, and **15 knowledge
+sources** (`extract_claims`, `check_contradictions`, `induce_hypotheses`, `falsify_leading_hypothesis`,
+`investigation_cycle`, `research_open_gap`, `consult_repointel`, …) each have a trigger saying *when*
+they can help.
+
+Each step:
+1. **Gates.** `AUTONOMY_LEVEL` 0 = off; each knowledge source has a minimum level (1 reasoning,
+   2 goals and web research, 3 read-only actions). Code changes are never applied by the autopilot.
+2. **Budget.** At most `ICE_AUTOPILOT_LLM_BUDGET` (300) LLM calls per day.
+3. **Candidates.** For each (case, knowledge source) whose trigger fires and that isn't *asleep* (it ran
+   before, changed nothing, and the case hasn't changed since), draw θ from its Beta belief for that
+   case type (**Thompson sampling**) and score `θ × staleness` (up to 3× for cases nobody visited).
+4. Run the top candidate and measure what changed.
+5. **Reward** `r = 1 − exp(−gain / (1 + LLM calls))`: progress per unit of cost, in 0..1. Resolutions
+   weigh far more than volume (a resolved contradiction 2.5, an extracted claim 0.15), and cheap
+   events are capped per step, so the scheduler can't learn to produce noise.
+6. Update the belief (`a += r`, `b += 1 − r`). Mechanisms that only *propose* actions get **delayed
+   credit** when those actions later produce evidence.
+7. Save state atomically (`data/autopilot.json`) with a journal entry explaining the choice and its
+   score factors.
+
+### 4. Choosing and surviving LLM providers (`case_engine/llm.py`)
+
+LiteLLM tries providers in a chain ordered by measured F1 (`benchmark/card_models.py`), with a local
+Ollama model last. Each provider has **its own circuit breaker** (one dead key no longer blocks the
+rest). Auth, billing or unknown-model errors **quarantine** a provider for an hour
+(`ICE_LLM_PROVIDER_QUARANTINE`). On a rate limit ICE waits for the hinted reset, up to
+`ICE_LLM_MAX_WAIT` (120 s), instead of silently dropping to a weaker model. Output is capped at
+`ICE_LLM_MAX_TOKENS` (4096) and every call can be logged in the LLM ledger (`ENABLE_LLM_LEDGER`).
+
+### 5. Routing searches (`case_engine/router.py`)
+
+A SEARCH action goes either to the web or to the codebase (RepoIntel). Each route has 15 seed example
+questions. The query is embedded locally, and each route scores the mean of its top-3 cosine
+similarities. If the two routes are within `ROUTER_MIN_MARGIN` (0.015), the router abstains and a
+keyword rule decides. When a routed search produces evidence, the query becomes a new example
+(online k-nearest-neighbour learning, capped at 400 per route).
+
 ## What it can do
 
 Each case has a type (`debug`, `research` or `explore`) that changes how the engine behaves.
@@ -135,6 +265,12 @@ Without an LLM it falls back to built-in Socratic questions, labelled as such.
 
 | What | Result | Source |
 |---|---|---|
+| Contradiction judge alone, 80 human-labelled MNLI pairs | precision **0.971** (33/34), recall **0.825**, F1 **0.892**; 38 of 40 non-contradictions skipped by the NLI pre-filter with **0** LLM calls | `benchmark/REPORT_CARD.md` (`card_contradiction_20261203T024727.json`) |
+| Contradiction funnel end to end (5 cases, `ice_eval`) | LLM calls **57.6 → 15.8 per case (−72.6%)**; semantic false positives 3 → 1; planted contradictions found **2/5** | `benchmark/REPORT_CARD.md` (`card_pipeline_20261203T034513.json`) |
+| Hypothesis induction (same runs) | true root cause ranked 1st in **4/5**, in the top 3 in **5/5** (independent Cohere judge) | same |
+| Claim extraction (clean v3 prompt, no benchmark examples in prompts) | planted facts captured 10/10, root cause 5/5, 3.6 LLM calls per case | `benchmark/REPORT_CARD.md` |
+| Investigative loop (`card_loop.py`) | 3/7 → **7/7** links pass after fixes; clean and misleading controls stayed clean | `benchmark/REPORT_CARD.md` |
+| Cross-domain discovery, 8 problems with known cross-field answers | domain-locked research 0/8; discovery 1/8; discovery + structural ranking **3/8** | `benchmark/discovery_live.py`, `docs/HANDOFF.md` |
 | Search routing on 16 held-out questions | semantic router **15/16**, keyword rules 9/16 | `benchmark/router_eval.py` |
 | Cross-field paper retrieval (CPR-eval, 80 queries) | hybrid recall@10 **0.29** vs TF-IDF 0.28, bge 0.25, random 0.17 | `benchmark/results/cpr_eval_*.json` |
 | Concurrent event writes | no duplicate sequence numbers under parallel writers | `tests/integration/test_event_seq_concurrency.py` |
@@ -148,7 +284,24 @@ Without an LLM it falls back to built-in Socratic questions, labelled as such.
 - The router's test set is small (16 questions).
 - The exploration lane makes suggestions far more diverse, but the quality of distant picks is mixed:
   the structural match behind them (TF-IDF) is noisy. Better structural matching is the next step.
-- The offline (no-LLM) benchmark path is a floor, not the quality path.
+- The offline (no-LLM) benchmark path is a floor, not the quality path. Without any LLM, ICE finds
+  0/5 planted contradictions and ranks the root cause first in 1/5 cases: LLM capacity is a quality
+  issue, not only a speed issue.
+- The contradiction judge is precise (0.971), but end-to-end recall is 2/5: the claim extractor
+  sometimes paraphrases a conflict away before the judge sees it. Extraction is the bottleneck. The
+  practice set is only 5 cases, and two of its planted contradictions are debatable.
+- `ingest_evidence` inserts the evidence row and then emits its event in a **separate**
+  transaction. A crash between the two could leave evidence without its event. Most other mutation
+  paths pass their connection to `_emit_event`, so their change and event commit together.
+- Confidence values are scores, not calibrated probabilities.
+- The autopilot has been run through `scripts/autopilot_run.py` and FastAPI's TestClient, not yet as a
+  long-running loop inside the live API. Several mechanisms (falsification, predictions, gaps, causal
+  links, decomposition) have no quality benchmark yet.
+- The 0.4 weight for external LLM analyses is a placeholder until enough resolved outcomes exist to
+  calibrate it.
+- Benchmarks run on a separate `ice_eval` database; the harnesses refuse other databases. A
+  third-party benchmark run that put benchmark examples into prompts was withdrawn, and
+  `tests/unit/test_benchmark_prompt_leakage.py` now fails if that happens again.
 
 ## Quick start
 
@@ -189,7 +342,52 @@ python cli/cli.py research brief <case_id>
 **MCP (Claude Code, Cursor):** run `python -m app.mcp.server` from `ice/`. See `mcp.example.json` for a
 client config. The server is stdio-only.
 
-**Tests:**
+| `ICE_MCP_MODE` | Tools exposed |
+|---|---|
+| `full` (default) | Every tool in `app/mcp/tools_registry.py` (103). The seven core tools are marked to load up front. |
+| `compact` | The seven core tools (`ask_ice`, `get_case_summary`, `list_cases`, `ice_list_goals`, `ingest_evidence`, `ice_discover`, `decide`) plus `ice_find_tools` and `ice_call_tool`, which find and call any other tool in one hop. About 88% fewer schema tokens in the client's context. |
+
+Because stdout carries the MCP protocol, the server never prints to it, and on Windows it reads stdin
+in a thread (asyncio pipes fail on the Proactor event loop).
+
+## Configuration
+
+ICE reads its settings from the process environment once at start-up; it does not load `.env` by
+itself. `ice/.env.example` documents every variable. To reuse another `.env` file's provider keys,
+set `ICE_ENV_FILES` (see `ice/envfiles.py`). The ones you are most likely to touch:
+
+| Variable | Default in `.env.example` | What it does |
+|---|---|---|
+| `DATABASE_URL` | `postgresql://…/ice_cognitive` | Postgres with pgvector. Use separate `ice_test` / `ice_eval` databases for tests and benchmarks |
+| `DB_POOL_MIN`, `DB_POOL_MAX` | 1, 10 | asyncpg connection pool size |
+| `AUTONOMY_LEVEL` | `0` | 0–10: what ICE may approve and execute without you; also gates the autopilot |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `COHERE_API_KEY`, … | empty | LLM providers for the LiteLLM chain |
+| `LOCAL_LLM_FALLBACK`, `LOCAL_LLM_MODEL`, `OLLAMA_API_BASE` | `1`, `ollama_chat/qwen2.5:3b` | Local model tried last when it answers |
+| `EMBEDDING_BACKEND`, `LOCAL_EMBEDDING_MODEL` | `local`, `BAAI/bge-base-en-v1.5` | Evidence embeddings (768-d). Never mix backends in one database; re-embed with `scripts/reembed_evidence.py` |
+| `ENABLE_CONTRADICTIONS`, `ENABLE_SOURCE_INDEPENDENCE`, `ENABLE_REPLAY`, `ENABLE_LLM_LEDGER` | `true` | Core features; benchmarks switch them off to measure their effect |
+| `ENABLE_FALSIFICATION_LOOP` | `false` | Opt-in falsification of the leading hypothesis |
+| `ICE_NLI_CONTRADICTION_MIN` | 0.10 (code default) | NLI pre-filter threshold before the LLM judge |
+| `ICE_AUTOPILOT`, `ICE_AUTOPILOT_INTERVAL`, `ICE_AUTOPILOT_LLM_BUDGET` | `1`, 45 s, 300/day | Autopilot on/off, step interval, daily LLM-call budget |
+| `ICE_SEMANTIC_ROUTER`, `ROUTER_MIN_MARGIN` | `1`, 0.015 | Learned web-vs-codebase router and its abstain margin |
+| `ICE_DISCOVERY_EXPLORE_SHARE`, `ICE_AUTO_DISCOVERY` | empty, `auto` | Share of discovery picks reserved for distant fields; automatic discovery triggers |
+| `ICE_LLM_WEIGHT_CALIBRATION`, `ICE_LLM_WEIGHT_MAX` | `auto`, 0.4 | Calibration of external-LLM evidence weight (may only lower it) |
+| `REPOINTEL_URL`, `REPOINTEL_DB`, `REPOINTEL_DIR` | `http://localhost:8000`, empty | Where RepoIntel's API and its SQLite knowledge base are |
+| `ICE_MCP_MODE` | `full` | `compact` for nine MCP tools |
+| `ICE_EXPERIMENTAL` | empty | Comma list of merged-but-untested behaviours to enable (`case_engine/experimental.py`) |
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Readiness says "degraded" | No reachable Postgres at `DATABASE_URL`. RepoIntel, guide and advice routes still work; start the database and run `scripts/apply_ice_migrations.py` |
+| `extension "vector" does not exist` | The Postgres server has no pgvector. Use the `pgvector/pgvector:pg16` image from `docker-compose.yml` |
+| Every request to `localhost` is slow on Windows | `localhost` tries IPv6 `::1` first; a refused connect takes 6–8 s. Use `127.0.0.1` |
+| Start-up takes 10–20 s on a slow network | LiteLLM fetches its cost map at import. Set `LITELLM_LOCAL_MODEL_COST_MAP=True` |
+| LLM features fall back to deterministic answers | No provider key reached ICE (its API ignores `.env`). Export the keys or set `ICE_ENV_FILES` |
+| Streamlit UI shows RepoIntel data or 404s | Its default `API_BASE_URL` is port 8000. Point it at ICE, e.g. `http://127.0.0.1:8001/api/v1` |
+| MCP client says the server failed to connect | Something printed to stdout. Keep logging on stderr |
+
+## Tests
 
 ```bash
 cd ice
@@ -197,7 +395,9 @@ python -m pytest tests/unit -q                       # no database, no LLM
 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/ice_test python -m pytest tests/integration -q
 ```
 
-Use a separate `ice_test` database for integration tests, never your working database.
+Use a separate `ice_test` database for integration tests, never your working database. Unit tests
+stub LLM libraries and turn the semantic router off, so no model loads. The serendipity engine uses
+`unittest`: `python -m unittest discover -s serendipity-engine/tests`.
 
 ## Running together with RepoIntel
 
@@ -209,6 +409,19 @@ Use a separate `ice_test` database for integration tests, never your working dat
 
 A contract test on the RepoIntel side checks that every ICE route it calls exists in ICE's OpenAPI
 spec.
+
+Details that matter when you change either side:
+- **The SQLite link is read-only.** `RepoIntelClient` opens `repointel.db` with `mode=ro` and a busy
+  timeout (`REPOINTEL_DB_TIMEOUT`, 5 s), so ICE physically cannot write it. RepoIntel's table and
+  column names (`nodes`, `edges`, `findings`, `repositories`, …) are the shared contract: renaming one
+  breaks ICE without any build error, so grep `repointel_client.py` before changing them.
+- **The webhook's status codes drive RepoIntel's retries.** An unknown `case_id` returns an error
+  with HTTP 200 (retrying can't fix it); a missing database returns 503, so RepoIntel's outbox retries
+  later. Without a `case_id`, findings are only flagged, not stored.
+- **`app/mcp/repointel_bridge.py`** tries RepoIntel's MCP server, then its REST API, then the SQLite
+  file.
+- **Fallbacks never invent state.** No fake ids or made-up confidence; fallback output is tagged
+  (`offline_fallback`, `socratic_fallback`, `repointel_knowledge_base`) and never stored as evidence.
 
 ## Verified vs. Experimental Status (2026-12-08)
 
