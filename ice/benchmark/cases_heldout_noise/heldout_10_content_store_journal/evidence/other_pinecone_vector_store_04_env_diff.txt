@@ -1,0 +1,2 @@
+staging.env: VECTOR_STORE=pinecone (copied from legacy terraform template)
+prod.env: VECTOR_STORE=faiss

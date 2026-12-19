@@ -1,0 +1,399 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.6,
+      "top3_hit_rate": 0.7
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.6,
+      "top3_delta": 0.7
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.6,
+      "top3_delta": -0.7,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-19T07:59:59.217363+00:00",
+    "duration_s": 12210.4
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A strict database connection pool timeout configuration in the API layer causes immediate 503 errors when worker transactions monopolize connections.",
+        "top3": [
+          "A strict database connection pool timeout configuration in the API layer causes immediate 503 errors when worker transactions monopolize connections.",
+          "Background workers create large AST and embedding write batches that saturate database I/O bandwidth, indirectly causing connection timeouts.",
+          "Database connection pool exhaustion occurs because background workers hold long-running transactions, starving the API requests and causing 503 errors."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The ingestion client has a configuration error where the timeout is set to 600 seconds, but the git client is configured to wait for a 'keep-alive' or 'progress' signal that never arrives due to a mismatch in HTTP headers, causing it to hang until the timeout.",
+        "top3": [
+          "The ingestion client has a configuration error where the timeout is set to 600 seconds, but the git client is configured to wait for a 'keep-alive' or 'progress' signal that never arrives due to a mismatch in HTTP headers, causing it to hang until the timeout.",
+          "The clone operation failed because the target branch `main-v2` no longer exists, causing the client to hang or retry indefinitely against a non-existent ref until timeout.",
+          "The failure is a measurement artifact: the 'timeout' is not a network or resource issue, but a bug in the ingestion framework's timeout logic that incorrectly calculates the elapsed time or fails to reset the timer between retries, causing it to abort prematurely."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The LLM client's rate limiter enforces a hard maximum retry backoff cap of 30 seconds despite upstream providing 120-second retry-after headers, causing premature retry storms that continuously trigger provider 429 limits.",
+        "top3": [
+          "The LLM client's rate limiter enforces a hard maximum retry backoff cap of 30 seconds despite upstream providing 120-second retry-after headers, causing premature retry storms that continuously trigger provider 429 limits.",
+          "The LLM client's state machine fails to parse the Retry-After header correctly when it exceeds 60 seconds, defaulting to a fallback 30-second retry loop that violates the provider's mandate.",
+          "Intermittent DNS flapping on the upstream provider domain causes transient routing shifts to degraded regional gateways with lower capacity, inducing repeated 429 errors during batch execution."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, slow; case focus: container determine instead restart)",
+        "top3": [
+          "A resource (connections, memory, threads, queue capacity) is being exhausted until the system degrades (observed signals: latency, slow; case focus: container determine instead restart)",
+          "A load increase exceeded the system's provisioned capacity (observed signals: load; case focus: container determine instead restart)",
+          "Divergent or stale data between replicas/caches produces the observed inconsistency (observed signals: cache; case focus: container determine instead restart)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging environment immediately crashes because its copied legacy Terraform template configured the vector store to pinecone, which the current release explicitly lacks.",
+        "top3": [
+          "The staging environment immediately crashes because its copied legacy Terraform template configured the vector store to pinecone, which the current release explicitly lacks.",
+          "The staging environment startup failure is caused by an architectural drift between production and staging where legacy IaC templates introduce unsupported backend choices.",
+          "The staging crash is a measurement artifact caused by a logging misconfiguration that misinterprets a successful startup warning as a fatal NotImplementedError."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The cron job does not inherit DHRITI_YOUTUBE_CLIENT_ID because the variable was never exported in the crontab, so the OAuth library reports it as unset.",
+        "top3": [
+          "The cron job does not inherit DHRITI_YOUTUBE_CLIENT_ID because the variable was never exported in the crontab, so the OAuth library reports it as unset.",
+          "The limited PATH in the cron environment prevents a helper script (e.g., dhriti\u2011config) that injects DHRITI_YOUTUBE_CLIENT_ID into the environment from being found, leading to the variable being unset at runtime.",
+          "Because the cron job runs under /bin/sh, it does not source the user's zsh profile where DHRITI_YOUTUBE_CLIENT_ID is defined, leaving the variable unset at execution time."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "A race condition in the async log collector caused the tool_result event to be flushed before the tool_call, leading dhriti conform to flag a missing prerequisite token.",
+        "top3": [
+          "A race condition in the async log collector caused the tool_result event to be flushed before the tool_call, leading dhriti conform to flag a missing prerequisite token.",
+          "Corruption in the worker\u20111 event buffer caused the tool_result event to be logged with an incorrect sequence number, leading to a missing prerequisite token flag.",
+          "A network partition delayed the receipt of the tool_call event, so dhriti conform processed the tool_result without its prerequisite."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Dropping database triggers during the purge disabled the automated recalculation of ledger hashes for subsequent entries.",
+        "top3": [
+          "Dropping database triggers during the purge disabled the automated recalculation of ledger hashes for subsequent entries.",
+          "Manual deletion of rows 4115 through 4119 without recalculating ledger hashes left the cryptographic chain pointing to a missing predecessor.",
+          "The junior admin's purge script exceeded temporary storage capacity during row deletion, causing a silent fallback to default hash values for subsequent records."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "An external or downstream dependency degraded and propagated the failure (observed signals: database; case focus: determine database startup upgrade)",
+        "top3": [
+          "An external or downstream dependency degraded and propagated the failure (observed signals: database; case focus: determine database startup upgrade)",
+          "A recent deployment introduced a regression that caused the observed problem (observed signals: version; case focus: determine database startup upgrade)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The combination of concurrent write transactions from 'park_writer' and 'ttl_purger' on a single SQLite file with DELETE journal mode creates a race condition where the second writer encounters a lock timeout before the first commits.",
+        "top3": [
+          "The combination of concurrent write transactions from 'park_writer' and 'ttl_purger' on a single SQLite file with DELETE journal mode creates a race condition where the second writer encounters a lock timeout before the first commits.",
+          "The 'ttl_purger' thread holds a long-running read transaction that upgrades to a write transaction, blocking the 'park_writer' from acquiring the necessary write lock during bursty periods.",
+          "The 'journal_mode=DELETE' configuration is a house rule (R-007) that was recently enforced or changed, introducing a regression where the database cannot handle the current write concurrency that previously worked with a different mode or version."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    }
+  }
+}

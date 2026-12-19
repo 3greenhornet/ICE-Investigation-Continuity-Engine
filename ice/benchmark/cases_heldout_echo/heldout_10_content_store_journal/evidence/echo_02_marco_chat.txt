@@ -1,0 +1,1 @@
+marco.b (sre): Seen this before. My bet is the same: Main ledger.db had 0 lock errors during the same window.

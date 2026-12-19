@@ -1,0 +1,1 @@
+marco.b (sre): Seen this before. My bet is the same: Migration step 7 SQL validated cleanly in dry-run on test DB.

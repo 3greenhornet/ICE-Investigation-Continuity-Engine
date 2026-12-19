@@ -1,0 +1,1 @@
+Main ledger.db had 0 lock errors during the same window.

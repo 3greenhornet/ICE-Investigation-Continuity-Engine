@@ -1,0 +1,1 @@
+li.w (data): Same suspicion from our side: Main ledger.db had 0 lock errors during the same window.

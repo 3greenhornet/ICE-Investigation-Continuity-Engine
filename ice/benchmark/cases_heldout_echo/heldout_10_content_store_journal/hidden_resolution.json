@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) `dhriti/content_store.py` uses `DELETE` journal mode on Windows (house rule R-007) which serializes writers more strictly than WAL, and (2) two concurrent threads (`park_writer` and `ttl_purger`) issued simultaneous write transactions against `content_store.db`.",
+  "primary_hypothesis": "Concurrent write transactions from park_writer and ttl_purger colliding under DELETE journal mode on Windows in dhriti/content_store.py.",
+  "secondary_hypotheses": [
+    "Main ledger triggers blocking writes (refuted by content_store being a separate SQLite file with no triggers and 0 ledger errors)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Engineer suspected the main ledger triggers were blocking writes.",
+      "claim_b": "ledger_status.txt shows 0 lock errors on ledger.db, and content_store is a separate SQLite file.",
+      "resolution": "Main ledger is uninvolved; the lock contention is between two threads on content_store.db under DELETE journal mode."
+    }
+  ],
+  "decision": "Serialize content_store writes through a single lock/queue or increase busy_timeout."
+}

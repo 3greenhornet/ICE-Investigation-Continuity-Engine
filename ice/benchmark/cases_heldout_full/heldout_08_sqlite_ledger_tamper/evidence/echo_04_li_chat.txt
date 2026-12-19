@@ -1,0 +1,1 @@
+li.w (data): Same suspicion from our side: A disk sector corruption damaged the SQLite file.

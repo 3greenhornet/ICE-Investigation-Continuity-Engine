@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) create_postgres_pool in backend/app/db/postgres.py caps max_size=20 with command_timeout=60, and (2) 18+ concurrent indexing workers hold connections open for long transactions, exhausting the 20-connection pool.",
+  "primary_hypothesis": "Postgres connection pool exhaustion due to max_size=20 in create_postgres_pool combined with long-held worker transactions.",
+  "secondary_hypotheses": [
+    "Redis cache eviction causing auth retry storm (refuted by 0 evictions and 98.4% hit ratio)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "On-call engineer suspected Redis cache was evicting session keys.",
+      "claim_b": "api_logs.log and metrics.csv show 98.4% Redis hit ratio and 0 evictions.",
+      "resolution": "Redis is healthy; the bottleneck is Postgres connection pool exhaustion."
+    }
+  ],
+  "decision": "Separate short-lived API pool from worker pool, increase max_size or bound worker transaction duration, and avoid holding DB connections during CPU/LLM work."
+}

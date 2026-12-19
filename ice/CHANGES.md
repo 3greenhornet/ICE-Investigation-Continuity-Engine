@@ -9,6 +9,25 @@ deviation is listed here (the fixes-doc convention).
 
 ---
 
+## Honest E0 evaluation tooling and MCP write-back fixes (2026-12-19)
+
+- **MCP `ingest_evidence` no longer fails with `CheckViolationError: sources_source_type_check`.**
+  Agents sent values such as `agent` or `log`. `_normalize_source_type` maps common aliases to the
+  allowed types and returns `{"error", "allowed"}` for anything else instead of a database error.
+  An agent's own note is stored as HUMAN, like `collaboration.record_agent_note`, with the original
+  label in `metadata.declared_source_type`; it is never mapped to TOOL (quality cap 1.0, meant for
+  measured output). EXTERNAL_LLM stays reserved for `ingest_external_analysis`.
+- **MCP `ice_call_tool` accepts `tool_name` as an alias of `name`**, and an unknown name returns
+  close matches.
+- **E0 harness (`benchmark/e0_head_to_head.py`):** skipped arms are `null`, not 0.0; reports record
+  commit, flags and which arm each can reach, model chain, and per-arm LLM calls, tokens and time
+  (from `llm_ledger`); repeats share one event loop; runs whose flags can't reach any selected arm
+  are refused (`FLAG_REACH`).
+- **New:** `benchmark/rescore_e0.py` (validated semantic judge with 0/1/2 cause credit and a
+  red-herring check), `benchmark/cases_heldout_scoring.json`, `benchmark/scale_cases.py` and the
+  `cases_heldout_{echo,noise,full}` variants. Review and plan: `benchmark/HELDOUT_REVIEW_2026-12-19.md`,
+  `benchmark/EVAL_PLAN_2026-12-19.md`.
+
 ## A lineage counts once across claims (2026-12-12)
 
 Found while building the investigation-continuity skill and dogfooding it

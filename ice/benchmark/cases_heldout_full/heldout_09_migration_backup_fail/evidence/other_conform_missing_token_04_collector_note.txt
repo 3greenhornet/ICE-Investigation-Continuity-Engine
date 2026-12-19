@@ -1,0 +1,1 @@
+Async log collector flushed worker-2 buffer before worker-1 buffer, inverting seq 2 and seq 3.

@@ -1,0 +1,1 @@
+dana.k (backend): Agree with the thread above. A syntax error in migration SQL step 7.

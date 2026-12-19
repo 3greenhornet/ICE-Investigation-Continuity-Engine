@@ -1,0 +1,1 @@
+first_divergence: event=tool_result reason=missing_prerequisite_token: tool_pending required for tool_result

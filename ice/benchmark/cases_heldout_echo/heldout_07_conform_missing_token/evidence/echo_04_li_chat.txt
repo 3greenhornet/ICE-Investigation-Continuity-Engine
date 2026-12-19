@@ -1,0 +1,1 @@
+li.w (data): Same suspicion from our side: A bug in the Petri net transition table.

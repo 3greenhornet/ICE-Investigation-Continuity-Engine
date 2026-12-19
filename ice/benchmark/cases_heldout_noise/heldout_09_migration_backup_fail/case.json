@@ -1,0 +1,88 @@
+{
+  "case_id": "heldout_09_migration_backup_fail",
+  "title": "Schema upgrade aborts without applying migrations",
+  "objective": "Determine why `dhriti` refuses to upgrade the database schema on startup.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_04_consent_history.txt",
+      "order": 2
+    },
+    {
+      "file": "evidence/other_content_store_journal_04_ledger_status.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/other_content_store_journal_02_daemon.log",
+      "order": 4
+    },
+    {
+      "file": "evidence/other_vector_index_restore_01_incident.md",
+      "order": 5
+    },
+    {
+      "file": "evidence/04_sql_check.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/other_vector_index_restore_03_disk_io.csv",
+      "order": 7
+    },
+    {
+      "file": "evidence/03_df.txt",
+      "order": 8
+    },
+    {
+      "file": "evidence/other_content_store_journal_01_incident.md",
+      "order": 9
+    },
+    {
+      "file": "evidence/other_vector_index_restore_02_startup.log",
+      "order": 10
+    },
+    {
+      "file": "evidence/other_vector_index_restore_04_deploy_notes.txt",
+      "order": 11
+    },
+    {
+      "file": "evidence/other_content_store_journal_03_process_mon.txt",
+      "order": 12
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_01_incident.md",
+      "order": 13
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_03_cron_env.txt",
+      "order": 14
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_02_ingest.log",
+      "order": 15
+    },
+    {
+      "file": "evidence/02_migration.log",
+      "order": 16
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_09_migration_backup_fail",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "noise",
+    "original_files": [
+      "01_incident.md",
+      "02_migration.log",
+      "03_df.txt",
+      "04_sql_check.txt"
+    ],
+    "noise_files": 12,
+    "evidence_chars": 2512
+  }
+}

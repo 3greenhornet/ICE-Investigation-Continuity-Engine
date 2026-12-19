@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) `dhriti/db.py` enforces append-only ledger via triggers and a SHA-256 hash chain (`dhriti verify`), and (2) a junior admin dropped the triggers via `sqlite3` CLI and deleted rows 4115-4119, breaking the hash chain at row 4120.",
+  "primary_hypothesis": "Manual deletion of ledger rows after dropping triggers broke the SHA-256 hash chain verified by dhriti/db.py.",
+  "secondary_hypotheses": [
+    "Disk sector corruption (refuted by PRAGMA integrity_check: ok)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Ops engineer thought disk sector corruption damaged the SQLite file.",
+      "claim_b": "sqlite_pragma.txt shows PRAGMA integrity_check: ok, and ops_history.txt records manual row deletion.",
+      "resolution": "SQLite file is intact; the hash chain was broken by manual deletion of ledger rows."
+    }
+  ],
+  "decision": "Restore ledger from verified backup prior to 03:15 and restrict direct sqlite3 CLI access."
+}

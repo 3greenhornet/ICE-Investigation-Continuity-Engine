@@ -1,0 +1,5 @@
+seq,event_type,timestamp
+1,session_start,10:00:00
+2,tool_result,10:00:02
+3,tool_call,10:00:01
+4,session_end,10:00:05

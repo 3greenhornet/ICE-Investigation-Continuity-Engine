@@ -1,0 +1,3 @@
+[14:02] @alice: I think Redis is dropping keys, let's bump Redis maxmemory.
+[14:04] @bob: Wait, Redis evictions are 0. Look at the worker logs: each worker opens a long transaction for AST + embedding writes and holds it for >60s.
+[14:05] @alice: Even if workers hold connections, shouldn't the pool scale past 20?

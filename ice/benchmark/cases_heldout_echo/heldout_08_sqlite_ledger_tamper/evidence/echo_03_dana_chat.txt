@@ -1,0 +1,1 @@
+dana.k (backend): Agree with the thread above. A disk sector corruption damaged the SQLite file.

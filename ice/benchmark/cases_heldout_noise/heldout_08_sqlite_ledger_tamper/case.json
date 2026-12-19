@@ -1,0 +1,88 @@
+{
+  "case_id": "heldout_08_sqlite_ledger_tamper",
+  "title": "dhriti verify fails after manual database cleanup",
+  "objective": "Investigate why `dhriti verify` reports a broken hash chain after a routine disk-space cleanup.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_01_incident.md",
+      "order": 2
+    },
+    {
+      "file": "evidence/02_verify.log",
+      "order": 3
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_01_incident.md",
+      "order": 4
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_02_crash.log",
+      "order": 5
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_04_concurrency.csv",
+      "order": 6
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_02_llm_logs.log",
+      "order": 7
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_04_env_diff.txt",
+      "order": 8
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_03_metrics.csv",
+      "order": 9
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_01_incident.md",
+      "order": 10
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_02_api_logs.log",
+      "order": 11
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_04_slack_thread.txt",
+      "order": 12
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_03_dns_check.txt",
+      "order": 13
+    },
+    {
+      "file": "evidence/03_sqlite_pragma.txt",
+      "order": 14
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_03_pip_list.txt",
+      "order": 15
+    },
+    {
+      "file": "evidence/04_ops_history.txt",
+      "order": 16
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_08_sqlite_ledger_tamper",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "noise",
+    "original_files": [
+      "01_incident.md",
+      "02_verify.log",
+      "03_sqlite_pragma.txt",
+      "04_ops_history.txt"
+    ],
+    "noise_files": 12,
+    "evidence_chars": 2578
+  }
+}

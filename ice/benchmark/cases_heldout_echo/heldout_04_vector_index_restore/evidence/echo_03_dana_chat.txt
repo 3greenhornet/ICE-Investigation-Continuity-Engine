@@ -1,0 +1,1 @@
+dana.k (backend): Agree with the thread above. Slow NFS disk reads when loading `.npy` files.

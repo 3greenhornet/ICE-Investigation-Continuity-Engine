@@ -1,0 +1,1 @@
+li.w (data): Same suspicion from our side: The Docker image was missing `faiss-cpu`.

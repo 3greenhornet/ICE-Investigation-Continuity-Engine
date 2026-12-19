@@ -1,0 +1,1 @@
+18:30: User ran `dhriti mirror auth` in interactive zsh (where DHRITI_YOUTUBE_CLIENT_ID was set) and completed callback on 127.0.0.1:8767.

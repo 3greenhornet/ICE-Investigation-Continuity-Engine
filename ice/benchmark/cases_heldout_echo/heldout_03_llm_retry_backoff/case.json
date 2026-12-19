@@ -1,0 +1,61 @@
+{
+  "case_id": "heldout_03_llm_retry_backoff",
+  "title": "Reasoning pipeline stalls with thundering-herd 429s",
+  "objective": "Explain why the reasoning pipeline experiences cascading 429 Too Many Requests failures and stalls for several minutes during batch analysis.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_llm_logs.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_dns_check.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_concurrency.csv",
+      "order": 4
+    },
+    {
+      "file": "evidence/echo_03_dana_chat.txt",
+      "order": 5
+    },
+    {
+      "file": "evidence/echo_02_marco_chat.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/echo_01_priya_chat.txt",
+      "order": 7
+    },
+    {
+      "file": "evidence/echo_04_li_chat.txt",
+      "order": 8
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_03_llm_retry_backoff",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "echo",
+    "original_files": [
+      "01_incident.md",
+      "02_llm_logs.log",
+      "03_dns_check.txt",
+      "04_concurrency.csv"
+    ],
+    "echo_files": [
+      "echo_03_dana_chat.txt",
+      "echo_02_marco_chat.txt",
+      "echo_01_priya_chat.txt",
+      "echo_04_li_chat.txt"
+    ],
+    "evidence_chars": 977
+  }
+}

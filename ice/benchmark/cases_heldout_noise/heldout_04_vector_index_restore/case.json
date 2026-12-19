@@ -1,0 +1,88 @@
+{
+  "case_id": "heldout_04_vector_index_restore",
+  "title": "Service startup takes 18 minutes after container restart",
+  "objective": "Determine why restoring the vector index on container restart takes 18 minutes instead of the expected 5 seconds.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/other_content_store_journal_03_process_mon.txt",
+      "order": 2
+    },
+    {
+      "file": "evidence/other_conform_missing_token_01_incident.md",
+      "order": 3
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_02_crash.log",
+      "order": 4
+    },
+    {
+      "file": "evidence/other_content_store_journal_04_ledger_status.txt",
+      "order": 5
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_04_env_diff.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/other_content_store_journal_01_incident.md",
+      "order": 7
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_01_incident.md",
+      "order": 8
+    },
+    {
+      "file": "evidence/other_conform_missing_token_03_conform_out.txt",
+      "order": 9
+    },
+    {
+      "file": "evidence/other_content_store_journal_02_daemon.log",
+      "order": 10
+    },
+    {
+      "file": "evidence/03_disk_io.csv",
+      "order": 11
+    },
+    {
+      "file": "evidence/other_conform_missing_token_02_events.csv",
+      "order": 12
+    },
+    {
+      "file": "evidence/04_deploy_notes.txt",
+      "order": 13
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_03_pip_list.txt",
+      "order": 14
+    },
+    {
+      "file": "evidence/02_startup.log",
+      "order": 15
+    },
+    {
+      "file": "evidence/other_conform_missing_token_04_collector_note.txt",
+      "order": 16
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_04_vector_index_restore",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "noise",
+    "original_files": [
+      "01_incident.md",
+      "02_startup.log",
+      "03_disk_io.csv",
+      "04_deploy_notes.txt"
+    ],
+    "noise_files": 12,
+    "evidence_chars": 2366
+  }
+}

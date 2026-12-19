@@ -1,0 +1,88 @@
+{
+  "case_id": "heldout_01_pg_pool_exhaustion",
+  "title": "API 503s and stalled ingestion workers during concurrent repo indexing",
+  "objective": "Determine why API requests return 503 Service Unavailable and background indexing jobs stall for over 60 seconds during peak concurrent repository ingestion.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_03_github_audit.csv",
+      "order": 2
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_04_env_diff.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_slack_thread.txt",
+      "order": 4
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_02_crash.log",
+      "order": 5
+    },
+    {
+      "file": "evidence/other_vector_index_restore_01_incident.md",
+      "order": 6
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_01_incident.md",
+      "order": 7
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_02_worker.log",
+      "order": 8
+    },
+    {
+      "file": "evidence/other_vector_index_restore_02_startup.log",
+      "order": 9
+    },
+    {
+      "file": "evidence/02_api_logs.log",
+      "order": 10
+    },
+    {
+      "file": "evidence/other_vector_index_restore_03_disk_io.csv",
+      "order": 11
+    },
+    {
+      "file": "evidence/03_metrics.csv",
+      "order": 12
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_01_incident.md",
+      "order": 13
+    },
+    {
+      "file": "evidence/other_pinecone_vector_store_03_pip_list.txt",
+      "order": 14
+    },
+    {
+      "file": "evidence/other_vector_index_restore_04_deploy_notes.txt",
+      "order": 15
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_04_notes.txt",
+      "order": 16
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_01_pg_pool_exhaustion",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "noise",
+    "original_files": [
+      "01_incident.md",
+      "02_api_logs.log",
+      "03_metrics.csv",
+      "04_slack_thread.txt"
+    ],
+    "noise_files": 12,
+    "evidence_chars": 3025
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) `YouTubeIngest` in dhriti/mirror/ingest.py requires `DHRITI_YOUTUBE_CLIENT_ID` to be set in the environment, and (2) the cron job runs in a minimal environment without `DHRITI_YOUTUBE_CLIENT_ID` exported (unlike the user's interactive zsh session).",
+  "primary_hypothesis": "Missing DHRITI_YOUTUBE_CLIENT_ID in cron environment required by YouTubeIngest in dhriti/mirror/ingest.py.",
+  "secondary_hypotheses": [
+    "Google revoked the OAuth app's client secret (refuted by local missing env var error before any HTTP call)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "User suspected Google revoked the OAuth app's client secret.",
+      "claim_b": "ingest.log shows OAuthError: DHRITI_YOUTUBE_CLIENT_ID is not set locally.",
+      "resolution": "No remote revocation occurred; the cron environment lacks DHRITI_YOUTUBE_CLIENT_ID."
+    }
+  ],
+  "decision": "Source the env file or export DHRITI_YOUTUBE_CLIENT_ID in the cron wrapper."
+}

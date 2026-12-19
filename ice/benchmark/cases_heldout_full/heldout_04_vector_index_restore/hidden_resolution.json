@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) backend/app/core/knowledge/vector_indexer.py checks `len(embeddings) != len(chunks)` and falls back to full `_resolve_embeddings(chunks)` batch inference when lengths mismatch, and (2) 4 new files were committed after the `.npy` cache was saved (12004 chunks vs 12000 cached rows).",
+  "primary_hypothesis": "Length mismatch between cached .npy (12000) and current chunks (12004) triggering full re-embedding in VectorIndexer.",
+  "secondary_hypotheses": [
+    "Slow NFS disk reads (refuted by 420 MB/s read speed and 1.2ms latency)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Infra team suspected slow NFS disk reads when loading .npy files.",
+      "claim_b": "disk_io.csv shows 420 MB/s read speed and 1.2ms latency.",
+      "resolution": "Disk I/O is fast; the 18-minute delay is full batch re-embedding triggered by the 12000 vs 12004 chunk count mismatch."
+    }
+  ],
+  "decision": "Embed only delta chunks or use content-hash keyed SQLite cache instead of discarding the entire .npy array on length mismatch."
+}

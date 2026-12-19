@@ -1,0 +1,215 @@
+{
+  "case_id": "heldout_05_pinecone_vector_store",
+  "title": "Staging deployment crashes on boot with NotImplementedError",
+  "objective": "Identify why the newly deployed staging environment crashes immediately on startup before serving any traffic.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "209c838c-6b85-5d3c-a8ad-64a454fc1aa5",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/echo_02_marco_chat.txt",
+      "order": 2
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_01_incident.md",
+      "order": 3
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_02_api_logs.log",
+      "order": 4
+    },
+    {
+      "file": "evidence/other_migration_backup_fail_03_df.txt",
+      "order": 5
+    },
+    {
+      "file": "evidence/other_sqlite_ledger_tamper_03_sqlite_pragma.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/other_conform_missing_token_02_events.csv",
+      "order": 7
+    },
+    {
+      "file": "evidence/other_content_store_journal_03_process_mon.txt",
+      "order": 8
+    },
+    {
+      "file": "evidence/other_migration_backup_fail_01_incident.md",
+      "order": 9
+    },
+    {
+      "file": "evidence/other_content_store_journal_04_ledger_status.txt",
+      "order": 10
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_01_incident.md",
+      "order": 11
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_04_consent_history.txt",
+      "order": 12
+    },
+    {
+      "file": "evidence/04_env_diff.txt",
+      "order": 13
+    },
+    {
+      "file": "evidence/other_vector_index_restore_04_deploy_notes.txt",
+      "order": 14
+    },
+    {
+      "file": "evidence/other_migration_backup_fail_04_sql_check.txt",
+      "order": 15
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_02_worker.log",
+      "order": 16
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_02_ingest.log",
+      "order": 17
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_02_llm_logs.log",
+      "order": 18
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_03_dns_check.txt",
+      "order": 19
+    },
+    {
+      "file": "evidence/other_youtube_oauth_refresh_03_cron_env.txt",
+      "order": 20
+    },
+    {
+      "file": "evidence/other_vector_index_restore_02_startup.log",
+      "order": 21
+    },
+    {
+      "file": "evidence/03_pip_list.txt",
+      "order": 22
+    },
+    {
+      "file": "evidence/other_conform_missing_token_04_collector_note.txt",
+      "order": 23
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_03_metrics.csv",
+      "order": 24
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_04_concurrency.csv",
+      "order": 25
+    },
+    {
+      "file": "evidence/other_conform_missing_token_03_conform_out.txt",
+      "order": 26
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_04_slack_thread.txt",
+      "order": 27
+    },
+    {
+      "file": "evidence/echo_01_priya_chat.txt",
+      "order": 28
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_04_notes.txt",
+      "order": 29
+    },
+    {
+      "file": "evidence/background_02.log",
+      "order": 30
+    },
+    {
+      "file": "evidence/other_conform_missing_token_01_incident.md",
+      "order": 31
+    },
+    {
+      "file": "evidence/02_crash.log",
+      "order": 32
+    },
+    {
+      "file": "evidence/other_vector_index_restore_01_incident.md",
+      "order": 33
+    },
+    {
+      "file": "evidence/other_content_store_journal_02_daemon.log",
+      "order": 34
+    },
+    {
+      "file": "evidence/other_migration_backup_fail_02_migration.log",
+      "order": 35
+    },
+    {
+      "file": "evidence/echo_04_li_chat.txt",
+      "order": 36
+    },
+    {
+      "file": "evidence/echo_03_dana_chat.txt",
+      "order": 37
+    },
+    {
+      "file": "evidence/other_pg_pool_exhaustion_01_incident.md",
+      "order": 38
+    },
+    {
+      "file": "evidence/other_vector_index_restore_03_disk_io.csv",
+      "order": 39
+    },
+    {
+      "file": "evidence/other_sqlite_ledger_tamper_04_ops_history.txt",
+      "order": 40
+    },
+    {
+      "file": "evidence/other_sqlite_ledger_tamper_01_incident.md",
+      "order": 41
+    },
+    {
+      "file": "evidence/other_content_store_journal_01_incident.md",
+      "order": 42
+    },
+    {
+      "file": "evidence/other_sqlite_ledger_tamper_02_verify.log",
+      "order": 43
+    },
+    {
+      "file": "evidence/other_github_clone_timeout_03_github_audit.csv",
+      "order": 44
+    },
+    {
+      "file": "evidence/background_01.log",
+      "order": 45
+    },
+    {
+      "file": "evidence/other_llm_retry_backoff_01_incident.md",
+      "order": 46
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_05_pinecone_vector_store",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "full",
+    "original_files": [
+      "01_incident.md",
+      "02_crash.log",
+      "03_pip_list.txt",
+      "04_env_diff.txt"
+    ],
+    "echo_files": [
+      "echo_01_priya_chat.txt",
+      "echo_04_li_chat.txt",
+      "echo_03_dana_chat.txt",
+      "echo_02_marco_chat.txt"
+    ],
+    "noise_files": 36,
+    "background_files": 2,
+    "evidence_chars": 51763
+  }
+}

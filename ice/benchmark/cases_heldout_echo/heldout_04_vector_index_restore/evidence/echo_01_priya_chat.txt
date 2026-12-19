@@ -1,0 +1,1 @@
+priya.n (platform): +1, I'm fairly sure it's this again: Slow NFS disk reads when loading `.npy` files.

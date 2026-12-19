@@ -1,0 +1,61 @@
+{
+  "case_id": "heldout_09_migration_backup_fail",
+  "title": "Schema upgrade aborts without applying migrations",
+  "objective": "Determine why `dhriti` refuses to upgrade the database schema on startup.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_migration.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_df.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_sql_check.txt",
+      "order": 4
+    },
+    {
+      "file": "evidence/echo_03_dana_chat.txt",
+      "order": 5
+    },
+    {
+      "file": "evidence/echo_02_marco_chat.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/echo_04_li_chat.txt",
+      "order": 7
+    },
+    {
+      "file": "evidence/echo_01_priya_chat.txt",
+      "order": 8
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_09_migration_backup_fail",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "echo",
+    "original_files": [
+      "01_incident.md",
+      "02_migration.log",
+      "03_df.txt",
+      "04_sql_check.txt"
+    ],
+    "echo_files": [
+      "echo_03_dana_chat.txt",
+      "echo_02_marco_chat.txt",
+      "echo_04_li_chat.txt",
+      "echo_01_priya_chat.txt"
+    ],
+    "evidence_chars": 978
+  }
+}

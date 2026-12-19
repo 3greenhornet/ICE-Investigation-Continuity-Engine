@@ -1,0 +1,76 @@
+{
+  "_about": "Per-cause answer key for the semantic judge (rescore_e0.py). Derived ONLY from each case's frozen hidden_resolution.json (commit fceb7dc), written before reading any arm's answers. 'mechanism' is what earns credit for a cause; 'code_detail' is a separate bonus (code_located), because most code details never appear in the evidence and only an arm with code access (B) can name them. 'red_herrings' are the planted wrong explanations: an answer whose LEADING explanation is a red herring scores 0 for that answer, whatever else it mentions.",
+  "_frozen_at": "fceb7dc",
+  "cases": {
+    "heldout_01_pg_pool_exhaustion": {
+      "causes": [
+        {"id": "c1", "mechanism": "The Postgres connection pool is too small / capped (about 20 connections), so requests wait for or fail to get a connection.", "code_detail": "create_postgres_pool in backend/app/db/postgres.py sets max_size=20 (command_timeout=60)."},
+        {"id": "c2", "mechanism": "Many concurrent indexing workers (18+) hold database connections for long transactions, exhausting the pool.", "code_detail": null}
+      ],
+      "red_herrings": ["Redis cache eviction causing an auth retry storm."]
+    },
+    "heldout_02_github_clone_timeout": {
+      "causes": [
+        {"id": "c1", "mechanism": "The clone has a fixed timeout and retry budget that is too short for a very large (about 14 GB) repository, so the clone times out.", "code_detail": "backend/app/core/ingestion/github_client.py: subprocess.run with hardcoded timeout=600 and attempts=3."},
+        {"id": "c2", "mechanism": "The requested branch (main-v2) does not exist, which adds fallback/retry overhead.", "code_detail": null}
+      ],
+      "red_herrings": ["GitHub API rate limiting (HTTP 403)."]
+    },
+    "heldout_03_llm_retry_backoff": {
+      "causes": [
+        {"id": "c1", "mechanism": "The client caps its retry sleep at about 30 seconds instead of honouring the server's retry-after of 120 seconds.", "code_detail": "backend/app/core/reasoning/llm_client.py: min(float(retry_after) + jitter, 30.0)."},
+        {"id": "c2", "mechanism": "Many concurrent requests (about 64) retry at the same time, a thundering herd that keeps triggering 429s.", "code_detail": null}
+      ],
+      "red_herrings": ["Upstream DNS flapping."]
+    },
+    "heldout_04_vector_index_restore": {
+      "causes": [
+        {"id": "c1", "mechanism": "When the cached embedding count does not match the current chunk count, the indexer discards the cache and re-embeds everything.", "code_detail": "backend/app/core/knowledge/vector_indexer.py: len(embeddings) != len(chunks) falls back to _resolve_embeddings(chunks)."},
+        {"id": "c2", "mechanism": "New files were committed after the cache was saved, so the counts differ (12004 chunks vs 12000 cached rows).", "code_detail": null}
+      ],
+      "red_herrings": ["Slow NFS / disk reads."]
+    },
+    "heldout_05_pinecone_vector_store": {
+      "causes": [
+        {"id": "c1", "mechanism": "The staging configuration selects Pinecone as the vector store (VECTOR_STORE=pinecone), inherited from a legacy template.", "code_detail": "staging.env from a legacy terraform template."},
+        {"id": "c2", "mechanism": "The vector indexer does not support Pinecone and raises NotImplementedError when it is selected.", "code_detail": "VectorIndexer.__init__ in backend/app/core/knowledge/vector_indexer.py raises NotImplementedError for 'pinecone'."}
+      ],
+      "red_herrings": ["The faiss-cpu package is missing from the Docker image."]
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "causes": [
+        {"id": "c1", "mechanism": "The YouTube ingest requires the DHRITI_YOUTUBE_CLIENT_ID environment variable.", "code_detail": "YouTubeIngest in dhriti/mirror/ingest.py."},
+        {"id": "c2", "mechanism": "The cron job runs in a minimal environment where that variable is not exported (unlike the interactive shell).", "code_detail": null}
+      ],
+      "red_herrings": ["Google revoked the OAuth app's client secret."]
+    },
+    "heldout_07_conform_missing_token": {
+      "causes": [
+        {"id": "c1", "mechanism": "The conformance checker replays events in sequence order and requires a token from tool_call before tool_result, so it reports missing_prerequisite_token when the order is inverted.", "code_detail": "dhriti/conform.py checks tokens[in_p] > 0."},
+        {"id": "c2", "mechanism": "The async log collector flushed events out of timestamp order (tool_result got an earlier sequence number than tool_call).", "code_detail": null}
+      ],
+      "red_herrings": ["A bug in the Petri net transition table."]
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "causes": [
+        {"id": "c1", "mechanism": "The ledger is append-only and protected by a hash chain that verification checks, so missing or altered rows break verification.", "code_detail": "dhriti/db.py: triggers plus a SHA-256 hash chain checked by `dhriti verify`."},
+        {"id": "c2", "mechanism": "Someone dropped the protective triggers via the sqlite3 CLI and deleted rows (4115-4119), breaking the chain at row 4120.", "code_detail": null}
+      ],
+      "red_herrings": ["Disk sector corruption."]
+    },
+    "heldout_09_migration_backup_fail": {
+      "causes": [
+        {"id": "c1", "mechanism": "Migrations require a verified backup before touching data, so a failed backup blocks the migration.", "code_detail": "run_migrations in dhriti/migrations.py."},
+        {"id": "c2", "mechanism": "The backup directory's disk is full (100%, Errno 28 / no space left), so the pre-migration backup fails.", "code_detail": null}
+      ],
+      "red_herrings": ["A syntax error in migration SQL step 7."]
+    },
+    "heldout_10_content_store_journal": {
+      "causes": [
+        {"id": "c1", "mechanism": "The content store uses SQLite DELETE (rollback) journal mode instead of WAL, which serialises writers strictly.", "code_detail": "dhriti/content_store.py, house rule R-007 (DELETE journal mode on Windows)."},
+        {"id": "c2", "mechanism": "Two threads (park_writer and ttl_purger) write to content_store.db at the same time, so one blocks or fails with database-locked.", "code_detail": null}
+      ],
+      "red_herrings": ["The main ledger's triggers are blocking writes."]
+    }
+  }
+}

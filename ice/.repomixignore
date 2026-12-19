@@ -1,0 +1,84 @@
+# ==============================================================================
+# .repomixignore for ICE-improved/ice (Core Investigation & Interview Mode)
+# ==============================================================================
+# Keeps: requirements/tech stack (pyproject.toml, requirements.txt), DB migrations
+# & connection, core investigation loop (case_engine/, goals, claims, hypotheses,
+# contradictions, autopilot, cognitive_runtime, collaboration, atlas), FastAPI app/,
+# and MCP server.
+# Excludes: docs, markdown, tests, benchmarks, evalsuite, UI, CLI, scripts, data.
+#
+# RUN COMMANDS (run directly inside ICE-improved\ice):
+#   cd C:\claude.env\intel-ice-workspace\ICE-improved\ice
+#   repomix . --output ..\..\ice-improved-core.xml
+#
+# Optional ultra-compact (signatures/structure only, ~70% fewer tokens):
+#   repomix . --compress --output ..\..\ice-improved-core.xml
+# ==============================================================================
+
+# Secrets & environment files (never pack API keys)
+.env
+.env.*
+*.pem
+*.key
+
+.venv/
+**/.venv/
+.git/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+**/__pycache__/
+*.egg-info/
+**/*.egg-info/
+*.pyc
+*.pyo
+
+# Docs, markdown & openapi dump (LLM generates explanations directly from code)
+docs/
+**/docs/
+**/*.md
+**/*.txt
+!requirements*.txt
+
+# Tests, benchmarks, evalsuite, verification, scripts, data
+tests/
+**/tests/
+benchmark/
+**/benchmark/
+benchmarks/
+**/benchmarks/
+evalsuite/
+**/evalsuite/
+verification/
+**/verification/
+scripts/
+**/scripts/
+data/
+**/data/
+logs/
+**/logs/
+
+# Non-core / auxiliary / UI / legacy layers
+ui/
+cli/
+psyche/
+serendipity-engine/
+engine/
+providers/
+utils/
+verify_*.py
+.repomixignore
+
+# Databases, logs, snapshots, lockfiles, media
+*.db
+*.sqlite*
+*.json
+*.jsonl
+*.lock
+*.log
+*.png
+*.jpg
+*.svg
+*.woff2
+*.zip
+*.tar.gz

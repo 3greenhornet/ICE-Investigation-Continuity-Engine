@@ -1,0 +1,1 @@
+marco.b (sre): Seen this before. My bet is the same: Google revoked the OAuth app's client secret.

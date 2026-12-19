@@ -1,0 +1,5 @@
+timestamp,active_workers,pg_pool_in_use,redis_evictions,api_503_count
+14:00:00,4,6,0,0
+14:00:30,12,18,0,2
+14:01:00,18,20,0,19
+14:01:30,18,20,0,41

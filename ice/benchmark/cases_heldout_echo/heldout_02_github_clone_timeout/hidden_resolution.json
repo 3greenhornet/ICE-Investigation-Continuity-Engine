@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) backend/app/core/ingestion/github_client.py runs subprocess.run with a hardcoded timeout=600 and attempts=3 (3x10m = 30m), which is too short for a 14 GB monorepo even with --depth 500, and (2) the requested branch `main-v2` does not exist, triggering fallback/retry overhead.",
+  "primary_hypothesis": "Hardcoded 600s subprocess timeout in github_client.py combined with non-existent branch and large 14 GB packfile.",
+  "secondary_hypotheses": [
+    "GitHub API rate limit 403 (refuted by 4849 remaining quota)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Platform team blamed GitHub API rate limits (403).",
+      "claim_b": "github_audit.csv shows status 200 and 4849 rate_limit_remaining.",
+      "resolution": "GitHub API rate limits were not hit; git clone timed out locally at 600s per attempt."
+    }
+  ],
+  "decision": "Verify branch existence before cloning, use --depth 1 or partial clone (--filter=blob:none), and make clone timeout configurable."
+}

@@ -1,0 +1,1 @@
+4 new markdown files were committed to repo_42 just before the restart, but the .npy cache file was from the previous commit.

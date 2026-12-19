@@ -1,0 +1,4 @@
+SHELL=/bin/sh
+PATH=/usr/bin:/bin
+HOME=/home/user
+# DHRITI_YOUTUBE_CLIENT_ID not exported in crontab

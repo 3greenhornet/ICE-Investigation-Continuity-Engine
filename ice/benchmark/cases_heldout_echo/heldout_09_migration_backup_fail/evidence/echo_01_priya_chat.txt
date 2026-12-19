@@ -1,0 +1,1 @@
+priya.n (platform): +1, I'm fairly sure it's this again: A syntax error in migration SQL step 7.

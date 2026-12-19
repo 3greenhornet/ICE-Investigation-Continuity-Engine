@@ -1,0 +1,1 @@
+03:15: Junior admin ran `sqlite3 dhriti.db` to purge old rows, hit trigger error, dropped triggers, and deleted rows 4115-4119.

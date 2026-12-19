@@ -1,0 +1,1 @@
+Two threads (park_writer and ttl_purger) opened concurrent write transactions against content_store.db.

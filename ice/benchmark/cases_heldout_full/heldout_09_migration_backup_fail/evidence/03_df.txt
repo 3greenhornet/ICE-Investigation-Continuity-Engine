@@ -1,0 +1,2 @@
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/sda1        20G   20G     0 100% /var/lib/dhriti/backups

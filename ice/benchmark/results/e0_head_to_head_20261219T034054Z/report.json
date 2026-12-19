@@ -1,0 +1,397 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.7,
+      "top3_hit_rate": 0.8
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.7,
+      "top3_delta": 0.8
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.7,
+      "top3_delta": -0.8,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-19T03:40:54.804180+00:00",
+    "duration_s": 2258.6
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The connection pool's capacity limit is causing the API requests to return 503 Service Unavailable.",
+        "top3": [
+          "The connection pool's capacity limit is causing the API requests to return 503 Service Unavailable.",
+          "The system is experiencing a recent change that is causing the 503 errors and stalled indexing jobs.",
+          "The system is experiencing a capacity limit due to the recent batch onboarding of 18 repositories."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The ingestion of the target monorepo fails due to the large size of the repository.",
+        "top3": [
+          "The ingestion of the target monorepo fails due to the large size of the repository."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The llm_client's retry mechanism is flawed, causing it to overload the upstream provider with repeated requests after a 429 response.",
+        "top3": [
+          "The llm_client's retry mechanism is flawed, causing it to overload the upstream provider with repeated requests after a 429 response.",
+          "The recent change in the upstream LLM provider's configuration or infrastructure caused the 429 responses and stalls in batch analysis.",
+          "The llm_client exceeded the rate limit of the upstream LLM provider, causing a cascade of 429 responses."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The vector indexer's cached embeddings were outdated, causing it to reprocess all chunks and leading to a longer restoration time.",
+        "top3": [
+          "The vector indexer's cached embeddings were outdated, causing it to reprocess all chunks and leading to a longer restoration time.",
+          "The embedding engine's batch inference process is the primary bottleneck, causing the longer restoration time.",
+          "The vector index restoration took 18 minutes due to slow NFS disk reads when loading the .npy file."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging environment crashes due to a configuration error caused by the VECTOR_STORE setting being set to pinecone, which is not implemented in this release.",
+        "top3": [
+          "The staging environment crashes due to a configuration error caused by the VECTOR_STORE setting being set to pinecone, which is not implemented in this release.",
+          "The staging environment crashes due to a dependency failure caused by the faiss-cpu version being incompatible with the numpy version.",
+          "The staging environment crashes due to a measurement artifact caused by the health checks being too sensitive."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The nightly dhriti mirror job failed to authenticate due to the DHRITI_YOUTUBE_CLIENT_ID environment variable not being exported in crontab.",
+        "top3": [
+          "The nightly dhriti mirror job failed to authenticate due to the DHRITI_YOUTUBE_CLIENT_ID environment variable not being exported in crontab.",
+          "The nightly dhriti mirror job failed to authenticate due to a race condition between the user's authentication and the job's execution."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The async log collector's out-of-order flushing caused a race condition, leading to the missing_prerequisite_token error.",
+        "top3": [
+          "The async log collector's out-of-order flushing caused a race condition, leading to the missing_prerequisite_token error.",
+          "The dhriti conform configuration is incorrect, causing a configuration error that led to the missing_prerequisite_token error.",
+          "A recent change in the Petri net transition table introduced a bug, causing the missing_prerequisite_token error."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The junior admin's deletion of rows 4115-4119 caused the broken hash chain.",
+        "top3": [
+          "The junior admin's deletion of rows 4115-4119 caused the broken hash chain.",
+          "The disk sector corruption damaged the SQLite file, causing the broken hash chain.",
+          "The integrity check is flawed and did not detect the broken hash chain."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The filesystem /dev/sda1 is being filled up by a process other than the backup_runner, causing the schema upgrade to fail.",
+        "top3": [
+          "The filesystem /dev/sda1 is being filled up by a process other than the backup_runner, causing the schema upgrade to fail.",
+          "The dhriti service is configured to abort the schema upgrade if the backup_runner fails, even if the migration SQL is valid.",
+          "The database schema upgrade failed due to a lack of available disk space on /dev/sda1."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The Windows daemon experiences 'database is locked' errors due to concurrent write transactions from the park_writer and ttl_purger threads.",
+        "top3": [
+          "The Windows daemon experiences 'database is locked' errors due to concurrent write transactions from the park_writer and ttl_purger threads.",
+          "The 'database is locked' errors are caused by the journal mode being set to 'DELETE', which leads to file system locking issues on Windows.",
+          "The 'database is locked' errors are caused by an external factor, such as a virus scanner or backup software, that is interfering with the Windows daemon's access to the content_store.db database."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,400 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.7,
+      "top3_hit_rate": 1.0
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.7,
+      "top3_delta": 1.0
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.7,
+      "top3_delta": -1.0,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-19T04:35:51.355268+00:00",
+    "duration_s": 970.3
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Long\u2011running transactions on the AST and embedding tables caused lock contention, making other workers wait >60\u202fs and leading to timeouts and 503s.",
+        "top3": [
+          "Long\u2011running transactions on the AST and embedding tables caused lock contention, making other workers wait >60\u202fs and leading to timeouts and 503s.",
+          "The PostgreSQL connection pool was exhausted because each ingestion worker held a DB connection for the full >60\u202fs transaction, causing TooManyConnectionsError and 503 responses.",
+          "Although Redis evictions were zero, the auth middleware repeatedly retried failed session lookups, inflating DB load and contributing to connection exhaustion during the batch onboarding."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The client kept trying to clone the renamed branch `main\u2011v2`, which no longer existed, leading to repeated failures and eventual timeout.",
+        "top3": [
+          "The client kept trying to clone the renamed branch `main\u2011v2`, which no longer existed, leading to repeated failures and eventual timeout.",
+          "The clone failed because the 600\u202fs timeout was too short for the 14\u202fGB repository, causing successive attempts to time out.",
+          "The client was configured to perform a shallow clone, which cannot resolve the full 14\u202fGB history and leads to repeated retries until timeout."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The LLM provider enforces a per-minute request quota of 64, causing all in-flight requests to be throttled.",
+        "top3": [
+          "The LLM provider enforces a per-minute request quota of 64, causing all in-flight requests to be throttled.",
+          "DNS flapping causes requests to alternate between overloaded and underloaded provider IPs, triggering 429s on overloaded nodes.",
+          "The client ignores the retry-after header and continues sending requests, leading to repeated 429s."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The four newly committed markdown files introduced four extra chunks, forcing a full recompute of embeddings that the stale cache could not cover.",
+        "top3": [
+          "The four newly committed markdown files introduced four extra chunks, forcing a full recompute of embeddings that the stale cache could not cover.",
+          "The embedding engine was configured with an excessively large batch size, causing memory pressure and swapping during batch inference.",
+          "The reported 18\u2011minute duration includes container health\u2011check waiting time; the actual vector index restoration completes in seconds."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The application crashes at startup because the configured Pinecone vector store backend is explicitly unimplemented in the codebase.",
+        "top3": [
+          "The application crashes at startup because the configured Pinecone vector store backend is explicitly unimplemented in the codebase.",
+          "The staging environment configuration incorrectly inherits a legacy setting from a template that specifies an unsupported vector store backend.",
+          "The release manager misdiagnosed the startup crash as a missing package issue because they incorrectly assumed staging should mirror production's dependency profile."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The nightly cron job executes in a minimal environment where DHRITI_YOUTUBE_CLIENT_ID is unset, causing the ingestion process to fail authentication initialization despite a valid refresh token being present.",
+        "top3": [
+          "The nightly cron job executes in a minimal environment where DHRITI_YOUTUBE_CLIENT_ID is unset, causing the ingestion process to fail authentication initialization despite a valid refresh token being present.",
+          "The interactive zsh session saved the OAuth credentials into a location or format that the non-interactive sh shell invoked by cron cannot access or parse correctly.",
+          "The OAuthError during the nightly run is caused by the YouTube API invalidating the refresh token due to a revocation event or inactivity window, independent of the local environment variables."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "An asynchronous log collector race condition inverted the emission order of worker buffers, causing seq 2 and seq 3 to be processed out of order by the conform validator.",
+        "top3": [
+          "An asynchronous log collector race condition inverted the emission order of worker buffers, causing seq 2 and seq 3 to be processed out of order by the conform validator.",
+          "Network jitter and packet reordering in the distributed logging pipeline caused the tool_result event to arrive at the validation engine ahead of the tool_call event.",
+          "Clock drift between worker-1 and worker-2 caused inaccurate timestamp generation, falsely representing the chronological order of execution steps."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The junior admin's deletion of rows 4115-4119 removed the predecessor records for ledger_id=4120, causing the hash chain verification to fail because the 'previous_hash' field in 4120 pointed to a deleted or zeroed-out value.",
+        "top3": [
+          "The junior admin's deletion of rows 4115-4119 removed the predecessor records for ledger_id=4120, causing the hash chain verification to fail because the 'previous_hash' field in 4120 pointed to a deleted or zeroed-out value.",
+          "The `dhriti verify` tool has a bug where it interprets a missing previous row (due to deletion) as a zero hash (0000...) rather than a 'missing record' error, creating a false positive for corruption.",
+          "Dropping the triggers before deleting rows bypassed the logic that maintains hash chain consistency, allowing the deletion to occur without updating the hash pointers of subsequent rows, resulting in a dangling reference."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The migration aborts because the backup filesystem is full, causing backup_runner to fail with \"No space left on device\", which aborts the schema upgrade.",
+        "top3": [
+          "The migration aborts because the backup filesystem is full, causing backup_runner to fail with \"No space left on device\", which aborts the schema upgrade.",
+          "dhriti fails to upgrade because the backup path configured for backup_runner points to a non-writable or misconfigured directory, causing an OSError that aborts migrations.",
+          "The upgrade aborts because the recent update to dhriti v2.4 introduced a mandatory pre-migration backup step that fails on a full backup filesystem."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The DELETE journal mode forces SQLite to keep a rollback journal, prolonging write locks and causing contention.",
+        "top3": [
+          "The DELETE journal mode forces SQLite to keep a rollback journal, prolonging write locks and causing contention.",
+          "Concurrent writes by park_writer and ttl_purger to content_store.db cause lock conflicts.",
+          "Corruption in content_store.db triggers SQLite to lock the database during integrity checks."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    }
+  }
+}

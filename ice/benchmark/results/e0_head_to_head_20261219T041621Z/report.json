@@ -1,0 +1,398 @@
+{
+  "summary": {
+    "cases": 10,
+    "arm_a_model_alone": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_b_plus_repointel": {
+      "leading_hit_rate": 0.0,
+      "top3_hit_rate": 0.0
+    },
+    "arm_c_full_ice": {
+      "leading_hit_rate": 0.6,
+      "top3_hit_rate": 0.8
+    },
+    "engine_added_value_vs_naive": {
+      "leading_delta": 0.6,
+      "top3_delta": 0.8
+    },
+    "repointel_added_value_vs_ice": {
+      "leading_delta": -0.6,
+      "top3_delta": -0.8,
+      "note": "offline the RepoIntel provider is the empty mock; a non-zero delta needs the live port (recorded honestly)"
+    },
+    "ran_at": "2026-12-19T04:16:21.374692+00:00",
+    "duration_s": 847.0
+  },
+  "per_case": {
+    "heldout_01_pg_pool_exhaustion": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Corrupted repository metadata in the batch causes workers to hang while parsing ASTs, extending transactions beyond 60\u202fs and exhausting DB connections.",
+        "top3": [
+          "Corrupted repository metadata in the batch causes workers to hang while parsing ASTs, extending transactions beyond 60\u202fs and exhausting DB connections.",
+          "Long\u2011running worker transactions exhaust the PostgreSQL connection pool, causing API 503s and indexing stalls.",
+          "Concurrent workers contend for the same database rows/locks, causing transactions to block >60\u202fs and leading to timeouts."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_02_github_clone_timeout": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The clone operation repeatedly times out because the 14 GB packfile size exceeds the client's 600-second network timeout threshold over the available bandwidth.",
+        "top3": [
+          "The clone operation repeatedly times out because the 14 GB packfile size exceeds the client's 600-second network timeout threshold over the available bandwidth.",
+          "The ingestion failure is a measurement artifact caused by a logging bug where a successful clone of the renamed `main` branch fails to update the job state, leading to repeated 10-minute retries against the old `main-v2` branch.",
+          "GitHub's internal packfile generation for the 14 GB repository causes server-side throttling or CPU exhaustion that stalls the TCP stream, resulting in client-side TimeoutExpired errors."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_03_llm_retry_backoff": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The llm_client\u2019s retry logic caps back\u2011off at 30\u202fseconds despite receiving a Retry\u2011After of 120\u202fseconds, causing repeated requests that hit the provider\u2019s limit.",
+        "top3": [
+          "The llm_client\u2019s retry logic caps back\u2011off at 30\u202fseconds despite receiving a Retry\u2011After of 120\u202fseconds, causing repeated requests that hit the provider\u2019s limit.",
+          "A recent upgrade of the llm_client library introduced a bug that hard\u2011codes the back\u2011off to 30\u202fseconds, ignoring the Retry\u2011After header and causing a cascade of 429 responses.",
+          "The monitoring of in\u2011flight requests double\u2011counts retries that are already delayed, inflating the apparent concurrency and giving a false impression of a 64\u2011request burst."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_04_vector_index_restore": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The system attempted to load a stale .npy cache from the previous commit, encountered a validation checksum failure, and silently fell back to full re-indexing.",
+        "top3": [
+          "The system attempted to load a stale .npy cache from the previous commit, encountered a validation checksum failure, and silently fell back to full re-indexing.",
+          "The addition of 4 new markdown files caused the chunk count to exceed the cache row limit, forcing a complete regeneration and batch inference run.",
+          "A race condition between the file system watcher and the vector indexer initialization caused duplicate chunk processing tasks to be queued simultaneously."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_05_pinecone_vector_store": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The staging environment immediately crashes because its configuration explicitly sets the vector store to an unsupported pinecone backend.",
+        "top3": [
+          "The staging environment immediately crashes because its configuration explicitly sets the vector store to an unsupported pinecone backend.",
+          "The deployment fails due to data corruption within the staging configuration store causing environment variables to be parsed incorrectly.",
+          "The staging environment crashes because the underlying host kernel lacks required CPU instruction sets (such as AVX2) needed by the installed faiss-cpu package."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_06_youtube_oauth_refresh": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "deterministic",
+        "leading": "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, authentication, token, permission; case focus: authenticate determine browser complet)",
+        "top3": [
+          "A credential, certificate or permission expired or rotated incorrectly (observed signals: auth, authentication, token, permission; case focus: authenticate determine browser complet)"
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_07_conform_missing_token": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The async log collector inverted the flush order of worker buffers, causing temporally correct execution events to be recorded out-of-order and falsely triggering a sequence violation in dhriti conform.",
+        "top3": [
+          "The async log collector inverted the flush order of worker buffers, causing temporally correct execution events to be recorded out-of-order and falsely triggering a sequence violation in dhriti conform.",
+          "Memory bit corruption in the logging daemon's sequence-assignment buffer transiently swapped the metadata tags of concurrent event records during ingestion.",
+          "A recent upstream API client library update altered event emission hooks, causing tool execution to fire asynchronous callbacks in reverse dependency order during high-concurrency states."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    },
+    "heldout_08_sqlite_ledger_tamper": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "Dropping the triggers that maintain the hash chain stopped automatic hash updates, so later rows (including 4120) were recorded with a zero previous\u2011hash.",
+        "top3": [
+          "Dropping the triggers that maintain the hash chain stopped automatic hash updates, so later rows (including 4120) were recorded with a zero previous\u2011hash.",
+          "The admin\u2019s manual row deletions removed ledger entries without recomputing the hash chain, leaving ledger_id\u202f4120 with a zero previous\u2011hash.",
+          "dhriti verify reads a separate ledger file that was not regenerated after the admin\u2019s deletions, so the on\u2011disk ledger file and the SQLite database are out of sync, causing the hash mismatch."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_09_migration_backup_fail": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The startup configuration treats any backup\u2011runner failure as a fatal error, so the OSError from a full disk aborts the whole startup even though the migration itself could succeed.",
+        "top3": [
+          "The startup configuration treats any backup\u2011runner failure as a fatal error, so the OSError from a full disk aborts the whole startup even though the migration itself could succeed.",
+          "The filesystem reserves a percentage of blocks for the root user; the backup runner runs as a non\u2011root user and therefore sees the disk as 100\u202f% full, causing the OSError even though space technically exists.",
+          "The claim that /dev/sda1 is full is based on a stale monitoring view; the path '/var/lib/dhriti/backups' is actually a bind\u2011mount to a different, truly full filesystem, causing the OSError."
+        ],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": true,
+          "root_cause_hit": false
+        }
+      }
+    },
+    "heldout_10_content_store_journal": {
+      "arm_a_model_alone": {
+        "mode": "skipped",
+        "leading": null,
+        "top3": [],
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_b_plus_repointel": {
+        "path": "pipeline",
+        "leading": "",
+        "top3": [],
+        "consult": {},
+        "score": {
+          "leading_hit": false,
+          "top3_hit": false,
+          "root_cause_hit": false
+        }
+      },
+      "arm_c_full_ice": {
+        "path": "llm",
+        "leading": "The daemon\u2019s content_store.db is configured with journal_mode=DELETE, which forces an exclusive file lock during each write and makes concurrent writes from separate threads collide.",
+        "top3": [
+          "The daemon\u2019s content_store.db is configured with journal_mode=DELETE, which forces an exclusive file lock during each write and makes concurrent writes from separate threads collide.",
+          "Concurrent write transactions from park_writer and ttl_purger overlap on content_store.db, causing SQLite\u2019s file\u2011level lock to be hit.",
+          "A recent Windows 11 cumulative update altered the semantics of DELETE\u2011journal locking, making concurrent writes to the same SQLite file more prone to \u2018database is locked\u2019 failures under bursty load."
+        ],
+        "score": {
+          "leading_hit": true,
+          "top3_hit": true,
+          "root_cause_hit": true
+        }
+      }
+    }
+  }
+}

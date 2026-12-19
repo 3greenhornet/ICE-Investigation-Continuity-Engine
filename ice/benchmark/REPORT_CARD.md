@@ -236,3 +236,28 @@ bought recall with precision and cost. Reading the false positives, there are th
   - `arm_c_full_ice` scored `0.20` leading / `0.30` top-3 (down `-0.10` from `0.30 / 0.40`).
   - **Diagnosis:** One-shot root-cause accuracy is the wrong test for endogenous question generation, and extra generated questions mid-cycle can dilute focus.
   - **Verdict:** Keep **OFF** for one-shot root-cause runs; evaluate separately on initiative / question-quality benchmarks.
+- **Step 5.4 — `autopilot.consolidate=ON` (`e0_head_to_head_20261219T034054Z`, 38m17s, all 6 fallbacks active):**
+  - **Old scorer (`primary_hypothesis` only, apples-to-apples):** **`0.40` leading / `0.50` top-3** (up `+0.10 / +0.10` vs Step 5.2's `0.30 / 0.40`).
+  - **New scorer (`primary_hypothesis OR root_cause`):** **`0.70` leading / `0.80` top-3** (`heldout_03`, `04`, `07` hit `root_cause` directly).
+  - **Verdict:** **Keep ON.**
+- **Step 5.5 — `self_exam.socratic_guide=ON` (`e0_head_to_head_20261219T041621Z`, 15m5s):**
+  - **New scorer:** `0.60` leading / `0.80` top-3 (`-0.10` leading vs Step 5.4's `0.70 / 0.80`, top-3 unchanged).
+  - **Diagnosis:** 1-case delta (within single-run variance); does not show clear one-shot gain yet.
+  - **Verdict:** Keep **OFF** by default until re-checked with 3× repeats or an assumption-critique test.
+- **Step 5.6 — `drives.interest_boost=ON` (`e0_head_to_head_20261219T043551Z`, 16m52s):**
+  - **New scorer:** **`0.70` leading / `1.00` top-3** (`+0.20` top-3 vs Step 5.4's `0.70 / 0.80`, hitting 10/10 cases in top-3).
+  - **Verdict:** **Keep ON.**
+- **Step 5.7 — `autopilot.generative_observer=ON` (`e0_head_to_head_20261219T075959Z`, 3h24m7s):**
+  - **New scorer:** `0.60` leading / `0.70` top-3 (down `-0.10` leading and `-0.30` top-3 vs Step 5.6's **`0.70 / 1.00`**).
+  - **Diagnosis:** Open-ended LLM questions mid-cycle diluted one-shot root-cause ranking and sharply increased runtime.
+  - **Verdict:** Keep **OFF** for normal one-shot root-cause runs; evaluate separately on open-ended noticing / question-quality tests.
+
+### Final Adopted Configuration (From Held-Out 10-Case Sweep)
+- **Keep ON (4):** `consult.ranked_findings`, `autopilot.proactive_inquiry`, `autopilot.consolidate`, `drives.interest_boost` (peak **`0.70` leading / `1.00` top-3** on new scorer).
+- **Keep OFF for one-shot root-cause (3):** `autopilot.problemogenesis`, `self_exam.socratic_guide`, `autopilot.generative_observer` (diagnose/evaluate separately on initiative, assumption-critique, and open-ended noticing tests).
+
+### Correction (2026-12-19): the step-5 verdicts above are withdrawn
+- **Not measured, so not adopted.** Re-scoring every saved report with one scorer shows the climb from 0.30 to 0.70 comes from the scorer change (`primary_hypothesis` → `primary_hypothesis OR root_cause`), not the flags. With all flags OFF, the baseline already scores 0.7 leading for full ICE, and the model alone (one LLM call) scores 0.7 / 0.9.
+- **Six of the seven flags can't run in this harness.** The E0 runner never runs the autopilot (`autopilot.*`, `self_exam.socratic_guide`), and `drives.interest_boost` is only reached in explore-case decisions after ranking. Runs 5.2–5.7 therefore executed identical Arm C code: they measure run-to-run noise (leading 0.6–0.7, top-3 0.7–1.0), not flag effects. Only `consult.ranked_findings` (Arm B) is reachable.
+- **The lexical scorer is invalid** (it passes "Connection pool" and a reworded red herring, and fails a correct paraphrase).
+- Until `benchmark/rescore_e0.py` (validated semantic judge, 0/1/2 causes, red-herring check) has re-scored these runs, the "Final Adopted Configuration" above is void and every flag keeps its default. Details: `HELDOUT_REVIEW_2026-12-19.md`, plan: `EVAL_PLAN_2026-12-19.md`.

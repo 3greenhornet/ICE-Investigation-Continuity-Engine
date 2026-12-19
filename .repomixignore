@@ -1,57 +1,80 @@
-# Repomix Ignore Patterns
+# ==============================================================================
+# .repomixignore for ICE-improved (Core Architecture & Technical Interview Mode)
+# ==============================================================================
+# Keeps: requirements/tech stack, DB schema & migrations, core investigation
+# pipeline (case_engine, goals, claims, hypotheses, contradictions, autopilot,
+# collaboration, cognitive_runtime, atlas), API routes, and MCP server.
+# Excludes: docs, markdown, tests, benchmarks, UI, scripts, data, caches, binaries.
+#
+# RUN COMMANDS (PowerShell / CMD from anywhere):
+#   cd C:\claude.env\intel-ice-workspace\ICE-improved
+#   repomix ice --ignore "**/.repomixignore" --output ..\ice-improved-core.xml
+#
+# Even smaller (core investigation + goals + DB + routes only):
+#   cd C:\claude.env\intel-ice-workspace\ICE-improved
+#   repomix ice/case_engine ice/db ice/app ice/pyproject.toml ice/requirements.txt --output ..\ice-improved-core.xml
+# ==============================================================================
 
-# Repomix output bundles, snapshots and archives (prevent recursive self-inclusion)
-*repomix*
-*repomix*.*
-*.repomix.*
-repomix-output.*
-repomix-output.xml
-repo intel's repomix-output.xml
-repointel-full-codebase repomix-output.md
-icenov16-repomix.md
-iceno16*
-*icenov16*
-ICE-comparision.md
-ICE-comparison.md
-learnharness*
-learnharness.md
-*.repomix.md
-*.repomix.xml
-*.repomix.json
-*.xml
-
-# Virtual environments
-.venv/
-venv/
-ice/data/
-data/
-env/
-
-# Python cache & compiled files
-__pycache__/
-*.py[cod]
-*$py.class
-*.pyc
-
-# Test & lint caches
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Environment and sensitive files
+# Secrets & environment files (never pack API keys)
 .env
 .env.*
-!.env.example
+*.pem
+*.key
 
-# Databases & logs
-*.log
-*.sqlite
-*.sqlite3
-*.db
-*.db-shm
-*.db-wal
-
-# OS metadata & version control
-.DS_Store
-Thumbs.db
+# Environments, caches, build artifacts
+.venv/
+**/.venv/
 .git/
+.github/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+**/__pycache__/
+*.egg-info/
+**/*.egg-info/
+*.pyc
+*.pyo
+
+# Docs & markdown (LLM generates explanations directly from code)
+docs/
+**/docs/
+**/*.md
+**/*.txt
+!ice/requirements*.txt
+
+# Tests, benchmarks, evaluation suites, scripts, data
+tests/
+**/tests/
+benchmark/
+**/benchmark/
+benchmarks/
+**/benchmarks/
+evalsuite/
+**/evalsuite/
+scripts/
+**/scripts/
+data/
+**/data/
+logs/
+**/logs/
+
+# Non-core / auxiliary / UI layers
+ice/ui/
+ice/cli/
+ice/psyche/
+ice/serendipity-engine/
+ice/verification/
+
+# Databases, logs, snapshots, lockfiles, media
+*.db
+*.sqlite*
+*.json
+*.jsonl
+*.lock
+*.log
+*.png
+*.jpg
+*.svg
+*.woff2
+*.zip
+*.tar.gz

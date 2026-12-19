@@ -1,0 +1,1 @@
+marco.b (sre): Seen this before. My bet is the same: The Redis cache was evicting session keys, causing auth middleware to retry.

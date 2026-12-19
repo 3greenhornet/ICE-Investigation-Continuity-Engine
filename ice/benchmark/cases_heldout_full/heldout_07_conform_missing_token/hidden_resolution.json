@@ -1,0 +1,15 @@
+{
+  "root_cause": "Two concurrent causes: (1) `dhriti/conform.py` replays events in sequence order and checks `tokens[in_p] > 0`, emitting `missing_prerequisite_token` when `tool_result` arrives before `tool_call` produces `tool_pending`, and (2) the async log collector flushed events out of timestamp order (seq 2 `tool_result` at 10:00:02 before seq 3 `tool_call` at 10:00:01).",
+  "primary_hypothesis": "Out-of-order event ingestion (10:00:02 before 10:00:01) hitting sequential token consumption in dhriti/conform.py.",
+  "secondary_hypotheses": [
+    "Bug in Petri net transition table (refuted by timestamps showing inverted event order)."
+  ],
+  "contradictions": [
+    {
+      "claim_a": "Analyst suspected a bug in the Petri net transition table.",
+      "claim_b": "events.csv shows seq 2 (10:00:02) precedes seq 3 (10:00:01).",
+      "resolution": "The transition table is correct; the collector emitted events out of chronological order."
+    }
+  ],
+  "decision": "Sort events by timestamp before running conformance checking."
+}

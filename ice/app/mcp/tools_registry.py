@@ -302,6 +302,35 @@ async def ice_verify_code_maturity(
 # 3. EVIDENCE & CLAIMS
 # ======================================================================
 
+# The sources_source_type_check constraint (migration 024). EXTERNAL_LLM is
+# left out on purpose: it belongs to ingest_external_analysis(), which also
+# records which LLM produced it (that drives the evidence weight).
+_SOURCE_TYPES = frozenset({"DOCUMENT", "TOOL", "HUMAN", "URL", "DATABASE", "LOG_FILE", "CODE_REPO"})
+# Values agents actually send. An agent's own note is recorded the way
+# record_agent_note() records it (HUMAN, with the original label kept in
+# metadata), never as TOOL, whose quality cap (1.0) is for measured output.
+_SOURCE_ALIASES = {
+    "AGENT": "HUMAN", "AGENT_NOTE": "HUMAN", "CLAUDE": "HUMAN", "ASSISTANT": "HUMAN",
+    "AI": "HUMAN", "MCP": "HUMAN", "USER": "HUMAN", "NOTE": "HUMAN", "MANUAL": "HUMAN",
+    "LOG": "LOG_FILE", "LOGS": "LOG_FILE", "LOGFILE": "LOG_FILE",
+    "CODE": "CODE_REPO", "REPO": "CODE_REPO", "REPOSITORY": "CODE_REPO", "GIT": "CODE_REPO",
+    "REPOINTEL": "TOOL", "TOOL_RESULT": "TOOL", "COMMAND": "TOOL", "TEST": "TOOL",
+    "FILE": "DOCUMENT", "DOC": "DOCUMENT", "DOCS": "DOCUMENT", "MARKDOWN": "DOCUMENT", "PAPER": "DOCUMENT",
+    "WEB": "URL", "LINK": "URL", "WEBPAGE": "URL",
+    "DB": "DATABASE", "SQL": "DATABASE",
+}
+
+
+def _normalize_source_type(value: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+    """-> (allowed source_type or None, the caller's original label if it was mapped)."""
+    raw = (value or "HUMAN").strip()
+    key = raw.upper().replace("-", "_").replace(" ", "_")
+    if key in _SOURCE_TYPES:
+        return key, None
+    mapped = _SOURCE_ALIASES.get(key)
+    return (mapped, raw) if mapped else (None, None)
+
+
 @_safe
 async def ingest_evidence(
     case_id: Optional[str] = None,
@@ -312,12 +341,20 @@ async def ingest_evidence(
     auto_extract: bool = False,
     repo: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Ingest evidence with source/content coalescing, auto-resolved case_id, and auto-claim extraction."""
+    """Ingest evidence with source/content coalescing, auto-resolved case_id, and auto-claim extraction.
+    source_type: DOCUMENT, TOOL, HUMAN, URL, DATABASE, LOG_FILE or CODE_REPO (case-insensitive;
+    common aliases such as 'agent', 'log', 'code', 'web' are mapped)."""
     from case_engine.case import resolve_case_id
     from case_engine.evidence import ingest_evidence as _ingest, _get_or_create_source
 
+    st, declared = _normalize_source_type(source_type)
+    if st is None:
+        return {"error": f"unknown source_type {source_type!r}",
+                "allowed": sorted(_SOURCE_TYPES)}
+    if declared:
+        metadata = {**(metadata or {}), "declared_source_type": declared}
     cid = await resolve_case_id(case_id=case_id, repo=repo)
-    src = await _get_or_create_source(cid, source_type, None, metadata=metadata)
+    src = await _get_or_create_source(cid, st, None, metadata=metadata)
     ev = await _ingest(
         case_id=cid,
         content=content,
@@ -1802,10 +1839,20 @@ async def ice_find_tools(query: str = "", category: Optional[str] = None, limit:
     }
 
 
-async def ice_call_tool(name: str, arguments: Optional[Dict[str, Any]] = None) -> Any:
-    """Execute any specialist ICE tool discovered via ice_find_tools."""
+async def ice_call_tool(
+    name: Optional[str] = None,
+    arguments: Optional[Dict[str, Any]] = None,
+    tool_name: Optional[str] = None,
+) -> Any:
+    """Execute any specialist ICE tool discovered via ice_find_tools.
+    `tool_name` is accepted as an alias of `name` (agents often send it)."""
+    name = (name or tool_name or "").strip()
+    if not name:
+        return {"error": "pass the tool to call as 'name' (from ice_find_tools)"}
     if name not in TOOLS:
-        return {"error": f"Unknown tool: '{name}'"}
+        close = sorted(t for t in TOOLS if name.lower() in t or t in name.lower())[:5]
+        return {"error": f"Unknown tool: '{name}'", "did_you_mean": close,
+                "hint": "use ice_find_tools to list tool names"}
     if isinstance(arguments, str):          # some clients send the arguments as JSON text
         try:
             arguments = json.loads(arguments) if arguments.strip() else {}

@@ -1,0 +1,61 @@
+{
+  "case_id": "heldout_06_youtube_oauth_refresh",
+  "title": "Scheduled YouTube mirror ingestion fails with OAuthError",
+  "objective": "Determine why the nightly YouTube mirror ingestion fails to authenticate even though the user completed browser consent earlier.",
+  "required_confidence": 0.85,
+  "decision_deadline": "2026-12-20T16:00:00Z",
+  "repo_id": "16bcd562-76d0-56d5-88f5-0c3a348842d4",
+  "evidence_files": [
+    {
+      "file": "evidence/01_incident.md",
+      "order": 1
+    },
+    {
+      "file": "evidence/02_ingest.log",
+      "order": 2
+    },
+    {
+      "file": "evidence/03_cron_env.txt",
+      "order": 3
+    },
+    {
+      "file": "evidence/04_consent_history.txt",
+      "order": 4
+    },
+    {
+      "file": "evidence/echo_04_li_chat.txt",
+      "order": 5
+    },
+    {
+      "file": "evidence/echo_01_priya_chat.txt",
+      "order": 6
+    },
+    {
+      "file": "evidence/echo_03_dana_chat.txt",
+      "order": 7
+    },
+    {
+      "file": "evidence/echo_02_marco_chat.txt",
+      "order": 8
+    }
+  ],
+  "scaled_from": {
+    "case": "heldout_06_youtube_oauth_refresh",
+    "source_dir": "cases_heldout",
+    "seed": 20261219,
+    "variant": "echo",
+    "original_files": [
+      "01_incident.md",
+      "02_ingest.log",
+      "03_cron_env.txt",
+      "04_consent_history.txt"
+    ],
+    "echo_files": [
+      "echo_04_li_chat.txt",
+      "echo_01_priya_chat.txt",
+      "echo_03_dana_chat.txt",
+      "echo_02_marco_chat.txt"
+    ],
+    "evidence_chars": 1016
+  }
+}
