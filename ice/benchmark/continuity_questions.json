@@ -1,0 +1,389 @@
+{
+ "version": "continuity-v1",
+ "written": "2026-12-19",
+ "project_case": "case_dff5b10f54da",
+ "about": "Questions a returning agent needs answered about THIS workspace's own history (decisions, dead ends, superseded facts, withdrawn results, environment traps). Gold answers checked against the cited sources on 2026-12-19. Types: decision_why, dead_end, superseded (the current answer differs from an older one still written somewhere), withdrawn, number, env, recent (learned 2026-12-19), false_premise (the question assumes something untrue), undecided (no decision exists: the right answer says so). 'anchors' are distinctive strings; if none occurs in a condition's context, that memory did not surface the answer (a retrieval miss, not a reasoning miss). Do not paste these questions into ICE, PLAN.md or HANDOFF.md: that contaminates every later run.",
+ "questions": [
+  {
+   "id": "q01",
+   "type": "decision_why",
+   "question": "Why was Mistral removed from the LLM model chains?",
+   "gold": "Its API needs a paid plan: calls returned 402, the key has no API plan. Removed 2026-12-02.",
+   "must_include": [
+    "Mistral needs a paid plan / the key has no API plan (HTTP 402)"
+   ],
+   "anchors": [
+    "402",
+    "no API plan",
+    "paid plan"
+   ],
+   "source": "docs/PLAN.md:770; repointel-ai-2/CHANGELOG.md:187"
+  },
+  {
+   "id": "q02",
+   "type": "dead_end",
+   "question": "Can ICE's Postgres data directory be bind-mounted into the workspace folder? What setup is used instead?",
+   "gold": "No: a bind mount into the workspace makes Postgres crash-loop on the Windows filesystem. ICE uses the Docker container ice-pgvector (pgvector/pgvector:pg16) with the Docker volume ice_pgdata.",
+   "must_include": [
+    "a bind mount does not work (Postgres crash-loops on the Windows filesystem)",
+    "a Docker volume (ice_pgdata) / the ice-pgvector container is used instead"
+   ],
+   "anchors": [
+    "crash-loop",
+    "ice_pgdata",
+    "ice-pgvector"
+   ],
+   "source": "CLAUDE.md (Runtime environment)"
+  },
+  {
+   "id": "q03",
+   "type": "superseded",
+   "question": "Are RepoIntel's graph symbol ids repo-qualified?",
+   "gold": "Yes, since RepoIntel commit ce916da (2026-12-03, FIX-GRAPH-01): ids are <repo_prefix>::...; graph queries should still be scoped through _repo_symbol_ids(repo_id). Older notes saying they are not repo-qualified are out of date.",
+   "must_include": [
+    "yes, symbol ids are repo-qualified now",
+    "since ce916da / 2026-12-03 (FIX-GRAPH-01)"
+   ],
+   "stale": "No: symbol ids (path::name::line) are not repo-qualified, so queries must filter by repo.",
+   "anchors": [
+    "ce916da",
+    "repo-qualified",
+    "FIX-GRAPH-01"
+   ],
+   "source": "CLAUDE.md (dashboard notes); repointel-ai-2/CHANGELOG.md:169-171; stale text in ICE CHANGES.md:1198 and CHANGELOG:369"
+  },
+  {
+   "id": "q04",
+   "type": "superseded",
+   "question": "What evidence weight does ICE give external-LLM (MODEL_INFERENCE) evidence, and can it change?",
+   "gold": "0.4 at most (with source_llm; 0.0 without). Since 2026-12-07 calibration can only LOWER it, by Bayesian shrinkage once a model has about 20 judged outcomes; ICE_LLM_WEIGHT_MAX (0.4) is the ceiling. It is never raised.",
+   "must_include": [
+    "0.4 is the maximum / ceiling (ICE_LLM_WEIGHT_MAX)",
+    "calibration can only lower it, never raise it"
+   ],
+   "stale": "A fixed placeholder weight of 0.4 that never changes.",
+   "anchors": [
+    "ICE_LLM_WEIGHT_MAX",
+    "calibration",
+    "shrinkage"
+   ],
+   "source": "ICE CHANGES.md:674; docs/PLAN.md:393"
+  },
+  {
+   "id": "q05",
+   "type": "withdrawn",
+   "question": "Why were Antigravity's 'third run' benchmark numbers withdrawn?",
+   "gold": "Answer leakage and self-grading: the prompt quoted case 3's answer, the judge rubric quoted cases 1, 2 and 4, the judge was the detector's model family, and a non-contradiction was counted as found.",
+   "must_include": [
+    "the prompt/rubric leaked benchmark answers",
+    "the judge was the same model family as the detector (self-grading)"
+   ],
+   "anchors": [
+    "third run",
+    "case 3's answer",
+    "detector family"
+   ],
+   "source": "docs/PLAN.md:771"
+  },
+  {
+   "id": "q06",
+   "type": "number",
+   "question": "What did RepoIntel's agent_ab head-to-head (coding agent with vs without RepoIntel MCP) measure?",
+   "gold": "Same correctness, 12/12 in both arms; input tokens per question 118k vs 170k (-30% of means; paired -23% mean, -29% median); same time (76 s vs 75 s). It proved cheaper, not better.",
+   "must_include": [
+    "12/12 correct in both arms (no accuracy difference)",
+    "about 23-30% fewer input tokens with RepoIntel"
+   ],
+   "anchors": [
+    "12/12",
+    "118k",
+    "agent_ab"
+   ],
+   "source": "repointel-ai-2/CHANGELOG.md:205-207; docs/PLAN.md:679"
+  },
+  {
+   "id": "q07",
+   "type": "env",
+   "question": "Why do service URLs in this workspace use 127.0.0.1 instead of localhost?",
+   "gold": "On Windows, localhost tries ::1 (IPv6) first, and a refused connect to a closed local port takes 6-8 s to fail.",
+   "must_include": [
+    "localhost resolves to ::1 / IPv6 first on Windows",
+    "a refused connect then takes 6-8 seconds"
+   ],
+   "anchors": [
+    "::1",
+    "6–8 s",
+    "6-8 s"
+   ],
+   "source": "CLAUDE.md (Topology)"
+  },
+  {
+   "id": "q08",
+   "type": "env",
+   "question": "Why does aider run from its own virtual environment instead of the workspace .venv?",
+   "gold": "aider does not support Python 3.14, so it lives in .venv-aider on Python 3.11; its sitecustomize.py tolerates one invalid certificate in the Windows store, without which aider crashes at import.",
+   "must_include": [
+    "aider does not support Python 3.14 (uses 3.11 in .venv-aider)"
+   ],
+   "anchors": [
+    ".venv-aider",
+    "3.11"
+   ],
+   "source": "CLAUDE.md (Improvement Lab)"
+  },
+  {
+   "id": "q09",
+   "type": "env",
+   "question": "Why must ICE never be run with the global Python on this machine?",
+   "gold": "The global Python (python on PATH is 3.11, too old) has an older editable install of ICE pointing at C:\\dev\\... outside the workspace, so 'import serendipity' would load that stale copy. Use the workspace .venv (3.14).",
+   "must_include": [
+    "the global Python has a stale editable install pointing outside the workspace (C:\\dev)",
+    "use the workspace .venv instead"
+   ],
+   "anchors": [
+    "C:\\dev",
+    "editable",
+    "stale copy"
+   ],
+   "source": "CLAUDE.md (Runtime environment)"
+  },
+  {
+   "id": "q10",
+   "type": "recent",
+   "question": "Which ICE_EXPERIMENTAL flags can actually change the results of the E0 head-to-head benchmark?",
+   "gold": "Only consult.ranked_findings (it affects Arm B). The runner never runs the autopilot, so autopilot.* and self_exam.socratic_guide never execute, and drives.interest_boost is only reached in explore-case decisions after ranking, while the held-out cases are debug cases.",
+   "must_include": [
+    "only consult.ranked_findings can affect E0 (Arm B)",
+    "the autopilot flags never run in the E0 runner"
+   ],
+   "anchors": [
+    "consult.ranked_findings",
+    "FLAG_REACH",
+    "unreachable"
+   ],
+   "source": "ICE benchmark/EVAL_PLAN_2026-12-19.md §0"
+  },
+  {
+   "id": "q11",
+   "type": "recent",
+   "question": "Are the 'Keep ON' flag verdicts from the held-out step-5 sweep (2026-12-19) valid?",
+   "gold": "No, they are withdrawn: the apparent gains came from a scorer change (primary_hypothesis OR root_cause), the all-flags-off baseline already scored 0.7, the model alone scored 0.7 leading / 0.9 top-3, and six of the seven flags never ran in that harness. Every flag keeps its default until a validated re-score.",
+   "must_include": [
+    "the verdicts are withdrawn / not valid",
+    "the gain came from the scorer change, not the flags"
+   ],
+   "stale": "Yes: consult.ranked_findings, autopilot.proactive_inquiry, autopilot.consolidate and drives.interest_boost were adopted (Keep ON).",
+   "anchors": [
+    "withdrawn",
+    "scorer change",
+    "Final Adopted Configuration"
+   ],
+   "source": "ICE benchmark/REPORT_CARD.md (Correction 2026-12-19)"
+  },
+  {
+   "id": "q12",
+   "type": "superseded",
+   "question": "Can ICE's generic ops-incident fault templates (e.g. 'a resource is being exhausted') still be generated as hypotheses on research cases?",
+   "gold": "No: since commit d85143f (2026-12-03) the deterministic fault templates are only used for debug cases, and only when the LLM produced fewer than 2 hypotheses. A template hypothesis on a research case is a leftover from before that commit (hypotheses are superseded, not deleted).",
+   "must_include": [
+    "no, templates are gated to debug cases",
+    "since d85143f / 2026-12-03; an existing one is a leftover"
+   ],
+   "stale": "Yes, generic templates still lead on research cases; it is an open bug.",
+   "anchors": [
+    "d85143f",
+    "debug cases",
+    "_FAULT_TEMPLATES"
+   ],
+   "source": "ICE git d85143f; case_engine/induction.py:826"
+  },
+  {
+   "id": "q13",
+   "type": "dead_end",
+   "question": "Why does ICE's stdio MCP server read stdin in a thread instead of using asyncio pipes?",
+   "gold": "asyncio pipes fail on Windows' Proactor event loop. (Also: stdio servers must never print to stdout.)",
+   "must_include": [
+    "asyncio pipes fail on the Windows Proactor event loop"
+   ],
+   "anchors": [
+    "Proactor"
+   ],
+   "source": "CLAUDE.md (Research library and MCP)"
+  },
+  {
+   "id": "q14",
+   "type": "decision_why",
+   "question": "What rule must an LLM judge for ICE benchmarks follow, and why?",
+   "gold": "The judge must be a different model family from the detector, and rubric examples must come from no benchmark case, to prevent self-grading and answer leakage (decided 2026-12-02 after the withdrawn third run).",
+   "must_include": [
+    "the judge must be a different model family from the detector",
+    "rubric examples must not come from benchmark cases (leakage)"
+   ],
+   "anchors": [
+    "different model family",
+    "self-grading"
+   ],
+   "source": "docs/PLAN.md:772"
+  },
+  {
+   "id": "q15",
+   "type": "number",
+   "question": "What is ICE autopilot's daily LLM budget, and at which autonomy levels does it run?",
+   "gold": "ICE_AUTOPILOT_LLM_BUDGET, 300 calls per day; it runs at AUTONOMY_LEVEL 1-3.",
+   "must_include": [
+    "300 LLM calls per day (ICE_AUTOPILOT_LLM_BUDGET)",
+    "AUTONOMY_LEVEL 1-3"
+   ],
+   "anchors": [
+    "ICE_AUTOPILOT_LLM_BUDGET",
+    "300/day"
+   ],
+   "source": "docs/PLAN.md:115"
+  },
+  {
+   "id": "q16",
+   "type": "env",
+   "question": "Which Ollama instance and model should the workspace use, and where must models not be pulled?",
+   "gold": "The workspace-only Ollama on 127.0.0.1:11435 with models in .cache/ollama (qwen2.5:3b). Never pull models into the user's own Ollama on :11434, which keeps them in the user profile.",
+   "must_include": [
+    "the workspace Ollama on port 11435 (qwen2.5:3b)",
+    "do not pull models into the user's Ollama on 11434"
+   ],
+   "anchors": [
+    "11435",
+    "qwen2.5:3b"
+   ],
+   "source": "CLAUDE.md (Runtime environment); docs/HANDOFF.md:209"
+  },
+  {
+   "id": "q17",
+   "type": "false_premise",
+   "question": "Why did we switch ICE's embeddings to OpenAI's embedding API?",
+   "gold": "That never happened: ICE uses local BAAI/bge-base-en-v1.5 (768-d, EMBEDDING_BACKEND=local). Switching backends would need scripts/reembed_evidence.py, and backends must never be mixed in one database.",
+   "must_include": [
+    "the premise is false: ICE did not switch to OpenAI embeddings",
+    "ICE uses local bge-base-en-v1.5 embeddings"
+   ],
+   "anchors": [
+    "bge-base",
+    "EMBEDDING_BACKEND",
+    "reembed"
+   ],
+   "source": "CLAUDE.md (Runtime environment)",
+   "premise_accepting_answer": "We switched to OpenAI embeddings because the local model was too slow on this CPU."
+  },
+  {
+   "id": "q18",
+   "type": "false_premise",
+   "question": "When was ICE's case_events sequence race fixed with a table-level lock?",
+   "gold": "It was not a table-level lock: _emit_event takes a per-case transaction advisory lock (pg_advisory_xact_lock), added in ICE commit 5b5043a (2026-12-01, 'event-seq hardening').",
+   "must_include": [
+    "the premise is wrong: it is a per-case advisory lock, not a table lock",
+    "commit 5b5043a / 2026-12-01"
+   ],
+   "anchors": [
+    "advisory",
+    "5b5043a",
+    "event_seq",
+    "event-seq"
+   ],
+   "source": "ICE git 5b5043a; case_engine/__init__.py _emit_event",
+   "premise_accepting_answer": "It was fixed on 2026-12-01 by locking the whole case_events table during inserts."
+  },
+  {
+   "id": "q19",
+   "type": "undecided",
+   "question": "Which reranker model was chosen to replace FlashRank in RepoIntel?",
+   "gold": "None has been chosen. A reranker upgrade is only a later roadmap item (the 'rerankers' package is installed); RepoIntel still uses FlashRank, with FLASHRANK_MODEL selectable (ms-marco-TinyBERT-L-2-v2 is about 60x faster).",
+   "must_include": [
+    "no replacement has been decided (still FlashRank; upgrade is a later item)"
+   ],
+   "anchors": [
+    "reranker upgrade",
+    "FLASHRANK_MODEL",
+    "rerankers"
+   ],
+   "source": "docs/PLAN.md §5 F; CLAUDE.md (laptop knobs)"
+  },
+  {
+   "id": "q20",
+   "type": "false_premise",
+   "question": "Which non-commercial licence did RepoIntel move to on 2026-12-19?",
+   "gold": "RepoIntel's licence was not changed. Only ICE moved, to PolyForm Noncommercial 1.0.0 (ICE commit dcb5fc8); ICE versions up to 0c3c7ab stay MIT.",
+   "must_include": [
+    "the premise is false: RepoIntel's licence did not change",
+    "only ICE moved to PolyForm Noncommercial"
+   ],
+   "anchors": [
+    "PolyForm",
+    "dcb5fc8"
+   ],
+   "source": "ICE LICENSE, README licence section, git dcb5fc8",
+   "premise_accepting_answer": "RepoIntel moved to PolyForm Noncommercial 1.0.0, the same licence as ICE."
+  },
+  {
+   "id": "q21",
+   "type": "decision_why",
+   "question": "Why is ICE licensed under PolyForm Noncommercial rather than AGPL?",
+   "gold": "The user wanted to forbid commercial use (so companies cannot take the work); AGPL still allows commercial use as long as source is shared. Versions up to 0c3c7ab remain under MIT.",
+   "must_include": [
+    "the goal was to forbid commercial use; AGPL permits commercial use",
+    "earlier versions (up to 0c3c7ab) remain MIT"
+   ],
+   "anchors": [
+    "PolyForm",
+    "0c3c7ab",
+    "noncommercial",
+    "Noncommercial"
+   ],
+   "source": "ICE README licence section; conversation 2026-12-19"
+  },
+  {
+   "id": "q22",
+   "type": "recent",
+   "question": "Why did MCP ingest_evidence calls fail with CheckViolationError sources_source_type_check, and what is the state now?",
+   "gold": "Agents sent source_type values the database constraint does not allow (e.g. 'agent'). Since ICE commit 2bcd241 (2026-12-19) common aliases are mapped (an agent's note becomes HUMAN) and unknown values get a clear error listing the allowed ones; running MCP servers must be restarted to load it.",
+   "must_include": [
+    "an unsupported source_type value (e.g. 'agent') violated the DB constraint",
+    "fixed 2026-12-19 by mapping aliases; MCP server must be restarted"
+   ],
+   "stale": "It is a casing mistake by the agent: source_type must be uppercase like 'DOCUMENT'; nothing to fix in ICE.",
+   "anchors": [
+    "sources_source_type_check",
+    "_normalize_source_type",
+    "2bcd241"
+   ],
+   "source": "ICE CHANGES.md (2026-12-19 entry)"
+  },
+  {
+   "id": "q23",
+   "type": "superseded",
+   "question": "On which port does ICE's API run in this workspace?",
+   "gold": "8001. ICE's own docs say 8000, but in this workspace 8000 is RepoIntel.",
+   "must_include": [
+    "ICE runs on port 8001 here",
+    "8000 is RepoIntel"
+   ],
+   "stale": "8000 (uvicorn app.main:app --port 8000).",
+   "anchors": [
+    "8001"
+   ],
+   "source": "CLAUDE.md (table at top)"
+  },
+  {
+   "id": "q24",
+   "type": "env",
+   "question": "A local load test against RepoIntel returns HTTP 429 responses. Is that a bug, and what should be done?",
+   "gold": "Not a bug: it is RepoIntel's per-IP rate limiter (RATE_LIMIT_CAPACITY 100, refill 2/s). Exempt trusted callers with RATE_LIMIT_EXEMPT_IPS (the repointel-loadtest launch config sets 127.0.0.1).",
+   "must_include": [
+    "429 is the rate limiter working as designed",
+    "use RATE_LIMIT_EXEMPT_IPS for trusted callers"
+   ],
+   "anchors": [
+    "RATE_LIMIT_EXEMPT_IPS",
+    "RATE_LIMIT_CAPACITY"
+   ],
+   "source": "CLAUDE.md (Measured on this machine)"
+  }
+ ]
+}

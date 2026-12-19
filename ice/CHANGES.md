@@ -27,6 +27,15 @@ deviation is listed here (the fixes-doc convention).
   red-herring check), `benchmark/cases_heldout_scoring.json`, `benchmark/scale_cases.py` and the
   `cases_heldout_{echo,noise,full}` variants. Review and plan: `benchmark/HELDOUT_REVIEW_2026-12-19.md`,
   `benchmark/EVAL_PLAN_2026-12-19.md`.
+- **`rescore_e0.py` judge failures now say why** (provider error or unusable JSON, the first real
+  reason kept even after ICE's global breaker opens), fall back to a second judge model, and stop
+  after 3 consecutive failures per model. The first validation run had failed 27/27 with only
+  "no judge answered".
+- **New continuity benchmark** (`benchmark/continuity_eval.py`, `continuity_questions.json`):
+  24 questions about this workspace's own history; conditions none / markdown notes / ICE read
+  paths / both, same budget and answering model; validated judge with stale, false-premise and
+  invented-decision checks; a retrieval-hit diagnostic. The ICE condition reads the real project
+  case on a read-only pool. Runbook: `EVAL_PLAN_2026-12-19.md` §6.
 
 ## A lineage counts once across claims (2026-12-12)
 
