@@ -11,6 +11,7 @@ version = "1.0.0"
 description = "Investigation Continuity Engine (ICE): persistent case state, evidence, competing hypotheses, and next-best investigation-step selection."
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "PolyForm-Noncommercial-1.0.0" }
 dependencies = [
     # State plane
     "asyncpg>=0.29",

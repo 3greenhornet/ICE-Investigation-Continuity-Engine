@@ -16,7 +16,7 @@ ICE works on its own and with its sibling project
 ![FastAPI](https://img.shields.io/badge/FastAPI-REST%20v1-009688)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2B%20pgvector-336791)
 ![Tests](https://img.shields.io/badge/tests-394%20unit%20%2B%20147%20integration-brightgreen)
-![License](https://img.shields.io/badge/license-MIT-green)
+![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-orange)
 
 ---
 
@@ -474,4 +474,15 @@ Further reading:
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+[PolyForm Noncommercial License 1.0.0](LICENSE).
+
+- **Free for noncommercial use:** personal projects, study, research, hobby use, and use by
+  charities, educational institutions, public research organisations and government bodies.
+- **Commercial use is not permitted** under this licence, including use inside a company or as part
+  of a paid product or service. For a commercial licence, contact
+  [3greenhornet](https://github.com/3greenhornet).
+- If you share the software, include the licence terms and the `Required Notice` line from
+  [LICENSE](LICENSE).
+
+Versions published before this change (up to commit `0c3c7ab`) were released under the MIT
+licence, and those copies remain available under MIT.
